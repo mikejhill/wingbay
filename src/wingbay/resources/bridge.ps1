@@ -371,7 +371,8 @@ function Invoke-Bridge {
     while ($null -ne ($line = [Console]::In.ReadLine())) {
         $id = $null
         try {
-            $request = ConvertFrom-Json -InputObject $line
+            # A writer that starts with a byte order mark must not break the first request.
+            $request = ConvertFrom-Json -InputObject $line.TrimStart([char]0xFEFF)
             $id = $request.id
             $op = [string]$request.op
             if ($op -eq 'quit') {

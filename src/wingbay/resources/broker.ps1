@@ -481,7 +481,12 @@ class WingetHost {
         }
         $chain = [System.Security.Cryptography.X509Certificates.X509Chain]::new()
         if (-not $chain.Build($cert)) {
-            throw [BrokerRefusal]::new('winget.exe signature does not chain to a trusted root')
+            # A revocation server that cannot be reached is not a broken chain; anything else is.
+            $tolerated = @('RevocationStatusUnknown', 'OfflineRevocation')
+            $problems = @($chain.ChainStatus | ForEach-Object { [string]$_.Status } | Where-Object { $tolerated -notcontains $_ })
+            if ($problems.Count -gt 0) {
+                throw [BrokerRefusal]::new("winget.exe signature does not chain to a trusted root ($($problems -join ', '))")
+            }
         }
     }
 
