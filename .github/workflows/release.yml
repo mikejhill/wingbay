@@ -35,6 +35,8 @@ jobs:
       github.event_name == 'push' &&
       github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
+    # Holds RELEASE_APP_PRIVATE_KEY; its branch policy releases it only to runs on main.
+    environment: main
     timeout-minutes: 15
     permissions:
       actions: write # fallback only: approve or dispatch the release PR's checks
@@ -45,13 +47,23 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
-      # RELEASE_PLEASE_TOKEN (fine-grained PAT scoped to this repository) makes
+      # Release identity: the owner's release App, so release PR events start every check.
+      - id: app-token
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      # The release App token makes
       # the release PR's events start every required check. Without it the
       # GITHUB_TOKEN fallback below approves or dispatches the checks it can.
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
       # Runs even when this push also created a release: one invocation can
@@ -61,7 +73,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           # Same identity that opened the PR, so a branch update keeps PR events.
-          PR_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          PR_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           CREATED_PR: ${{ steps.release.outputs.pr }}
           BASE: ${{ github.event.repository.default_branch }}
         run: |
@@ -87,7 +99,7 @@ jobs:
         if: steps.pr.outputs.number != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          BOT_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          BOT_TOKEN: ${{ steps.app-token.outputs.token }}
           NUMBER: ${{ steps.pr.outputs.number }}
           BRANCH: ${{ steps.pr.outputs.branch }}
         run: |
@@ -121,10 +133,10 @@ jobs:
         # Optional: a failure here must not fail the job that gates this run's release.
         continue-on-error: true
         env:
-          BOT_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          BOT_TOKEN: ${{ steps.app-token.outputs.token }}
           NUMBER: ${{ steps.pr.outputs.number }}
         run: |
-          [ -z "$BOT_TOKEN" ] && { echo "::warning::RELEASE_AUTO_MERGE needs RELEASE_PLEASE_TOKEN"; exit 0; }
+          [ -z "$BOT_TOKEN" ] && { echo "::warning::RELEASE_AUTO_MERGE needs the release App"; exit 0; }
           export GH_TOKEN=$BOT_TOKEN
           gh pr merge "$NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash
 
