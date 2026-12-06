@@ -27,6 +27,7 @@ from wingbay.models import (
     InstallerFacts,
     ItemResult,
     ItemStatus,
+    Package,
     PlanItem,
     RunSummary,
 )
@@ -54,14 +55,11 @@ class Rig:
         world: FakeWorld | None = None,
         broker: BrokerState = BrokerState.READY,
         runner: FakeRunner | None = None,
-        catalog_delay: float = 0.0,
     ) -> None:
         self.world = world or FakeWorld.generate(40)
         self.gateway = FakeBrokerGateway(self.world, broker)
         self.runner = runner or FakeRunner(self.world)
-        self.service = PackageService(
-            FakeCatalog(self.world, delay=catalog_delay), self.runner, self.gateway
-        )
+        self.service = PackageService(FakeCatalog(self.world), self.runner, self.gateway)
         self.app = WingbayApp(self.service, demo=True)
 
     def snapshot(self) -> dict[str, tuple[str | None, bool]]:
@@ -133,15 +131,34 @@ def upgradable_ids(world: FakeWorld) -> list[str]:
 # UX-01
 
 
+class GatedCatalog(FakeCatalog):
+    """FakeCatalog whose installed list waits until the test opens the gate."""
+
+    def __init__(self, world: FakeWorld) -> None:
+        super().__init__(world)
+        self.gate = threading.Event()
+
+    @override
+    def installed(self) -> list[Package]:
+        assert self.gate.wait(10), "the test never opened the catalog gate"
+        return super().installed()
+
+
 async def test_ux_01_first_frame_and_background_load() -> None:
-    rig = Rig(catalog_delay=0.3)
+    rig = Rig()
+    catalog = GatedCatalog(rig.world)
+    rig.service = PackageService(catalog, rig.runner, rig.gateway)
+    rig.app = WingbayApp(rig.service, demo=True)
 
     async with rig.app.run_test(size=SIZE) as pilot:
-        await pilot.pause()
-        screen = main_screen(rig.app)
-        table = screen.query_one("#table-updates", DataTable)
-        assert table.loading, "the list should show a loading state while it loads"
-        assert "Loading packages" in static_text(rig.app, "#status")
+        try:
+            await pilot.pause()
+            screen = main_screen(rig.app)
+            table = screen.query_one("#table-updates", DataTable)
+            await wait_for(pilot, lambda: table.loading, then_settle=False)
+            assert "Loading packages" in static_text(rig.app, "#status")
+        finally:
+            catalog.gate.set()
         await settle(pilot)
         assert not table.loading
         assert table.row_count > 0
