@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>WinGBay</title>
+  <!-- Drawn on a 4-unit grid so every edge lands on a pixel at 16x16. -->
+  <!-- Bay: an open dock that holds the packages. -->
+  <path fill="#1F6FB2" d="M2 16H6a2 2 0 0 1 2 2V48H56V18a2 2 0 0 1 2-2H62a2 2 0 0 1 2 2V48a8 8 0 0 1-8 8H8a8 8 0 0 1-8-8V18a2 2 0 0 1 2-2Z"/>
+  <!-- Stacked package crates: the bulk batch, with the accent crate on top. -->
+  <rect fill="#2E8B7A" x="12" y="28" width="16" height="16" rx="2"/>
+  <rect fill="#2E8B7A" x="36" y="28" width="16" height="16" rx="2"/>
+  <rect fill="#A86A00" x="24" y="8" width="16" height="16" rx="2"/>
+</svg>

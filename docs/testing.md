@@ -1,0 +1,48 @@
+---
+type: reference
+status: active
+authority: normative
+criticality: normal
+review:
+  status: unreviewed
+---
+
+# Testing
+
+`uv run poe check` is the gate for every change: format check, lint, strict type check, import contracts, and the default test suite with a 90% branch-coverage floor. The other layers run with their own tasks.
+
+> [!WARNING]
+> **Tests never install, upgrade, or uninstall a real package.** Unit, property, contract, and UX tests use `wingbay.backend.fake`. Integration tests only read from WinGet. The Windows pipe tests run the broker in dry-run mode. A test that could change the PC is a bug.
+
+## Layers
+
+| Layer | Location | Command | What it proves |
+| --- | --- | --- | --- |
+| Unit | `tests/unit/` | `uv run poe test` | Router, planner, selection, executor, service, settings, CLI, and protocol behavior, one behavior per test. |
+| Property | Alongside the unit tests | `uv run poe test` | Hypothesis properties: plan ordering and seq invariants, routing totality over every fact combination, `DisplayText.clean` never passing a control character, and protocol parsing never accepting a malformed message. |
+| Contract vectors | Shared vector files, read by pytest and by Pester | `uv run poe test`, `uv run poe pester` | `wingbay.elevation.protocol` and `broker.ps1` accept and reject exactly the same plans and messages. |
+| Pester | PowerShell tests for `bridge.ps1` and `broker.ps1` | `uv run poe pester` | Broker classes (validator, argument builder, environment guard) and bridge request handling, dot-sourced without running `Main`. |
+| Windows pipe security | `tests/windows/test_broker_pipe.py` (markers `windows`, `security`) | `uv run poe test` on Windows | The real launcher and a real named pipe against the broker run without elevation through `tests/harness/broker-harness.ps1`: hash mismatch refused, wrong client pid refused, a server that is not the parent refused, sources outside the allowlist refused, runs outside the frozen plan refused, each seq runs at most once, and a second pipe instance with the same name fails. |
+| UX (Pilot) | `tests/ux/test_ux_contract.py` (marker `ux`) | `uv run poe test` | Each promise in the [UX contract](design/ux-contract.md), driven through Textual's Pilot against the fake backend. |
+| Snapshots | `tests/snapshots/` | `uv run poe test`; update with `uv run poe snap` | TUI screens in both themes at 100x24 and 160x48. Review regenerated SVGs in the diff. |
+| Benchmarks | `tests/benchmarks/` (marker `benchmark`) | `uv run poe bench` | Performance budgets such as first frame and filter latency. Excluded from the default run. |
+| Integration | `tests/integration/` (marker `integration`) | `uv run poe integration` | Read-only calls against the real WinGet and module on a Windows machine: bridge hello, list, search, and facts. Excluded from the default run. |
+| Mutation | `src/wingbay/core/`, `src/wingbay/elevation/protocol.py` | `uv run --group mutation poe mutate` (Linux or WSL) | The core and protocol tests catch injected faults. Floor 80%; see [ADR-0007](decisions/0007-run-mutation-testing-on-linux-with-80-percent-floor.md). |
+
+Benchmarks and integration tests are excluded from the default run; run them with their own tasks before a release.
+
+## Defaults
+
+- `pytest` runs with `--strict-markers`, `--strict-config`, `--import-mode=importlib`, random order (`pytest-randomly`), and `-m "not integration and not benchmark"`.
+- `xfail_strict = true`: an expected failure that passes fails the suite.
+- Coverage is branch coverage over `wingbay`, with `fail_under = 90`.
+- Tests marked `windows` need Windows APIs; they run on the Windows CI job.
+
+## Writing Tests
+
+- Name each test for the behavior it proves. UX tests use `test_ux_NN_<behavior>` so the contract row and the test match.
+- Use synthetic packages (Contoso, Fabrikam, and similar fictitious publishers) from `wingbay.backend.fake` or local builders. Never use real people, machines, or user paths in fixtures.
+- Drive the core through its ports. Do not mock what the test is meant to prove.
+- A change to `broker.ps1` needs `uv run poe broker-hash`; `test_packaged_hash_matches_broker_script` fails until the pinned hash matches.
+
+The strategy and the coverage floor are recorded in [ADR-0006](decisions/0006-test-in-layers-with-90-percent-coverage-floor.md).

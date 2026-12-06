@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 396 72" width="396" height="72">
+  <title>WinGBay</title>
+  <!-- Icon mark: icon.svg geometry in the dark theme palette. -->
+  <path fill="#4FA3E0" d="M2 16H6a2 2 0 0 1 2 2V48H56V18a2 2 0 0 1 2-2H62a2 2 0 0 1 2 2V48a8 8 0 0 1-8 8H8a8 8 0 0 1-8-8V18a2 2 0 0 1 2-2Z"/>
+  <rect fill="#7AC7B7" x="12" y="28" width="16" height="16" rx="2"/>
+  <rect fill="#7AC7B7" x="36" y="28" width="16" height="16" rx="2"/>
+  <rect fill="#F2B84B" x="24" y="8" width="16" height="16" rx="2"/>
+  <!-- Name drawn as monoline geometric strokes; no font required. G and B carry the brand color. -->
+  <g fill="none" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <g id="glyph-W" stroke="#E8EDF3" transform="translate(88 -4)"><path d="M0 16L13 56L26 22L39 56L52 16"/></g>
+    <g id="glyph-i" stroke="#E8EDF3" transform="translate(156 -4)"><path d="M0 30V56"/><circle cx="0" cy="17" r="5" fill="#E8EDF3" stroke="none"/></g>
+    <g id="glyph-n" stroke="#E8EDF3" transform="translate(172 -4)"><path d="M0 56V30M0 43a13 13 0 0 1 26 0V56"/></g>
+    <g id="glyph-G" stroke="#4FA3E0" transform="translate(218 -4)"><path d="M35.32 23.14A20 20 0 1 0 40 36H25"/></g>
+    <g id="glyph-B" stroke="#4FA3E0" transform="translate(278 -4)"><path d="M0 36V16H11a10 10 0 0 1 0 20H0V56H13a10 10 0 0 0 0-20H11"/></g>
+    <g id="glyph-a" stroke="#E8EDF3" transform="translate(320 -4)"><circle cx="13" cy="43" r="13"/><path d="M26 30V56"/></g>
+    <g id="glyph-y" stroke="#E8EDF3" transform="translate(362 -4)"><path d="M0 30L14.1 58M26 30L9 70"/></g>
+  </g>
+</svg>

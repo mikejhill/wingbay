@@ -1,0 +1,132 @@
+---
+type: architecture
+status: active
+authority: informative
+criticality: normal
+review:
+  status: unreviewed
+---
+
+# Architecture
+
+WinGBay is a ports-and-adapters Python app with a pure core, two interfaces (CLI and TUI), and two PowerShell child processes: an unelevated bridge for reading WinGet and running user-route items, and an optional elevated broker for administrator items. Dependencies point inward, and import-linter enforces it.
+
+## Layers
+
+| Layer | Modules | Responsibility |
+| --- | --- | --- |
+| Domain | `wingbay.models` | Value objects: `Package`, `InstallerFacts`, `RouteDecision`, `Plan`, `PlanItem`, `ItemResult`, `RunSummary`; `DisplayText` sanitizing; WinGet exit-code meanings. |
+| Core: ports | `wingbay.core.ports` | Protocols the core needs: `PackageCatalog`, `PackageRunner`, `BrokerGateway`, `BrokerSession`; plus `Progress`, `BrokerState`, and `CancelToken`. |
+| Core: rules | `wingbay.core.router`, `planner`, `selection` | Route each item to user or admin from installer facts; build a validated, ordered, frozen plan; apply the bulk-selection rules. |
+| Core: run | `wingbay.core.executor`, `service` | Run a plan serially, opening the broker once when it is ready; `PackageService` is the single use-case API for both interfaces. |
+| Adapters | `wingbay.backend.bridge` | `PowerShellCatalog` and `BridgeRunner` over the bridge process. |
+| Adapters | `wingbay.backend.fake` | Synthetic world for `--demo` and tests. |
+| Adapters | `wingbay.elevation.protocol`, `launcher`, `installation`, `win32` | Broker plan rules and message parsing (pure), the per-run launcher and session, install and hash check, and the Win32 calls. |
+| Interfaces | `wingbay.cli`, `wingbay.tui` | Argument parsing, confirmation, output, and exit codes; the Textual screens. |
+| Composition root | `wingbay.__main__` | Load settings, build the demo or real backend, and start the CLI or the TUI. |
+
+```mermaid
+flowchart TD
+    main["__main__<br/>composition root"]
+    cli["cli"]
+    tui["tui"]
+    service["core.service<br/>PackageService"]
+    rules["core: router, planner,<br/>selection, executor"]
+    ports["core.ports<br/>(protocols)"]
+    models["models<br/>(domain)"]
+    bridge["backend.bridge"]
+    fake["backend.fake"]
+    elevation["elevation: launcher,<br/>installation, win32"]
+    protocol["elevation.protocol<br/>(pure)"]
+
+    main --> cli
+    main --> tui
+    main --> bridge
+    main --> fake
+    main --> elevation
+    cli --> service
+    tui --> service
+    service --> rules
+    rules --> ports
+    rules --> models
+    bridge -. implements .-> ports
+    fake -. implements .-> ports
+    elevation -. implements .-> ports
+    elevation --> protocol
+```
+
+The diagram shows the import direction: interfaces and adapters depend on the core, the core depends only on the domain, and only the composition root knows every adapter.
+
+## Import Contracts
+
+`uv run poe imports` runs import-linter with these contracts from `pyproject.toml`. A failing contract fails `uv run poe check`.
+
+| Contract | Type | Rule |
+| --- | --- | --- |
+| Core depends on nothing outside the domain | forbidden | `wingbay.core` and `wingbay.models` may not import `wingbay.backend`, `wingbay.elevation`, `wingbay.tui`, `wingbay.cli`, `wingbay.config`, `textual`, `subprocess`, or `ctypes`. |
+| Broker protocol is pure | forbidden | `wingbay.elevation.protocol` may not import `wingbay.backend`, `wingbay.tui`, `wingbay.elevation.launcher`, `wingbay.elevation.win32`, `wingbay.elevation.installation`, `subprocess`, or `ctypes`. |
+| Adapters never import each other or an interface | independence | `wingbay.backend`, `wingbay.tui`, and `wingbay.elevation.launcher` do not import one another. |
+| The TUI never imports adapters | forbidden | `wingbay.tui` may not import `wingbay.backend.bridge`, `wingbay.elevation.launcher`, `wingbay.elevation.win32`, or `wingbay.elevation.installation`. |
+
+The rationale is in [ADR-0005](decisions/0005-define-ports-in-core-enforced-by-import-linter.md).
+
+## Child Processes
+
+| Process | Runs as | Started | Transport | Lifetime |
+| --- | --- | --- | --- | --- |
+| Bridge (`src/wingbay/resources/bridge.ps1`) | The user, unelevated | On first use, by `subprocess` with `CREATE_NO_WINDOW` | JSON lines over stdin and stdout; diagnostics on stderr | The app session; closed with a `quit` request |
+| Broker (`%ProgramFiles%\WinGBay\broker.ps1`) | Administrator, elevated | Once per run that has admin items, by `ShellExecuteEx` with the `runas` verb | JSON lines over a per-run named pipe `wingbay-<32 hex>` | One run; exits on pipe close, parent exit, or 120 s idle |
+
+Both run in the in-box Windows PowerShell 5.1 (`powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ...`). The reasons are in [ADR-0001](decisions/0001-use-windows-powershell-5-1-for-bridge-and-broker.md).
+
+### Bridge
+
+The bridge imports the Microsoft.WinGet.Client module (1.28 or later) and serves these requests: `hello`, `list`, `search`, `facts`, `run`, and `quit`. Each request is one JSON object per line with an `id`; each response carries the same `id` and either `ok: true` with a `result` or `ok: false` with an `error`. Lines with an `event` key report progress.
+
+- `hello` returns the bridge protocol version, the PowerShell version, and the module version. `BridgeContract` in `backend/bridge.py` rejects a protocol mismatch or a module older than 1.28.
+- `list` and `search` read packages through the module and the COM objects it wraps; `facts` reads installer elevation facts from the same COM objects ([ADR-0002](decisions/0002-read-installer-facts-through-module-com-objects.md)).
+- `run` executes a user-route item with `Install-WinGetPackage`, `Update-WinGetPackage`, or `Uninstall-WinGetPackage` ([ADR-0009](decisions/0009-run-user-route-items-through-module-cmdlets.md)).
+
+Every request has a timeout on the Python side (60 s for `hello`, up to 4 hours for `run`, because an installer can take that long).
+
+### Broker
+
+The broker never listens. The app creates the pipe, launches the broker with the pipe name and its own process id, and waits for the broker to connect. Both sides verify each other before any plan is sent; [security.md](security.md) lists every check.
+
+```mermaid
+sequenceDiagram
+    participant App as WinGBay app
+    participant Broker as Broker (elevated)
+    participant Winget as winget.exe
+    App->>App: Create per-run pipe, user and SYSTEM only
+    App->>Broker: ShellExecuteEx runas (one UAC prompt)
+    Broker->>App: Connect, then check parent, session, and owner
+    App->>App: Check client pid equals launched pid
+    Broker->>App: hello (protocol, sha256)
+    App->>App: Check hash against broker.sha256
+    App->>Broker: plan (admin items only)
+    Broker->>Broker: Validate, intersect sources, freeze
+    Broker->>App: accepted (seqs)
+    loop Each frozen seq, once
+        App->>Broker: run seq
+        Broker->>Winget: install, upgrade, or uninstall --exact --id
+        Broker->>App: progress, then result
+    end
+    App->>Broker: Close pipe
+    Broker->>Broker: Exit
+```
+
+The sequence shows one run with the broker ready: one UAC prompt, a mutual check, one frozen plan, and each item run once.
+
+## Main Flow
+
+1. `PackageService.installed()` or `search()` reads packages through the `PackageCatalog` port.
+2. The user selects packages. `Selection` applies the bulk rules: select all and invert skip pinned and unknown-version packages.
+3. `PackageService.propose()` reads elevation facts for the selection, then `Planner` validates the requests, orders them (upgrades, then installs, then uninstalls), routes each with `ElevationRouter` ([ADR-0004](decisions/0004-route-items-by-installer-facts.md)), and freezes the `Plan`. Missing facts never block a plan; those items route as unknown.
+4. The interface shows Review: each item with its route, the reason, and the expected UAC prompt count. Route overrides go through `PackageService.revise()`.
+5. After confirmation, `Executor` runs items one at a time. When the broker is ready and the plan has admin items, it opens one broker session at the start. If the broker cannot start or fails, the remaining admin items run through the bridge, each with its installer's own prompt, and the summary carries a warning.
+6. Cancelling stops the queue after the current item; remaining items become `skipped`. The `RunSummary` records each result, failures, and whether a restart is needed.
+
+## Settings
+
+`wingbay.config.SettingsLoader` reads `%APPDATA%\WinGBay\config.toml` (or `--config PATH`) with `tomllib`. Every key is optional; unknown tables or keys raise a `ConfigurationError`, and the app exits with code 1. The keys are `routing.unknown`, `ui.theme`, `broker.sources`, and `bridge.module_path`; the root [README](../README.md#settings) shows the example file.

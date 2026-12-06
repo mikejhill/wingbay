@@ -1,0 +1,45 @@
+---
+type: reference
+status: active
+authority: normative
+criticality: normal
+review:
+  status: unreviewed
+---
+
+# UX Contract
+
+Each row is one promise WinGBay makes to its users, and the test that proves it. Add or change a row in the same pull request as the behavior and its test. A promise without a passing test is a bug in the contract.
+
+Principles (P1 to P6) are defined in [philosophy.md](philosophy.md).
+
+## Promises
+
+Paths are relative to the repository root.
+
+| ID | Promise | Principle | Evidence |
+| --- | --- | --- | --- |
+| UX-01 | First frame within 300 ms; the list loads in the background with a visible loading state. | P3 | `tests/ux/test_ux_contract.py::test_ux_01_first_frame_and_background_load`; `tests/benchmarks/test_budgets.py::test_first_frame_under_300_ms` |
+| UX-02 | Nothing changes before Review: every run starts from Review, which shows every item, its route, and why. | P1 | `tests/ux/test_ux_contract.py::test_ux_02_nothing_changes_before_review` |
+| UX-03 | Uninstall asks first: focus starts on No; Enter and Escape keep the packages; only Y or a click on Yes proceeds; the CLI needs `--confirm-uninstall`. | P1, P6 | `tests/ux/test_ux_contract.py::test_ux_03_uninstall_asks_first`; `tests/unit/test_cli.py::test_uninstall_needs_its_own_flag_even_with_yes` |
+| UX-04 | One UAC prompt per run with the broker; Review shows the expected prompt count. | P2 | `tests/ux/test_ux_contract.py::test_ux_04_one_prompt_and_review_count`; `tests/windows/test_broker_pipe.py` (one broker per run over a real pipe) |
+| UX-05 | Select-all and invert skip pinned and unknown-version packages (marked ⊘); they can still be toggled one at a time. | P1 | `tests/ux/test_ux_contract.py::test_ux_05_bulk_selection_skips_pinned_and_unknown` |
+| UX-06 | Cancel stops after the current item; installers are never killed; the rest are marked skipped. | P1, P4 | `tests/ux/test_ux_contract.py::test_ux_06_cancel_stops_after_current_item` |
+| UX-07 | One failure never stops the run; Summary lists failures with reasons and R retries them. | P4 | `tests/ux/test_ux_contract.py::test_ux_07_failure_continues_and_retry` |
+| UX-08 | Restart-needed results show a banner on Summary and a line in CLI output. | P4 | `tests/ux/test_ux_contract.py::test_ux_08_restart_banner`; `tests/unit/test_cli.py::test_restart_needed_is_reported` |
+| UX-09 | Every action has a key shown in the footer or in help (`?`). | P3 | `tests/ux/test_ux_contract.py::test_ux_09_every_action_has_a_key` |
+| UX-10 | Filtering narrows the list as you type, within 50 ms per keystroke at 300 rows. | P3 | `tests/ux/test_ux_contract.py::test_ux_10_filter_as_you_type`; `tests/benchmarks/test_budgets.py::test_filter_keystroke_under_50_ms_at_300_rows` |
+| UX-11 | Text from catalogs and installers is stripped of control characters before display. | P1, P4 | `tests/ux/test_ux_contract.py::test_ux_11_control_characters_stripped` |
+| UX-12 | Scripted use is safe: non-interactive runs need `--yes`; exit codes are stable and documented. | P6 | `tests/ux/test_ux_contract.py::test_ux_12_scripted_use_is_safe`; `tests/unit/test_cli.py` (one test per exit code) |
+| UX-13 | Light and dark themes are both legible (snapshot-tested at 100x24 and 160x48). | P3 | `tests/ux/test_ux_contract.py::test_ux_13_both_themes_legible`; `tests/snapshots/` |
+| UX-14 | When the broker is unavailable or fails, the run continues with per-item prompts and says so. | P2, P4 | `tests/ux/test_ux_contract.py::test_ux_14_broker_fallback_is_announced` |
+| UX-15 | `--demo` shows the full flow with synthetic packages and changes nothing on the PC. | P1, P5 | `tests/ux/test_ux_contract.py::test_ux_15_demo_changes_nothing` |
+
+## Visual Design
+
+- **Themes:** two themes, `wingbay-dark` (default) and `wingbay-light`, defined in `src/wingbay/tui/themes.py`. Choose one with `ui.theme` in the settings file; `T` switches at run time. Both are snapshot-tested (UX-13).
+- **Color:** one primary blue plus neutrals; amber is the accent and the warning color, red is errors, and green is success. Body text meets WCAG AA contrast in both themes. Never carry meaning by color alone: every state also has a word or a mark.
+- **Marks:** `■` selected, `⊘` excluded from bulk selection (pinned or unknown version). Status words (`queued`, `running`, `done`, `failed`, `skipped`) match the CLI output.
+- **Layout:** header, one content area, a status line, and the footer with key hints. Modal dialogs are used only for uninstall confirmation and help.
+- **Text:** plain, short, and specific. Name the package and the reason; say what the user can do next. Catalog and installer text is sanitized and truncated before display (UX-11).
+- **Sizes:** layouts must work from 100x24 up; snapshots cover 100x24 and 160x48.
