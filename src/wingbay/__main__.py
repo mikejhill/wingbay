@@ -9,12 +9,13 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Parser
+from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Location, Parser
 from wingbay.config import Settings, SettingsLoader
 from wingbay.core.ports import BrokerState
 from wingbay.core.router import ElevationRouter
 from wingbay.core.service import PackageService
 from wingbay.exceptions import AppError, ConfigurationError
+from wingbay.paths import AppPaths
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,7 @@ class Backend:
     doctor: Callable[[], list[Check]] | None = None
     closers: list[Callable[[], None]] = field(default_factory=list)
     demo: bool = False
+    locations: list[Location] = field(default_factory=list)
 
     def close(self) -> None:
         """Release child processes."""
@@ -122,7 +124,11 @@ class Backends:
             )
             return checks
 
-        return Backend(service, admin, doctor, [bridge.close])
+        broker_files = [
+            Location("broker folder (optional)", installation.home),
+            Location("broker audit log", installation.audit_log),
+        ]
+        return Backend(service, admin, doctor, [bridge.close], locations=broker_files)
 
 
 class Application:
@@ -137,6 +143,9 @@ class Application:
             stream=sys.stderr,
             format="%(levelname)s %(name)s: %(message)s",
         )
+        paths = AppPaths.resolve()
+        if args.config is None and (moved := paths.migrate_legacy()) is not None:
+            sys.stderr.write(f"{moved}\n")
         try:
             settings = SettingsLoader.load(Path(args.config) if args.config else None)
             backend = Backends.demo(settings) if args.demo else Backends.real(settings)
@@ -153,6 +162,7 @@ class Application:
                 backend.service,
                 broker_admin=backend.broker_admin,
                 doctor=backend.doctor,
+                locations=lambda: cls._locations(paths, settings, backend),
             )
             return cli.run(args)
         except KeyboardInterrupt:
@@ -160,6 +170,19 @@ class Application:
             return ExitCode.INTERRUPTED
         finally:
             backend.close()
+
+    @staticmethod
+    def _locations(paths: AppPaths, settings: Settings, backend: Backend) -> list[Location]:
+        """Every file and folder WinGBay uses, for ``wingbay config path``."""
+        locations = [
+            Location("settings file", settings.path or paths.config_file),
+            Location("logs folder", paths.logs_dir),
+        ]
+        if paths.legacy_config is not None and paths.legacy_config.exists():
+            locations.append(
+                Location("old settings file (move it to the settings file)", paths.legacy_config)
+            )
+        return locations + backend.locations
 
     @staticmethod
     def _tui(backend: Backend, settings: Settings) -> int:

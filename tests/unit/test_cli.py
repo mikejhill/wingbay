@@ -308,3 +308,51 @@ def test_demo_backend_doctor() -> None:
     assert backend.doctor is not None
     assert backend.doctor()[0].ok
     assert backend.demo
+
+
+def test_config_path_lists_settings_and_logs(
+    isolated_user_folders: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert Application.main(["--demo", "config", "path", "--json"]) == ExitCode.OK
+
+    rows = {row["name"]: row for row in json.loads(capsys.readouterr().out)}
+    settings = rows["settings file"]
+    assert settings["path"] == str(isolated_user_folders / "config" / "wingbay" / "config.toml")
+    assert settings["exists"] is False
+    assert rows["logs folder"]["path"].endswith(str(Path("state", "wingbay", "logs")))
+
+
+def test_config_path_prints_a_table(capsys: pytest.CaptureFixture[str]) -> None:
+    assert Application.main(["--demo", "config", "path"]) == ExitCode.OK
+
+    out = capsys.readouterr().out
+    assert out.startswith("What")
+    assert "settings file" in out
+
+
+def test_startup_moves_old_settings_and_says_so(
+    isolated_user_folders: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    legacy = isolated_user_folders / "AppData" / "Roaming" / "WinGBay" / "config.toml"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text('[ui]\ntheme = "light"\n', encoding="utf-8")
+
+    assert Application.main(["--demo", "list", "--json"]) == ExitCode.OK
+
+    assert "Moved settings from" in capsys.readouterr().err
+    assert (isolated_user_folders / "config" / "wingbay" / "config.toml").exists()
+
+
+def test_an_explicit_config_skips_the_move(
+    isolated_user_folders: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    legacy = isolated_user_folders / "AppData" / "Roaming" / "WinGBay" / "config.toml"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("", encoding="utf-8")
+    chosen = tmp_path / "chosen.toml"
+    chosen.write_text("", encoding="utf-8")
+
+    assert Application.main(["--config", str(chosen), "--demo", "list", "--json"]) == ExitCode.OK
+
+    assert "Moved settings" not in capsys.readouterr().err
+    assert legacy.exists()

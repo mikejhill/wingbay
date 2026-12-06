@@ -108,6 +108,7 @@ Run `wingbay` with no command for the interactive view. Commands that change pac
 | `wingbay broker install` | Install or update the broker (one UAC prompt). |
 | `wingbay broker uninstall` | Remove the broker (one UAC prompt). The audit log is kept. |
 | `wingbay doctor` | Check Windows PowerShell 5.1, the Microsoft.WinGet.Client module, and the broker. |
+| `wingbay config path` | Show where the settings file, logs, and broker files are (`--json` for scripts). |
 
 Options for `upgrade`, `install`, and `uninstall`:
 
@@ -146,7 +147,9 @@ wingbay upgrade Contoso.Editor Fabrikam.Backup --yes
 
 ## Settings
 
-WinGBay reads `%APPDATA%\WinGBay\config.toml` when it exists. Every key is optional; unknown tables and keys are errors, so typos do not pass silently.
+WinGBay reads `~\.config\wingbay\config.toml` when it exists (`%XDG_CONFIG_HOME%\wingbay\config.toml` when that variable is set). Every key is optional; unknown tables and keys are errors, so typos do not pass silently. `wingbay config path` prints where the settings file and logs are.
+
+A settings file in the old location, `%APPDATA%\WinGBay\config.toml`, moves to the new path the first time WinGBay starts, and WinGBay says so.
 
 ```toml
 # WinGBay settings. Every key is optional.

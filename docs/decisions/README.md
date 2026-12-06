@@ -28,3 +28,4 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0008](0008-define-stable-cli-exit-codes.md) | Define stable CLI exit codes | proposed |
 | [0009](0009-run-user-route-items-through-module-cmdlets.md) | Run user-route items through the module cmdlets | proposed |
 | [0010](0010-draw-brand-wordmark-as-geometric-paths.md) | Draw the brand wordmark as hand-drawn geometric paths | proposed |
+| [0011](0011-keep-user-files-in-xdg-folders.md) | Keep user files in XDG-style folders | proposed |
