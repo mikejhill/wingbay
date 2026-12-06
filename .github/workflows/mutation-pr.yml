@@ -1,0 +1,75 @@
+name: Mutation (PR diff)
+
+# Mutates only the mutation-tested modules this pull request changes and
+# annotates surviving mutants on the diff. Advice, not a gate: keep it out of
+# required checks. The weekly run in mutation.yml is the record.
+
+on:
+  pull_request:
+    paths:
+      - src/wingbay/core/**
+      - src/wingbay/elevation/protocol.py
+      - .github/workflows/mutation-pr.yml
+      - .github/scripts/mutation_report.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  FORCE_COLOR: "1"
+  UV_LOCKED: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  diff:
+    name: Mutate changed modules
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the merge commit and its base parent
+          persist-credentials: false
+      - name: Select changed modules
+        id: changed
+        run: |
+          # One mutmut glob per changed module: src/wingbay/core/a.py -> wingbay.core.a.x*
+          patterns=$(git diff --name-only --diff-filter=AMR HEAD^1 HEAD -- \
+              'src/wingbay/core/*.py' 'src/wingbay/core/**/*.py' src/wingbay/elevation/protocol.py \
+            | sort -u \
+            | sed -E 's#^src/##; s#(/__init__)?\.py$##; s#/#.#g; s#$#.x*#' \
+            | tr '\n' ' ')
+          echo "patterns=$patterns" >> "$GITHUB_OUTPUT"
+          if [ -z "$patterns" ]; then
+            echo "No mutation-tested module changed" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: steps.changed.outputs.patterns != ''
+        with:
+          enable-cache: true
+          save-cache: false
+      - if: steps.changed.outputs.patterns != ''
+        run: uv sync --group mutation
+      - name: Mutate changed modules
+        if: steps.changed.outputs.patterns != ''
+        env:
+          PATTERNS: ${{ steps.changed.outputs.patterns }}
+        run: |
+          set -o pipefail
+          read -r -a globs <<< "$PATTERNS"
+          if ! uv run --no-sync mutmut run --max-children "$(nproc)" "${globs[@]}" > mutmut.log 2>&1; then
+            # A changed module without functions has no mutants: nothing to report.
+            if grep -q "nothing matches" mutmut.log; then
+              echo "The changed modules produced no mutants" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            tail -n 200 mutmut.log
+            exit 1
+          fi
+          tail -n 5 mutmut.log
+          uv run --no-sync python .github/scripts/mutation_report.py annotate --survivors survivors.md --only "${globs[@]}"
+          { echo "### Surviving mutants in changed modules"; echo; cat survivors.md; } >> "$GITHUB_STEP_SUMMARY"

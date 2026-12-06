@@ -1,0 +1,188 @@
+name: Mutation testing
+
+# Weekly full mutmut run over src/wingbay/core and the broker protocol (see
+# [tool.mutmut] in pyproject.toml). It never blocks a merge or a release:
+# below the floor it opens an agent-ready issue listing survivors; a rising
+# score opens a PR that raises .mutation-floor. mutmut forks, so it runs on
+# Linux; the mutated modules are pure and platform-independent.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Per ref: a branch dispatch never displaces the pending weekly run.
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FORCE_COLOR: "1"
+  UV_LOCKED: "1"
+  PYTHONUTF8: "1"
+  RATCHET_MARGIN: "3" # points kept below a new score when the floor rises
+  OVERDUE_DAYS: "14" # an open score issue older than this gets the overdue label
+
+jobs:
+  # A dispatch from a branch scores it (for example before merging a rewrite);
+  # only default-branch runs touch issues or the floor.
+  mutate:
+    name: Mutation score
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      verdict: ${{ steps.score.outputs.verdict }}
+      score: ${{ steps.score.outputs.score }}
+      floor: ${{ steps.score.outputs.floor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          save-cache: ${{ github.ref_name == github.event.repository.default_branch }}
+      - run: uv sync --group mutation
+      - name: Baseline suite passes
+        run: uv run --no-sync pytest tests/unit/test_router.py tests/unit/test_planner.py tests/unit/test_selection.py tests/unit/test_executor.py tests/unit/test_service.py tests/unit/test_protocol.py --no-cov -p no:randomly -q
+      - name: Mutate
+        id: run
+        continue-on-error: true # the score step classifies the outcome
+        # mutmut exits 0 with surviving mutants; nonzero means the run is incomplete.
+        run: |
+          set -o pipefail
+          uv run --no-sync mutmut run --max-children "$(nproc)" > mutmut.log 2>&1 || { tail -n 200 mutmut.log; exit 1; }
+          tail -n 5 mutmut.log
+      - name: Score
+        id: score
+        if: always()
+        env:
+          RUN_OUTCOME: ${{ steps.run.outcome }}
+        run: |
+          raw=$(cat .mutation-floor 2>/dev/null || true)
+          # Exactly one number, surrounding whitespace allowed.
+          [[ "$raw" =~ ^[[:space:]]*([0-9]+(\.[0-9]+)?)[[:space:]]*$ ]] && floor=${BASH_REMATCH[1]} || floor=""
+          if [ -z "$floor" ] || awk -v f="$floor" 'BEGIN { exit !(f > 100) }'; then
+            echo "verdict=execution-failure" >> "$GITHUB_OUTPUT"
+            echo "::error::.mutation-floor must hold one number from 0 to 100, found '$raw'"; exit 1
+          fi
+          set +e
+          score=$(uv run --no-sync python .github/scripts/mutation_report.py score --survivors survivors.md)
+          code=$?
+          set -e
+          if [ "$RUN_OUTCOME" != success ] || [ "$code" != 0 ] || [ -z "$score" ]; then verdict=execution-failure
+          elif awk -v s="$score" -v f="$floor" 'BEGIN { exit !(s >= f) }'; then verdict=pass
+          else verdict=below-floor; fi
+          { echo "verdict=$verdict"; echo "score=$score"; echo "floor=$floor"; } >> "$GITHUB_OUTPUT"
+          { echo "Mutation score: ${score:-none} (floor $floor, $verdict)"; echo; cat survivors.md 2>/dev/null; } >> "$GITHUB_STEP_SUMMARY"
+          # An incomplete run is red on every ref, so a branch dispatch never looks like a measurement.
+          [ "$verdict" != execution-failure ] || { echo "::error::Mutation testing produced no valid score"; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mutation-results
+          path: |
+            survivors.md
+            mutmut.log
+            mutants/**/*.meta
+          if-no-files-found: ignore
+          retention-days: 30
+
+  alert:
+    name: Score issue
+    needs: mutate
+    if: >-
+      always() && needs.mutate.result != 'skipped' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # open, refresh, label, and close score issues
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.mutate.outputs.verdict == 'below-floor'
+        continue-on-error: true # the issue still opens without the survivor list
+        with:
+          name: mutation-results
+      # Issues created with GITHUB_TOKEN start no workflows; an agent queue that
+      # polls for the agent-ready label still picks them up.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERDICT: ${{ needs.mutate.outputs.verdict || 'execution-failure' }}
+          SCORE: ${{ needs.mutate.outputs.score }}
+          FLOOR: ${{ needs.mutate.outputs.floor }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          repo=$GITHUB_REPOSITORY
+          for l in mutation-score mutation-run-failure agent-ready overdue; do
+            gh label create "$l" --repo "$repo" --color B60205 2>/dev/null || true
+          done
+          raise() {  # label, title, body: refresh the open issue or create one
+            n=$(gh issue list --repo "$repo" --label "$1" --state open --json number --jq '.[0].number // empty')
+            if [ -z "$n" ]; then
+              gh issue create --repo "$repo" --label "$1" --label agent-ready --title "$2" --body "$3"
+              return
+            fi
+            gh issue edit "$n" --repo "$repo" --body "$3"
+            gh issue comment "$n" --repo "$repo" --body "Still open on $GITHUB_SHA. Run: $RUN_URL"
+            created=$(gh issue view "$n" --repo "$repo" --json createdAt --jq .createdAt)
+            if [ $(( $(date +%s) - $(date -d "$created" +%s) )) -gt $(( OVERDUE_DAYS * 86400 )) ]; then
+              gh issue edit "$n" --repo "$repo" --add-label overdue
+            fi
+          }
+          clear_alert() {
+            for n in $(gh issue list --repo "$repo" --label "$1" --state open --json number --jq '.[].number'); do
+              gh issue close "$n" --repo "$repo" --comment "Resolved by $RUN_URL"
+            done
+          }
+          case "$VERDICT" in
+            pass) clear_alert mutation-score; clear_alert mutation-run-failure ;;
+            below-floor)
+              clear_alert mutation-run-failure
+              body="Score $SCORE is below the floor $FLOOR on $GITHUB_SHA. Run: $RUN_URL
+
+          Kill or justify each survivor below, in a PR that links this issue. The next run at or above the floor closes it. Reproduce locally (Linux or WSL) with \`uv run --group mutation poe mutate\`.
+
+          $(head -c 60000 survivors.md 2>/dev/null || echo "Survivor list unavailable; see the run's summary.")"
+              raise mutation-score "Mutation score below the floor" "$body" ;;
+            *) raise mutation-run-failure "Mutation testing did not complete" "No valid score on $GITHUB_SHA. Run: $RUN_URL" ;;
+          esac
+
+  ratchet:
+    name: Raise the floor
+    needs: mutate
+    if: >-
+      needs.mutate.outputs.verdict == 'pass' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A PR opened with GITHUB_TOKEN gets no checks, so the ratchet needs the
+      # same PAT the release workflow uses (Contents and Pull requests: write).
+      - env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          SCORE: ${{ needs.mutate.outputs.score }}
+          FLOOR: ${{ needs.mutate.outputs.floor }}
+        run: |
+          new=$(awk -v s="$SCORE" -v m="$RATCHET_MARGIN" 'BEGIN { printf "%d", s - m }')
+          awk -v n="$new" -v f="$FLOOR" 'BEGIN { exit !(n > f) }' || { echo "Floor $FLOOR stays"; exit 0; }
+          [ -z "$GH_TOKEN" ] && { echo "::warning::Raise .mutation-floor to $new (no RELEASE_PLEASE_TOKEN for a PR)"; exit 0; }
+          git switch -C mutation-floor
+          echo "$new" > .mutation-floor
+          git -c user.name="mutation-ratchet" -c user.email="mutation-ratchet@users.noreply.github.com" \
+            commit -am "test: raise mutation floor to $new"
+          # Credentials only for this push; the checkout persisted none.
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            push --force origin mutation-floor
+          title="test: raise mutation floor to $new"
+          body="Weekly score $SCORE; the floor rises from $FLOOR to $new, keeping a $RATCHET_MARGIN-point margin."
+          gh pr create --repo "$GITHUB_REPOSITORY" --head mutation-floor --title "$title" --body "$body" 2>/dev/null \
+            || gh pr edit mutation-floor --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          gh pr merge mutation-floor --repo "$GITHUB_REPOSITORY" --auto --squash \
+            || echo "::notice::Auto-merge unavailable; merge the floor PR when green"

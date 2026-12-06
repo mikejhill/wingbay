@@ -1,0 +1,21 @@
+{
+  // markdownlint-cli2 settings for this repository.
+  "config": {
+    "default": true,
+    // Prose is wrapped by the editor, not by hard line breaks.
+    "MD013": false,
+    // The README opens with the theme-aware brand header.
+    "MD033": { "allowed_elements": ["picture", "source", "img"] },
+    "MD041": false
+  },
+  // Lint every Markdown file when no paths are given.
+  "globs": ["**/*.md"],
+  // Skip files Git ignores, such as .venv and tool caches.
+  "gitignore": true,
+  "ignores": [
+    "node_modules/**",
+    ".venv/**",
+    ".pytest_cache/**",
+    "CHANGELOG.md"
+  ]
+}

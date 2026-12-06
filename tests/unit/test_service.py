@@ -1,0 +1,153 @@
+"""PackageService: list, search, propose, revise, and run over the fake backend."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from tests.support.builders import ProgressLog, package
+from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
+from wingbay.core.planner import Request
+from wingbay.core.ports import BrokerState, CancelToken
+from wingbay.core.service import PackageService
+from wingbay.exceptions import CatalogError
+from wingbay.models import (
+    Action,
+    ElevationRequirement,
+    InstallerFacts,
+    Package,
+    Route,
+    RouteReason,
+)
+
+
+def test_installed_is_sorted_by_name(service: PackageService) -> None:
+    names = [p.name.casefold() for p in service.installed()]
+
+    assert names == sorted(names)
+
+
+def test_search_finds_catalog_packages(service: PackageService) -> None:
+    results = service.search("contoso")
+
+    assert results
+    assert all("contoso" in (p.id + p.name).casefold() for p in results)
+
+
+def test_broker_state_without_a_gateway(world: FakeWorld) -> None:
+    bare = PackageService(FakeCatalog(world), FakeRunner(world))
+
+    assert bare.broker_state() is BrokerState.NOT_INSTALLED
+
+
+def test_propose_reports_the_broker_and_prompt_count(service: PackageService) -> None:
+    upgradable = [p for p in service.installed() if p.is_upgradable][:5]
+
+    proposal = service.propose([Request(p, Action.UPGRADE) for p in upgradable])
+
+    assert proposal.broker_ready
+    brokered = [i for i in proposal.plan.admin_items if i.package.source == "winget"]
+    alone = len(proposal.plan.admin_items) - len(brokered)
+    assert proposal.expected_prompts == alone + (1 if brokered else 0)
+    assert len(proposal.plan) == len(upgradable)
+
+
+class AdminFactsCatalog:
+    """Catalog that reports every package as needing elevation."""
+
+    def installed(self) -> list[Package]:
+        return []
+
+    def search(self, query: str) -> list[Package]:  # noqa: ARG002
+        return []
+
+    def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:  # noqa: ARG002
+        return {p.id: InstallerFacts(ElevationRequirement.ELEVATION_REQUIRED) for p in packages}
+
+
+def test_admin_items_outside_the_broker_prompt_on_their_own(world: FakeWorld) -> None:
+    service = PackageService(AdminFactsCatalog(), FakeRunner(world), FakeBrokerGateway(world))
+    store = package("Contoso.StoreApp", source="msstore")
+    requests = [
+        Request(package("Contoso.A"), Action.UPGRADE),
+        Request(package("Contoso.B"), Action.UPGRADE),
+        Request(store, Action.UPGRADE),
+    ]
+
+    proposal = service.propose(requests)
+
+    assert len(proposal.plan.admin_items) == 3
+    assert proposal.expected_prompts == 2
+    assert [i.package.id for i in proposal.unbrokered] == ["Contoso.StoreApp"]
+    assert proposal.broker_note is not None
+    assert "Contoso.StoreApp" in proposal.broker_note
+
+
+def test_no_broker_note_when_the_broker_takes_everything(world: FakeWorld) -> None:
+    service = PackageService(AdminFactsCatalog(), FakeRunner(world), FakeBrokerGateway(world))
+
+    proposal = service.propose([Request(package("Contoso.A"), Action.UPGRADE)])
+
+    assert proposal.expected_prompts == 1
+    assert proposal.broker_note is None
+
+
+def test_without_a_ready_broker_each_admin_item_prompts(world: FakeWorld) -> None:
+    gateway = FakeBrokerGateway(world, BrokerState.NOT_INSTALLED)
+    service = PackageService(AdminFactsCatalog(), FakeRunner(world), gateway)
+    requests = [Request(package(f"Contoso.P{n}"), Action.UPGRADE) for n in range(3)]
+
+    proposal = service.propose(requests)
+
+    assert proposal.expected_prompts == 3
+    assert proposal.unbrokered == ()
+
+
+class BrokenFactsCatalog:
+    """Catalog whose facts call fails."""
+
+    def installed(self) -> list[Package]:
+        return []
+
+    def search(self, query: str) -> list[Package]:  # noqa: ARG002
+        return []
+
+    def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:  # noqa: ARG002
+        msg = "bridge exited"
+        raise CatalogError(msg)
+
+
+def test_missing_facts_become_a_warning_not_a_failure(world: FakeWorld) -> None:
+    service = PackageService(BrokenFactsCatalog(), FakeRunner(world))
+
+    proposal = service.propose([Request(package(), Action.UPGRADE)])
+
+    assert proposal.plan.items[0].decision.reason is RouteReason.UNKNOWN_DEFAULT
+    assert "bridge exited" in proposal.warnings[0]
+
+
+def test_revise_reuses_facts_and_applies_overrides(service: PackageService) -> None:
+    admin = next(
+        p
+        for p in service.installed()
+        if p.is_upgradable
+        and service.propose([Request(p, Action.UPGRADE)]).plan.items[0].decision.is_admin
+    )
+    proposal = service.propose([Request(admin, Action.UPGRADE)])
+
+    revised = service.revise(proposal, {admin.id: Route.USER})
+
+    assert revised.plan.items[0].decision.reason is RouteReason.DEMOTED
+    assert revised.facts is proposal.facts
+    assert revised.overrides == {admin.id: Route.USER}
+
+
+def test_run_uses_one_broker_prompt(
+    service: PackageService, gateway: FakeBrokerGateway, progress: ProgressLog
+) -> None:
+    upgradable = [p for p in service.installed() if p.is_upgradable]
+    proposal = service.propose([Request(p, Action.UPGRADE) for p in upgradable])
+
+    summary = service.run(proposal.plan, progress, CancelToken())
+
+    assert len(summary.results) == len(upgradable)
+    assert gateway.prompts == (1 if proposal.plan.admin_items else 0)

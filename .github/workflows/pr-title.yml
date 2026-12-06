@@ -1,0 +1,49 @@
+name: PR title
+
+# Pull requests are squash-merged, so the PR title becomes the commit on main
+# that Release Please reads. Its own workflow, so editing the title re-runs
+# only this check.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  # The title was checked on the pull request; report success for the queue.
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    name: PR title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read # read the PR title
+    steps:
+      - uses: amannn/action-semantic-pull-request@2252a14e810aa9b85c2d560bd7070c802206ecf6 # v6.1.2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            docs
+            test
+            refactor
+            build
+            ci
+            chore
+            style
+            revert
+          requireScope: false
+          # The subject starts lowercase, per the project's commit conventions.
+          subjectPattern: ^(?![A-Z]).+$
+          subjectPatternError: |
+            The subject "{subject}" in "{title}" must start with a lowercase letter.

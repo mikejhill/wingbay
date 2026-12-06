@@ -1,0 +1,156 @@
+"""Use cases shared by the TUI and the CLI: list, search, plan, and run."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+
+from wingbay.core.executor import Executor
+from wingbay.core.planner import Planner, Request
+from wingbay.core.ports import (
+    BrokerGateway,
+    BrokerState,
+    CancelToken,
+    PackageCatalog,
+    PackageRunner,
+    ProgressSink,
+)
+from wingbay.core.router import ElevationRouter
+from wingbay.exceptions import CatalogError
+from wingbay.models import Action, InstallerFacts, Package, Plan, PlanItem, Route, RunSummary
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class Proposal:
+    """A plan for review, with anything the user should know about it."""
+
+    plan: Plan
+    warnings: tuple[str, ...] = ()
+    broker: BrokerState = BrokerState.NOT_INSTALLED
+    requests: tuple[Request, ...] = ()
+    facts: Mapping[str, InstallerFacts] = field(default_factory=dict[str, InstallerFacts])
+    overrides: Mapping[str, Route] = field(default_factory=dict[str, Route])
+    brokered: frozenset[int] = frozenset()
+
+    @property
+    def broker_ready(self) -> bool:
+        """True when admin items will share one UAC prompt."""
+        return self.broker is BrokerState.READY
+
+    @property
+    def unbrokered(self) -> tuple[PlanItem, ...]:
+        """Admin items that prompt on their own although the broker is ready."""
+        if not self.broker_ready:
+            return ()
+        return tuple(i for i in self.plan.admin_items if i.seq not in self.brokered)
+
+    @property
+    def broker_note(self) -> str | None:
+        """Explain admin items that will prompt on their own, if any."""
+        alone = self.unbrokered
+        if not alone:
+            return None
+        ids = ", ".join(i.package.id for i in alone)
+        return (
+            f"{len(alone)} admin item(s) are outside the broker's sources and will "
+            f"each show their own UAC prompt: {ids}."
+        )
+
+    @property
+    def expected_prompts(self) -> int:
+        """UAC prompts the run should cause."""
+        return self.plan.expected_prompts(brokered=len(self.brokered))
+
+
+@dataclass(slots=True)
+class PackageService:
+    """Coordinate the catalog, planner, and executor behind one interface."""
+
+    catalog: PackageCatalog
+    runner: PackageRunner
+    broker: BrokerGateway | None = None
+    router: ElevationRouter = field(default_factory=ElevationRouter)
+
+    def installed(self) -> list[Package]:
+        """Return installed packages sorted by name."""
+        return sorted(self.catalog.installed(), key=PackageOrder.key)
+
+    def search(self, query: str) -> list[Package]:
+        """Return catalog packages matching ``query``, sorted by name."""
+        return sorted(self.catalog.search(query), key=PackageOrder.key)
+
+    def broker_state(self) -> BrokerState:
+        """Return the broker state, or NOT_INSTALLED when there is no gateway."""
+        if self.broker is None:
+            return BrokerState.NOT_INSTALLED
+        return self.broker.state()
+
+    def propose(
+        self, requests: Sequence[Request], overrides: Mapping[str, Route] | None = None
+    ) -> Proposal:
+        """Read elevation facts and build the plan for ``requests``.
+
+        Missing facts never block a plan: those items route as unknown.
+
+        Raises:
+            PlanError: If the requests cannot form a valid plan.
+        """
+        facts: dict[str, InstallerFacts] = {}
+        warnings: list[str] = []
+        for action in Action:
+            packages = [r.package for r in requests if r.action is action]
+            if not packages:
+                continue
+            try:
+                facts.update(self.catalog.facts(action, packages))
+            except CatalogError as err:
+                logger.warning("Elevation facts unavailable for %s: %s", action, err)
+                warnings.append(f"No elevation data for {action} items ({err}).")
+        chosen = dict(overrides or {})
+        plan = Planner(self.router).build(requests, facts, chosen)
+        state = self.broker_state()
+        return Proposal(
+            plan,
+            tuple(warnings),
+            state,
+            tuple(requests),
+            facts,
+            chosen,
+            self._brokered(plan, state),
+        )
+
+    def revise(self, proposal: Proposal, overrides: Mapping[str, Route]) -> Proposal:
+        """Rebuild ``proposal`` with new route choices, reusing its facts."""
+        chosen = dict(overrides)
+        plan = Planner(self.router).build(proposal.requests, proposal.facts, chosen)
+        return Proposal(
+            plan,
+            proposal.warnings,
+            proposal.broker,
+            proposal.requests,
+            proposal.facts,
+            chosen,
+            self._brokered(plan, proposal.broker),
+        )
+
+    def _brokered(self, plan: Plan, state: BrokerState) -> frozenset[int]:
+        """Return the admin item seqs the broker will run."""
+        if self.broker is None or state is not BrokerState.READY:
+            return frozenset()
+        return frozenset(i.seq for i in plan.admin_items if self.broker.can_run(i))
+
+    def run(self, plan: Plan, progress: ProgressSink, cancel: CancelToken) -> RunSummary:
+        """Run ``plan`` and return its summary."""
+        return Executor(self.runner, self.broker).run(plan, progress, cancel)
+
+
+class PackageOrder:
+    """Stable display order for package lists."""
+
+    @staticmethod
+    def key(package: Package) -> tuple[str, str]:
+        """Sort by name, then id, ignoring case."""
+        return (package.name.casefold(), package.id.casefold())

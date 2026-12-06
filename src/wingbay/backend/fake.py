@@ -1,0 +1,298 @@
+"""In-memory backend with synthetic packages, for ``wingbay --demo`` and tests.
+
+Every package and publisher name here is fictitious.
+"""
+
+from __future__ import annotations
+
+import random
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Final
+
+from wingbay.core.ports import BrokerState, Progress, ProgressSink
+from wingbay.exceptions import BrokerError, CatalogError
+from wingbay.models import (
+    Action,
+    ElevationRequirement,
+    InstallerFacts,
+    InstallerScope,
+    InstallerType,
+    ItemResult,
+    ItemStatus,
+    Package,
+    PlanItem,
+)
+
+PUBLISHERS: Final = (
+    "Contoso",
+    "Fabrikam",
+    "Northwind",
+    "Tailspin",
+    "Woodgrove",
+    "Litware",
+)
+PRODUCTS: Final = (
+    "Atlas", "Beacon", "Cinder", "Drift", "Ember", "Flux", "Glyph", "Harbor",
+    "Ion", "Juniper", "Kestrel", "Lumen", "Meridian", "Nimbus", "Orbit", "Prism",
+    "Quill", "Relay", "Sable", "Tundra", "Umbra", "Vector", "Willow", "Zephyr",
+)  # fmt: skip
+SUFFIXES: Final = ("", "CLI", "Studio", "Sync", "Viewer", "Toolkit", "Agent", "Desktop")
+FAILING_MARKER: Final = "Broken"
+REBOOT_MARKER: Final = "Restart"
+DEFAULT_SEED: Final = 7
+
+
+@dataclass(frozen=True, slots=True)
+class FakeEntry:
+    """One synthetic package with its installer facts."""
+
+    package: Package
+    facts: InstallerFacts
+
+
+@dataclass(slots=True)
+class FakeWorld:
+    """Synthetic installed and catalog packages."""
+
+    installed: dict[str, FakeEntry] = field(default_factory=dict)
+    catalog: dict[str, FakeEntry] = field(default_factory=dict)
+
+    @classmethod
+    def generate(cls, count: int = 60, *, seed: int = DEFAULT_SEED) -> FakeWorld:
+        """Build ``count`` installed packages and a catalog that covers them.
+
+        About a third have upgrades; a few are pinned, local-only, have an
+        unknown version, fail when run, or need a restart.
+        """
+        rng = random.Random(seed)  # noqa: S311 - demo data, not security
+        world = cls()
+        names = [
+            (publisher, product, suffix)
+            for publisher in PUBLISHERS
+            for product in PRODUCTS
+            for suffix in SUFFIXES
+        ]
+        rng.shuffle(names)
+        for index, (publisher, product, suffix) in enumerate(names[: count * 2]):
+            package_id = f"{publisher}.{product}{suffix}"
+            name = f"{publisher} {product} {suffix}".strip()
+            facts = cls._facts(rng)
+            installed = index < count
+            current = f"{rng.randint(1, 9)}.{rng.randint(0, 20)}.{rng.randint(0, 99)}"
+            newer = cls._bump(current, rng) if rng.random() < 0.35 else None  # noqa: PLR2004
+            if index % 17 == 3:  # noqa: PLR2004 - sprinkle special cases
+                package_id, name = (
+                    f"{package_id}{FAILING_MARKER}",
+                    f"{name} ({FAILING_MARKER})",
+                )
+                newer = cls._bump(current, rng)
+            if index % 23 == 5:  # noqa: PLR2004
+                package_id, name = (
+                    f"{package_id}{REBOOT_MARKER}",
+                    f"{name} ({REBOOT_MARKER})",
+                )
+                newer = cls._bump(current, rng)
+            source: str | None = "msstore" if index % 13 == 0 else "winget"
+            if installed and index % 19 == 7:  # noqa: PLR2004
+                source = None
+            catalog_package = Package(package_id, name, None, newer or current, source)
+            if source is not None:
+                world.catalog[package_id] = FakeEntry(catalog_package, facts)
+            if installed:
+                version = "Unknown" if index % 29 == 11 else current  # noqa: PLR2004
+                package = Package(
+                    package_id,
+                    name,
+                    version,
+                    newer if source is not None else None,
+                    source,
+                    pinned=index % 31 == 9,  # noqa: PLR2004
+                )
+                world.installed[package_id] = FakeEntry(package, facts)
+        return world
+
+    @staticmethod
+    def _bump(version: str, rng: random.Random) -> str:
+        """Return a version newer than ``version``."""
+        major, minor, patch = (int(part) for part in version.split("."))
+        if rng.random() < 0.2:  # noqa: PLR2004
+            return f"{major + 1}.0.0"
+        return f"{major}.{minor}.{patch + rng.randint(1, 9)}"
+
+    @staticmethod
+    def _facts(rng: random.Random) -> InstallerFacts:
+        """Pick plausible installer facts."""
+        installer = rng.choice(
+            [
+                InstallerType.MSI, InstallerType.WIX, InstallerType.INNO,
+                InstallerType.EXE,
+                InstallerType.NULLSOFT, InstallerType.MSIX, InstallerType.BURN,
+                InstallerType.PORTABLE, InstallerType.ZIP,
+            ]
+        )  # fmt: skip
+        elevation = rng.choice(
+            [
+                ElevationRequirement.UNKNOWN, ElevationRequirement.UNKNOWN,
+                ElevationRequirement.ELEVATES_SELF,
+                ElevationRequirement.ELEVATION_REQUIRED,
+                ElevationRequirement.ELEVATION_PROHIBITED,
+            ]
+        )  # fmt: skip
+        scope = rng.choice([InstallerScope.UNKNOWN, InstallerScope.USER, InstallerScope.SYSTEM])
+        nested = InstallerType.PORTABLE if installer is InstallerType.ZIP else InstallerType.UNKNOWN
+        return InstallerFacts(
+            elevation=elevation,
+            scope=scope,
+            installer_type=installer,
+            nested_type=nested,
+            installed_scope=scope,
+            installed_type=installer,
+            source="winget",
+        )
+
+
+class FakeCatalog:
+    """PackageCatalog over a FakeWorld, with an optional simulated delay."""
+
+    def __init__(self, world: FakeWorld, *, delay: float = 0.0) -> None:
+        self._world = world
+        self._delay = delay
+        self.fail_next: str | None = None
+
+    def installed(self) -> list[Package]:
+        """Return the installed packages."""
+        self._pause("list")
+        return [entry.package for entry in self._world.installed.values()]
+
+    def search(self, query: str) -> list[Package]:
+        """Return catalog packages whose id or name contains ``query``."""
+        self._pause("search")
+        text = query.strip().lower()
+        if not text:
+            return []
+        return [
+            entry.package
+            for entry in self._world.catalog.values()
+            if text in entry.package.id.lower() or text in entry.package.name.lower()
+        ]
+
+    def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:
+        """Return the stored facts for each known package."""
+        self._pause("facts")
+        table = self._world.catalog if action is Action.INSTALL else self._world.installed
+        return {p.id: table[p.id].facts for p in packages if p.id in table}
+
+    def _pause(self, op: str) -> None:
+        """Simulate latency and injected failures."""
+        if self.fail_next == op:
+            self.fail_next = None
+            msg = f"Simulated {op} failure"
+            raise CatalogError(msg)
+        if self._delay:
+            time.sleep(self._delay)
+
+
+class FakeRunner:
+    """PackageRunner that changes the FakeWorld instead of the machine."""
+
+    def __init__(self, world: FakeWorld, *, delay: float = 0.0) -> None:
+        self._world = world
+        self._delay = delay
+        self.ran: list[int] = []
+
+    def run(self, item: PlanItem, progress: ProgressSink) -> ItemResult:
+        """Pretend to run ``item``."""
+        self.ran.append(item.seq)
+        progress(Progress(item.seq, ItemStatus.RUNNING, "downloading"))
+        if self._delay:
+            time.sleep(self._delay / 2)
+        progress(Progress(item.seq, ItemStatus.RUNNING, f"{item.action}"))
+        if self._delay:
+            time.sleep(self._delay / 2)
+        return FakeOutcome.apply(self._world, item)
+
+
+class FakeOutcome:
+    """Shared result logic for the fake runner and fake broker."""
+
+    @staticmethod
+    def apply(world: FakeWorld, item: PlanItem) -> ItemResult:
+        """Change ``world`` as ``item`` would and return the result."""
+        package_id = item.package.id
+        if FAILING_MARKER in package_id:
+            return ItemResult(
+                item.seq,
+                ItemStatus.FAILED,
+                exit_code=1603,
+                message="installer exit 1603",
+            )
+        reboot = REBOOT_MARKER in package_id
+        code = 3010 if reboot else 0
+        if item.action is Action.UNINSTALL:
+            world.installed.pop(package_id, None)
+        else:
+            entry = world.installed.get(package_id) or world.catalog.get(package_id)
+            if entry is not None:
+                version = item.target_version or entry.package.available_version
+                package = Package(
+                    package_id, entry.package.name, version, None, entry.package.source
+                )
+                world.installed[package_id] = FakeEntry(package, entry.facts)
+        return ItemResult(item.seq, ItemStatus.SUCCEEDED, exit_code=code, reboot_required=reboot)
+
+
+class FakeBrokerSession:
+    """BrokerSession that runs admin items in the FakeWorld."""
+
+    def __init__(self, world: FakeWorld, items: Sequence[PlanItem]) -> None:
+        self._world = world
+        self._items = {item.seq: item for item in items if item.package.source == "winget"}
+        self._done: set[int] = set()
+        self.closed = False
+
+    def accepts(self, seq: int) -> bool:
+        """True for frozen seqs that have not run."""
+        return seq in self._items and seq not in self._done and not self.closed
+
+    def run(self, seq: int, progress: ProgressSink) -> ItemResult:
+        """Pretend to run the frozen item ``seq`` elevated."""
+        if not self.accepts(seq):
+            msg = f"Seq {seq} is not in the broker's frozen plan"
+            raise BrokerError(msg)
+        self._done.add(seq)
+        progress(Progress(seq, ItemStatus.RUNNING, "elevated"))
+        return FakeOutcome.apply(self._world, self._items[seq])
+
+    def close(self) -> None:
+        """Mark the session closed."""
+        self.closed = True
+
+
+class FakeBrokerGateway:
+    """BrokerGateway for demos and tests; counts simulated UAC prompts."""
+
+    def __init__(self, world: FakeWorld, state: BrokerState = BrokerState.READY) -> None:
+        self._world = world
+        self._state = state
+        self.prompts = 0
+        self.fail_open = False
+
+    def state(self) -> BrokerState:
+        """Return the configured state."""
+        return self._state
+
+    def can_run(self, item: PlanItem) -> bool:
+        """Only winget-source items run in the fake broker."""
+        return item.package.source == "winget"
+
+    def open(self, items: Sequence[PlanItem]) -> FakeBrokerSession:
+        """Simulate one UAC prompt and freeze the eligible items."""
+        if self.fail_open:
+            msg = "The UAC prompt was declined"
+            raise BrokerError(msg)
+        session = FakeBrokerSession(self._world, items)
+        if any(session.accepts(item.seq) for item in items):
+            self.prompts += 1
+        return session

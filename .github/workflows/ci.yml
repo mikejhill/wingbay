@@ -1,0 +1,270 @@
+name: CI
+
+# Validates every pull request and every push to main. Never publishes.
+#
+# Integration tests (marker `integration`) read the real WinGet state of the
+# machine they run on. Hosted runners have no meaningful WinGet state, so they
+# are excluded here and run locally with `uv run poe integration`.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+  # Lets the release workflow start CI on its pull request.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Only pull request pushes supersede each other; every main commit keeps a result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FORCE_COLOR: "1"
+  UV_LOCKED: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  lint:
+    name: Lint and type check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          # Restore everywhere; save only from the default branch.
+          save-cache: ${{ github.ref_name == github.event.repository.default_branch }}
+      - run: uv sync
+      - name: Check formatting
+        run: uv run ruff format --check --diff .
+      - name: Lint
+        run: uv run ruff check --output-format=github .
+      - name: Type check (ty, every rule at error)
+        run: uv run ty check --output-format github
+      - name: Layer and dependency rules
+        run: uv run lint-imports
+      - name: Pinned broker hash matches broker.ps1
+        run: uv run python scripts/broker_hash.py --check
+
+  test:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      checks: write # test report check run
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows runs the `windows` and `security` tests (real named pipes and a
+        # non-elevated PowerShell broker harness); they are part of plain pytest.
+        os: [windows-latest, ubuntu-latest]
+    env:
+      # `poe check` runs pytest through a task sequence; add the JUnit report here.
+      PYTEST_ADDOPTS: --junitxml=reports/junit.xml -o junit_family=xunit2
+      # Only the Windows leg can exercise the Windows API wrapper (see pyproject.toml).
+      WINGBAY_COVERAGE_OMIT: ${{ matrix.os == 'ubuntu-latest' && '*/wingbay/elevation/win32.py' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          save-cache: ${{ github.ref_name == github.event.repository.default_branch }}
+      - run: uv sync
+      - name: Every quality gate (format, lint, types, imports, tests with coverage >= 90%)
+        run: uv run poe check
+      - name: Publish test report
+        if: always()
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: reports/junit.xml
+          check_name: Test report (${{ matrix.os }})
+          include_passed: true
+          detailed_summary: true
+          require_tests: true
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-${{ matrix.os }}
+          path: reports/junit.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  powershell:
+    name: PowerShell (Pester and PSScriptAnalyzer)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: write # test report check run
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          save-cache: ${{ github.ref_name == github.event.repository.default_branch }}
+      - run: uv sync
+      # The scripts save their pinned modules to .tools/; reuse them between runs.
+      - name: Restore PowerShell modules
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools
+          key: ps-tools-${{ runner.os }}-${{ hashFiles('scripts/invoke-pester.ps1', 'scripts/invoke-psscriptanalyzer.ps1') }}
+      - name: Pester tests for bridge.ps1 and broker.ps1
+        run: uv run poe pester
+      - name: PSScriptAnalyzer
+        run: pwsh -NoProfile -File scripts/invoke-psscriptanalyzer.ps1
+      - name: Save PowerShell modules
+        if: github.ref_name == github.event.repository.default_branch
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools
+          key: ps-tools-${{ runner.os }}-${{ hashFiles('scripts/invoke-pester.ps1', 'scripts/invoke-psscriptanalyzer.ps1') }}
+      - name: Publish Pester report
+        if: always() && hashFiles('reports/pester.xml') != ''
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: reports/pester.xml
+          check_name: Pester report
+          include_passed: true
+          detailed_summary: true
+
+  build:
+    name: Build and verify distributions
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          save-cache: ${{ github.ref_name == github.event.repository.default_branch }}
+      - name: Build sdist and wheel
+        run: uv build --out-dir dist
+      - name: Check package metadata
+        run: uvx twine check --strict dist/*
+      - name: Install the wheel in a clean environment and run it
+        shell: pwsh
+        run: |
+          uv venv .smoke
+          $wheel = (Get-ChildItem dist/*.whl).FullName
+          uv pip install --python .smoke $wheel
+          & .smoke/Scripts/wingbay.exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .smoke/Scripts/wgb.exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  audit:
+    name: Dependency vulnerability audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - name: Export locked dependencies for every platform
+        run: |
+          uv export --frozen --all-groups --no-emit-project --format requirements-txt -o audit.txt
+          # Drop each requirement's environment marker, keeping its hash continuation,
+          # so Windows-only packages are audited from this Linux runner too.
+          sed -E -i '/^[A-Za-z0-9]/s/ ;[^\\]*/ /' audit.txt
+      - name: Audit
+        run: |
+          # A fresh path per run, so a stale report can never stand in for this scan.
+          report="$RUNNER_TEMP/pip-audit-$GITHUB_RUN_ID.json"; rm -f "$report"
+          set +e; uvx pip-audit --disable-pip --require-hashes -r audit.txt -f json -o "$report"; set -e
+          REPORT="$report" python3 - <<'PY'
+          import json, os, re, sys
+          norm = lambda n: re.sub(r"[-_.]+", "-", n).lower()
+          want = {(norm(m[1]), m[2]) for m in re.finditer(r"^([A-Za-z0-9][\w.-]*)==([^\s;\\]+)", open("audit.txt").read(), re.M)}
+          try:
+              deps = json.load(open(os.environ["REPORT"]))["dependencies"]
+          except (OSError, ValueError, KeyError) as exc:
+              sys.exit(f"::error::No valid pip-audit report: {exc}")
+          got = {(norm(d["name"]), d.get("version")) for d in deps if not d.get("skip_reason")}
+          skipped = sorted(d["name"] for d in deps if d.get("skip_reason"))
+          missing = sorted(f"{n}=={v}" for n, v in want - got)
+          fixable = sorted({f"{d['name']} {d['version']}: {v['id']} (fix: {', '.join(v['fix_versions'])})"
+                            for d in deps for v in d.get("vulns", []) if v.get("fix_versions")})
+          for d in deps:
+              for v in d.get("vulns", []):
+                  if not v.get("fix_versions"):
+                      print(f"::warning::{d['name']} {d['version']}: {v['id']} has no fix yet")
+          if missing or skipped:
+              sys.exit(f"::error::Audit incomplete. Missing: {missing} Skipped: {skipped}")
+          if fixable:
+              sys.exit("::error::Fixable vulnerabilities:\n" + "\n".join(fixable))
+          print(f"Audited {len(got)} packages")
+          PY
+
+  workflows:
+    name: Workflow lint and security
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+      - name: zizmor
+        uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+        with:
+          # Fail this job on findings instead of uploading SARIF, which needs
+          # code scanning (GitHub Advanced Security on a private repository).
+          advanced-security: false
+
+  dependency-review:
+    name: Dependency review
+    # Needs the dependency graph with GitHub Code Security on a private
+    # repository; skipped (which counts as passed) until then.
+    if: github.event_name == 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # summary comment when the review fails
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: on-failure
+
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [lint, test, powershell, build, audit, workflows, dependency-review]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to succeed (skipped counts as passed)
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "::error::A required job finished with: $result"; exit 1 ;;
+            esac
+          done
