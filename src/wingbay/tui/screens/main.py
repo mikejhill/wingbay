@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, ClassVar, Final, cast, override
 
-from textual import on
+from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Vertical
@@ -18,14 +19,15 @@ from textual.widgets import (
     TabbedContent,
     TabPane,
 )
+from textual.worker import get_current_worker
 
 from wingbay.core.commands import WingetCommand
 from wingbay.core.planner import Request
 from wingbay.core.ports import BrokerState
 from wingbay.core.service import Proposal
 from wingbay.exceptions import AppError
-from wingbay.models import DisplayText, Package, RunSummary
-from wingbay.tui.model import MainState, Tab, TabState
+from wingbay.models import DisplayText, Package, Privilege, RunSummary
+from wingbay.tui.model import HINTS, MainState, Tab, TabState
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.summary import SummaryScreen
@@ -34,8 +36,20 @@ from wingbay.tui.widgets import PackageTable
 if TYPE_CHECKING:
     from wingbay.tui.app import WingbayApp
 
+logger = logging.getLogger(__name__)
+
 COLUMNS: Final = (("", "mark"), ("Name", "name"), ("Id", "id"), ("Installed", "installed"),
-                  ("Available", "available"), ("Source", "source"))  # fmt: skip
+                  ("Available", "available"), ("Source", "source"), ("Admin", "admin"),
+                  ("Status", "status"))  # fmt: skip
+# Facts are read in small batches so a plan request never waits long behind them.
+PRIVILEGE_BATCH: Final = 20
+# Below this width, Name and Id share what the fixed-width columns leave.
+WIDE: Final = 140
+FIXED_WIDTHS: Final = {"mark": 1, "installed": 9, "available": 9, "source": 7, "admin": 10,
+                       "status": 11}  # fmt: skip
+# Admin and Status fill in after the rows, so they never size to their content.
+ALWAYS_FIXED: Final = ("mark", "admin", "status")
+MIN_TEXT_WIDTH: Final = 12
 PLACEHOLDERS: Final = {
     Tab.UPDATES: "Filter updates  (/)",
     Tab.INSTALLED: "Filter installed packages  (/)",
@@ -73,6 +87,7 @@ class MainScreen(Screen[None]):
         self._loading = False
         # Row keys shown in each table, in order, with the mark each shows.
         self._shown: dict[Tab, dict[str, str]] = {tab: {} for tab in Tab}
+        self._widths: dict[str, int | None] | None = None
 
     @property
     def wingbay(self) -> WingbayApp:
@@ -97,10 +112,7 @@ class MainScreen(Screen[None]):
 
     def on_mount(self) -> None:
         """Set up columns, then load packages in the background."""
-        for tab in Tab:
-            table = self._table(tab)
-            for label, key in COLUMNS:
-                table.add_column(label, key=key)
+        self._fit_columns(self.app.size.width)
         self._table(Tab.UPDATES).focus()
         self.action_refresh()
 
@@ -217,6 +229,17 @@ class MainScreen(Screen[None]):
     def _tab_changed(self, _event: TabbedContent.TabActivated) -> None:
         self._show_status()
 
+    def on_resize(self, event: events.Resize) -> None:
+        """Refit the columns so Admin and Status stay visible on narrow terminals."""
+        if self._fit_columns(event.size.width):
+            for tab in Tab:
+                self._render_tab(tab, rebuild=True)
+
+    @on(DataTable.RowHighlighted)
+    def _row_highlighted(self, _event: DataTable.RowHighlighted) -> None:
+        """Explain a pinned or unknown-version row when it is highlighted."""
+        self._show_status()
+
     # Workers (run in threads; hand results back to the UI thread)
 
     def _load(self) -> None:
@@ -236,6 +259,21 @@ class MainScreen(Screen[None]):
             return
         self.app.call_from_thread(self._searched, packages)
 
+    def _privileges(self, jobs: list[tuple[Tab, list[Package]]]) -> None:
+        """Read the Admin column in small batches, newest request first."""
+        worker = get_current_worker()
+        for tab, packages in jobs:
+            for start in range(0, len(packages), PRIVILEGE_BATCH):
+                if worker.is_cancelled:
+                    return
+                batch = packages[start : start + PRIVILEGE_BATCH]
+                try:
+                    found = self.wingbay.service.privileges(tab.action, batch)
+                except AppError as err:
+                    logger.info("Admin column unavailable: %s", err)
+                    found = {}
+                self.app.call_from_thread(self._privileges_loaded, tab, batch, found)
+
     def _plan(self, requests: list[Request]) -> None:
         try:
             proposal = self.wingbay.service.propose(requests)
@@ -254,6 +292,7 @@ class MainScreen(Screen[None]):
             self._table(tab).loading = False
             self._render_tab(tab, rebuild=True)
         self._show_status()
+        self._load_privileges(Tab.UPDATES, Tab.INSTALLED)
 
     def _load_failed(self, message: str) -> None:
         self._loading = False
@@ -267,10 +306,31 @@ class MainScreen(Screen[None]):
         self._table(Tab.SEARCH).loading = False
         self._render_tab(Tab.SEARCH, rebuild=True)
         self._show_status()
+        self._load_privileges(Tab.SEARCH)
 
     def _search_failed(self, message: str) -> None:
         self._table(Tab.SEARCH).loading = False
         self._error(f"Search failed: {message}")
+
+    def _load_privileges(self, *tabs: Tab) -> None:
+        """Start reading the Admin column for ``tabs`` in the background."""
+        jobs = [(tab, self.state.missing_privileges(tab)) for tab in tabs]
+        if any(packages for _, packages in jobs):
+            group = "privileges-search" if tabs == (Tab.SEARCH,) else "privileges-installed"
+            self.run_worker(
+                lambda: self._privileges(jobs), thread=True, exclusive=True, group=group
+            )
+
+    def _privileges_loaded(
+        self, tab: Tab, batch: list[Package], found: dict[str, Privilege]
+    ) -> None:
+        table = self._table(tab)
+        shown = self._shown[tab]
+        for package in batch:
+            value = found.get(package.id, Privilege.UNKNOWN)
+            self.state.privileges[(tab.action, package.id)] = value
+            if package.id in shown:
+                table.update_cell(package.id, "admin", str(value))
 
     def _error(self, message: str) -> None:
         self.notify(DisplayText.clean(message, limit=300), severity="error", timeout=8)
@@ -334,20 +394,16 @@ class MainScreen(Screen[None]):
             empty.update(EMPTY[tab])
         self._show_status()
 
-    @staticmethod
-    def _cells(state: TabState, package: Package) -> tuple[str, ...]:
-        name = DisplayText.cell(package.name)
-        if package.pinned:
-            name += "  (pinned)"
-        elif package.has_unknown_version:
-            name += "  (unknown version)"
+    def _cells(self, state: TabState, package: Package) -> tuple[str, ...]:
         return (
             state.mark(package),
-            name,
+            DisplayText.cell(package.name),
             DisplayText.cell(package.id),
             DisplayText.cell(package.installed_version),
             DisplayText.cell(package.available_version),
             DisplayText.cell(package.source) or "local",
+            self.state.privilege(state.tab, package),
+            state.status(package),
         )
 
     def _update_mark(self, tab: Tab, package: Package) -> None:
@@ -366,9 +422,35 @@ class MainScreen(Screen[None]):
                 BrokerState.UNSUPPORTED: "broker unsupported here",
             }[self._broker]
             tab = self._tab()
+            highlighted = self._highlighted(tab)
+            hint = HINTS.get(self.state[tab].status(highlighted)) if highlighted else None
             shown = len(self.state[tab].visible())
-            message = f"{self.state.summary()}  ·  {shown} shown  ·  {broker}"
+            message = hint or f"{self.state.summary()}  ·  {shown} shown  ·  {broker}"
         self.query_one("#status", Static).update(message)
+
+    @staticmethod
+    def column_widths(width: int) -> dict[str, int | None]:
+        """Column widths for a terminal ``width``; None sizes a column to its content."""
+        if width >= WIDE:
+            return {key: FIXED_WIDTHS[key] if key in ALWAYS_FIXED else None for _, key in COLUMNS}
+        padding = 2 * len(COLUMNS) + 2  # cell padding plus the scrollbar
+        room = max(2 * MIN_TEXT_WIDTH, width - sum(FIXED_WIDTHS.values()) - padding)
+        name = max(MIN_TEXT_WIDTH, room * 11 // 20)
+        return {**FIXED_WIDTHS, "name": name, "id": max(MIN_TEXT_WIDTH, room - name)}
+
+    def _fit_columns(self, width: int) -> bool:
+        """Set the columns for ``width``; return True when they changed."""
+        widths = self.column_widths(width)
+        if widths == self._widths:
+            return False
+        self._widths = widths
+        for tab in Tab:
+            table = self._table(tab)
+            table.clear(columns=True)
+            self._shown[tab].clear()
+            for label, key in COLUMNS:
+                table.add_column(label, key=key, width=widths[key])
+        return True
 
     # Lookups
 

@@ -17,6 +17,10 @@ from wingbay.models import (
     ItemStatus,
     Package,
     Plan,
+    Privilege,
+    Route,
+    RouteDecision,
+    RouteReason,
     RunSummary,
 )
 
@@ -180,3 +184,26 @@ def test_exit_code_classes(code: int, success: bool, reboot: bool) -> None:
 )
 def test_exit_code_descriptions(code: int, text: str) -> None:
     assert ExitCodes.describe(code) == text
+
+
+@pytest.mark.parametrize(
+    ("decision", "expected"),
+    [
+        (RouteDecision(Route.ADMIN, RouteReason.ELEVATION_REQUIRED), Privilege.ADMIN),
+        (RouteDecision(Route.USER, RouteReason.USER_SCOPE), Privilege.USER),
+        (
+            RouteDecision(Route.USER, RouteReason.UNKNOWN_DEFAULT, may_prompt=True),
+            Privilege.MAY_PROMPT,
+        ),
+        (
+            RouteDecision(Route.USER, RouteReason.UNKNOWN_ASK, needs_choice=True),
+            Privilege.MAY_PROMPT,
+        ),
+        (
+            RouteDecision(Route.USER, RouteReason.NO_INSTALLER, can_promote=False, blocked=True),
+            Privilege.UNKNOWN,
+        ),
+    ],
+)
+def test_privilege_summarizes_a_route(decision: RouteDecision, expected: Privilege) -> None:
+    assert Privilege.of(decision) is expected

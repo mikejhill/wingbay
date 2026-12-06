@@ -23,7 +23,7 @@ Paths are relative to the repository root.
 | UX-02 | Nothing changes before Review: every run starts from Review, which shows every item, its route, and why. | P1 | `tests/ux/test_ux_contract.py::test_ux_02_nothing_changes_before_review` |
 | UX-03 | Uninstall asks first: focus starts on No; Enter and Escape keep the packages; only Y or a click on Yes proceeds; the CLI needs `--confirm-uninstall`. | P1, P6 | `tests/ux/test_ux_contract.py::test_ux_03_uninstall_asks_first`; `tests/unit/test_cli.py::test_uninstall_needs_its_own_flag_even_with_yes` |
 | UX-04 | One UAC prompt per run with the broker; Review shows the expected prompt count. | P2 | `tests/ux/test_ux_contract.py::test_ux_04_one_prompt_and_review_count`; `tests/windows/test_broker_pipe.py` (one broker per run over a real pipe) |
-| UX-05 | Select-all and invert skip pinned and unknown-version packages (marked ⊘); they can still be toggled one at a time. | P1 | `tests/ux/test_ux_contract.py::test_ux_05_bulk_selection_skips_pinned_and_unknown` |
+| UX-05 | Select-all and invert skip pinned and unknown-version packages; the Status column says which (`pinned`, `unknown ver`), the status line explains when one is highlighted, and they can still be toggled one at a time. | P1 | `tests/ux/test_ux_contract.py::test_ux_05_bulk_selection_skips_pinned_and_unknown` |
 | UX-06 | Cancel stops after the current item; installers are never killed; the rest are marked skipped. | P1, P4 | `tests/ux/test_ux_contract.py::test_ux_06_cancel_stops_after_current_item` |
 | UX-07 | One failure never stops the run; Summary lists failures with reasons and R retries them. | P4 | `tests/ux/test_ux_contract.py::test_ux_07_failure_continues_and_retry` |
 | UX-08 | Restart-needed results show a banner on Summary and a line in CLI output. | P4 | `tests/ux/test_ux_contract.py::test_ux_08_restart_banner`; `tests/unit/test_cli.py::test_restart_needed_is_reported` |
@@ -36,12 +36,13 @@ Paths are relative to the repository root.
 | UX-15 | `--demo` shows the full flow with synthetic packages and changes nothing on the PC. | P1, P5 | `tests/ux/test_ux_contract.py::test_ux_15_demo_changes_nothing` |
 | UX-16 | Every run keeps logs: the Run screen shows a live log; on Summary, Enter opens an item's full log (output, exit code and meaning, WinGet's log) and O opens the run's log folder; the CLI prints each failure's reason, meaning, and log path. | P4 | `tests/ux/test_ux_contract.py::test_ux_16_run_logs_are_visible_during_and_after`; `tests/unit/test_cli.py::test_failures_show_reason_meaning_and_command`; `tests/unit/test_journal.py` |
 | UX-17 | The plain `winget` command for any item can be seen and copied (C) on the lists, Review, and Summary; the CLI prints it with `--print-winget-commands`. | P1, P6 | `tests/ux/test_ux_contract.py::test_ux_17_winget_command_can_be_copied_everywhere`; `tests/unit/test_cli.py::test_print_winget_commands_with_dry_run`; `tests/unit/test_commands.py` |
+| UX-18 | The Updates, Installed, and Search lists show whether each action needs administrator rights (`Admin`, `User`, `May prompt`, `Unknown`); the column loads in the background with a `…` placeholder and never delays the list. | P2, P3 | `tests/ux/test_ux_contract.py::test_ux_18_admin_column_loads_in_the_background`; `tests/unit/test_service.py` |
 
 ## Visual Design
 
 - **Themes:** two themes, `wingbay-dark` (default) and `wingbay-light`, defined in `src/wingbay/tui/themes.py`. Choose one with `ui.theme` in the settings file; `T` switches at run time. Both are snapshot-tested (UX-13).
 - **Color:** one primary blue plus neutrals; amber is the accent and the warning color, red is errors, and green is success. Body text meets WCAG AA contrast in both themes. Never carry meaning by color alone: every state also has a word or a mark.
-- **Marks:** `■` selected, `⊘` excluded from bulk selection (pinned or unknown version). Status words (`queued`, `running`, `done`, `failed`, `skipped`) match the CLI output.
+- **Marks:** `■` selected. Words, not symbols, carry every other state: the Status column (`pinned`, `unknown ver`), the Admin column (`Admin`, `User`, `May prompt`, `Unknown`, `…` while loading), and run status words (`queued`, `running`, `done`, `failed`, `skipped`) that match the CLI output. Help (`?`) lists them under Columns.
 - **Layout:** header, one content area, a status line, and the footer with key hints. Modal dialogs are used only for uninstall confirmation and help.
 - **Text:** plain, short, and specific. Name the package and the reason; say what the user can do next. Catalog and installer text is sanitized and truncated before display (UX-11).
 - **Sizes:** layouts must work from 100x24 up; snapshots cover 100x24 and 160x48.

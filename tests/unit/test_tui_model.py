@@ -3,8 +3,17 @@
 from __future__ import annotations
 
 from tests.support.builders import package
-from wingbay.models import Action
-from wingbay.tui.model import MARK_NONE, MARK_PINNED, MARK_SELECTED, MainState, Tab, TabState
+from wingbay.models import Action, Privilege
+from wingbay.tui.model import (
+    MARK_NONE,
+    MARK_SELECTED,
+    PRIVILEGE_PENDING,
+    STATUS_PINNED,
+    STATUS_UNKNOWN_VERSION,
+    MainState,
+    Tab,
+    TabState,
+)
 
 WIDGET = package("Contoso.Widget", name="Widget")
 GADGET = package("Fabrikam.Gadget", name="Gadget", available=None)
@@ -30,15 +39,36 @@ def test_filter_matches_name_or_id_ignoring_case() -> None:
     assert state.visible() == [WIDGET, GADGET]
 
 
-def test_marks() -> None:
+def test_marks_show_only_the_selection() -> None:
     state = TabState(Tab.UPDATES, [WIDGET, PINNED])
     state.selection.toggle(WIDGET.id)
 
     assert [state.mark(p) for p in (WIDGET, PINNED, GADGET)] == [
         MARK_SELECTED,
-        MARK_PINNED,
+        MARK_NONE,
         MARK_NONE,
     ]
+
+
+def test_status_says_why_bulk_selection_skips_a_row() -> None:
+    unknown = package("Contoso.Old", installed="Unknown")
+
+    assert TabState.status(PINNED) == STATUS_PINNED
+    assert TabState.status(unknown) == STATUS_UNKNOWN_VERSION
+    assert TabState.status(WIDGET) == ""
+
+
+def test_privileges_show_a_placeholder_until_loaded() -> None:
+    state = MainState()
+    state.load_installed([WIDGET, GADGET])
+
+    assert state.privilege(Tab.UPDATES, WIDGET) == PRIVILEGE_PENDING
+    state.privileges[(Action.UPGRADE, WIDGET.id)] = Privilege.ADMIN
+
+    assert state.privilege(Tab.UPDATES, WIDGET) == "Admin"
+    assert state.privilege(Tab.INSTALLED, WIDGET) == PRIVILEGE_PENDING, "per action"
+    assert state.missing_privileges(Tab.UPDATES) == []
+    assert state.missing_privileges(Tab.INSTALLED) == [WIDGET, GADGET]
 
 
 def test_load_installed_fills_updates_with_upgradable_only() -> None:

@@ -211,6 +211,26 @@ class RouteDecision:
         return self.route is Route.ADMIN
 
 
+class Privilege(StrEnum):
+    """Whether an action on a package needs administrator rights, for the lists."""
+
+    ADMIN = "Admin"
+    USER = "User"
+    MAY_PROMPT = "May prompt"
+    UNKNOWN = "Unknown"
+
+    @classmethod
+    def of(cls, decision: RouteDecision) -> Privilege:
+        """Summarize a route decision for a list column."""
+        if decision.blocked:
+            return cls.UNKNOWN
+        if decision.needs_choice:
+            return cls.MAY_PROMPT
+        if decision.is_admin:
+            return cls.ADMIN
+        return cls.MAY_PROMPT if decision.may_prompt else cls.USER
+
+
 @dataclass(frozen=True, slots=True)
 class PlanItem:
     """One frozen step of a run."""

@@ -15,7 +15,7 @@ WinGBay is a ports-and-adapters Python app with a pure core, two interfaces (CLI
 
 | Layer | Modules | Responsibility |
 | --- | --- | --- |
-| Domain | `wingbay.models` | Value objects: `Package`, `InstallerFacts`, `RouteDecision`, `Plan`, `PlanItem`, `ItemResult`, `RunSummary`; `DisplayText` sanitizing; WinGet exit-code meanings. |
+| Domain | `wingbay.models` | Value objects: `Package`, `InstallerFacts`, `RouteDecision`, `Privilege`, `Plan`, `PlanItem`, `ItemResult`, `RunSummary`; `DisplayText` sanitizing; WinGet exit-code meanings. |
 | Core: ports | `wingbay.core.ports` | Protocols the core needs: `PackageCatalog`, `PackageRunner`, `BrokerGateway`, `BrokerSession`, `RunJournal`; plus `Progress`, `BrokerState`, and `CancelToken`. |
 | Core: rules | `wingbay.core.router`, `planner`, `selection` | Route each item to user or admin from installer facts; build a validated, ordered, frozen plan; apply the bulk-selection rules. |
 | Core: run | `wingbay.core.executor`, `service`, `commands` | Run a plan serially, opening the broker once when it is ready, and journal each item; `PackageService` is the single use-case API for both interfaces; `WingetCommand` builds the plain `winget` command for an item. |
