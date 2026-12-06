@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol, cast
 
 if TYPE_CHECKING:
     from textual.app import App
@@ -21,6 +21,11 @@ class DesktopHost(Protocol):
     """An app that carries a Desktop; screens use it without importing the app."""
 
     desktop: Desktop
+
+
+def desktop_of(app: object) -> Desktop:
+    """Return the Desktop an app carries, without importing the app's module."""
+    return cast("DesktopHost", app).desktop
 
 
 class Desktop:

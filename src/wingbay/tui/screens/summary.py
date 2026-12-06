@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import ClassVar, Final, cast, override
+from typing import ClassVar, Final, override
 
 from textual import on
 from textual.app import ComposeResult
@@ -13,7 +13,7 @@ from textual.widgets import DataTable, Footer, Header, Static
 from wingbay.core.commands import WingetCommand
 from wingbay.core.planner import Request
 from wingbay.models import DisplayText, ItemStatus, PlanItem, RunSummary
-from wingbay.tui.desktop import Desktop, DesktopHost
+from wingbay.tui.desktop import Desktop, desktop_of
 from wingbay.tui.screens.log import LogScreen
 
 COLUMNS: Final = (("Package", "package"), ("Action", "action"), ("Result", "result"))
@@ -37,7 +37,7 @@ class SummaryScreen(Screen[list[Request] | None]):
     @property
     def desktop(self) -> Desktop:
         """The desktop helpers the app carries."""
-        return cast("DesktopHost", self.app).desktop
+        return desktop_of(self.app)
 
     @override
     def compose(self) -> ComposeResult:

@@ -38,15 +38,12 @@ class PackageCatalog(Protocol):
 
     def installed(self) -> list[Package]:
         """Return every installed package, with available upgrades filled in."""
-        ...
 
     def search(self, query: str) -> list[Package]:
         """Return catalog packages matching ``query``."""
-        ...
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:
         """Return elevation facts for ``packages``, keyed by package id."""
-        ...
 
 
 class PackageRunner(Protocol):
@@ -62,7 +59,6 @@ class PackageRunner(Protocol):
             progress: Receives status changes and output lines.
             winget_log: Where WinGet should write its own log, if anywhere.
         """
-        ...
 
 
 class RunJournal(Protocol):
@@ -71,35 +67,27 @@ class RunJournal(Protocol):
     @property
     def folder(self) -> str | None:
         """The folder holding this run's logs, if any."""
-        ...
 
     def begin(self, plan: Plan) -> None:
         """Start the run log with the plan."""
-        ...
 
     def started(self, item: PlanItem, command: str) -> None:
         """Note that ``item`` started, with the equivalent winget command."""
-        ...
 
     def line(self, seq: int, text: str) -> None:
         """Add one line of output for item ``seq``."""
-        ...
 
     def winget_log(self, seq: int) -> str | None:
         """Where WinGet should write its own log for item ``seq``, if anywhere."""
-        ...
 
     def item_log(self, seq: int) -> str | None:
         """The log file for item ``seq``, once it started."""
-        ...
 
     def finished(self, item: PlanItem, result: ItemResult) -> None:
         """Record the result of ``item``."""
-        ...
 
     def end(self, summary: RunSummary) -> None:
         """Close the run log with the summary."""
-        ...
 
 
 class NullJournal:
@@ -148,15 +136,12 @@ class BrokerSession(Protocol):
 
     def accepts(self, seq: int) -> bool:
         """True when ``seq`` is in the frozen plan the broker accepted."""
-        ...
 
     def run(self, seq: int, progress: ProgressSink) -> ItemResult:
         """Run the frozen item ``seq`` and return its result."""
-        ...
 
     def close(self) -> None:
         """Close the pipe so the broker exits; safe to call twice."""
-        ...
 
 
 class BrokerGateway(Protocol):
@@ -164,11 +149,9 @@ class BrokerGateway(Protocol):
 
     def state(self) -> BrokerState:
         """Return whether the broker is installed and trusted."""
-        ...
 
     def can_run(self, item: PlanItem) -> bool:
         """True when the broker's rules allow ``item`` (source and argument checks)."""
-        ...
 
     def open(self, items: Sequence[PlanItem]) -> BrokerSession:
         """Launch the broker (one UAC prompt) and freeze the eligible ``items``.
@@ -179,7 +162,6 @@ class BrokerGateway(Protocol):
         Raises:
             BrokerError: If the broker cannot be launched or trusted.
         """
-        ...
 
 
 class CancelToken:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import ClassVar, Final, cast, override
+from typing import ClassVar, Final, override
 
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
@@ -12,7 +12,7 @@ from textual.widgets import Footer, Header, RichLog, Static
 
 from wingbay.core.commands import WingetCommand
 from wingbay.models import DisplayText, ExitCodes, ItemResult, PlanItem
-from wingbay.tui.desktop import Desktop, DesktopHost
+from wingbay.tui.desktop import Desktop, desktop_of
 
 # WinGet logs can be large; show the end, where the failure is.
 MAX_LOG_CHARS: Final = 200_000
@@ -43,7 +43,7 @@ class LogScreen(Screen[None]):
     @property
     def desktop(self) -> Desktop:
         """The desktop helpers the app carries."""
-        return cast("DesktopHost", self.app).desktop
+        return desktop_of(self.app)
 
     @property
     def command(self) -> str:
