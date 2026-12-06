@@ -1,0 +1,138 @@
+"""Run screen: live status for each item; cancel stops after the current one."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, ClassVar, Final, cast, override
+
+from textual.app import ComposeResult
+from textual.binding import Binding, BindingType
+from textual.screen import Screen
+from textual.widgets import DataTable, Footer, Header, ProgressBar, RichLog, Static
+
+from wingbay.core.ports import CancelToken, Progress
+from wingbay.core.service import Proposal
+from wingbay.exceptions import AppError
+from wingbay.models import DisplayText, ItemStatus, RunSummary
+
+if TYPE_CHECKING:
+    from wingbay.tui.app import WingbayApp
+
+COLUMNS: Final = (("#", "seq"), ("Action", "action"), ("Package", "package"),
+                  ("Route", "route"), ("Status", "status"), ("Detail", "detail"))  # fmt: skip
+STATUS_TEXT: Final = {
+    ItemStatus.QUEUED: "queued",
+    ItemStatus.RUNNING: "running…",
+    ItemStatus.SUCCEEDED: "done ✓",
+    ItemStatus.FAILED: "failed ✗",
+    ItemStatus.SKIPPED: "skipped",
+}
+
+
+class RunScreen(Screen[RunSummary | None]):
+    """Run the plan in a worker thread and show progress."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("c", "cancel", "Cancel after current"),
+        Binding("l", "toggle_log", "Log"),
+        Binding("q", "hold", "Quit", show=False, priority=True),
+        Binding("escape", "hold", "Back", show=False),
+    ]
+
+    def __init__(self, proposal: Proposal) -> None:
+        super().__init__()
+        self.proposal = proposal
+        self.cancel = CancelToken()
+        self._finished = 0
+
+    @property
+    def wingbay(self) -> WingbayApp:
+        """The application, typed."""
+        return cast("WingbayApp", self.app)
+
+    @override
+    def compose(self) -> ComposeResult:
+        """Lay out status, progress, items, and the hidden log."""
+        yield Header()
+        yield Static("", id="run-status")
+        yield ProgressBar(total=len(self.proposal.plan), show_eta=False, id="run-progress")
+        table: DataTable[str] = DataTable(id="run-items", cursor_type="row")
+        yield table
+        yield RichLog(id="run-log", wrap=True, markup=False, max_lines=2000)
+        yield Footer()
+
+    def on_mount(self) -> None:
+        """Fill the table and start the run."""
+        table = self.query_one("#run-items", DataTable)
+        for label, key in COLUMNS:
+            table.add_column(label, key=key)
+        for item in self.proposal.plan.items:
+            table.add_row(
+                str(item.seq),
+                str(item.action),
+                DisplayText.cell(item.package.name),
+                str(item.route),
+                STATUS_TEXT[ItemStatus.QUEUED],
+                "",
+                key=str(item.seq),
+            )
+        self.query_one("#run-log", RichLog).display = False
+        prompts = self.proposal.expected_prompts
+        hint = f"  ·  expect {prompts} UAC prompt{'s' if prompts != 1 else ''}" if prompts else ""
+        self._status(f"Running {len(self.proposal.plan)} items{hint}")
+        self.run_worker(self._run, thread=True, exclusive=True, group="run")
+
+    # Actions
+
+    def action_cancel(self) -> None:
+        """Stop after the current item; a running installer is never killed."""
+        if not self.cancel.is_cancelled:
+            self.cancel.cancel()
+            self._status("Stopping after the current item…")
+
+    def action_toggle_log(self) -> None:
+        """Show or hide the run log."""
+        log = self.query_one("#run-log", RichLog)
+        log.display = not log.display
+
+    def action_hold(self) -> None:
+        """Refuse to leave mid-run."""
+        self.notify("A run is in progress. Press C to stop after the current item.")
+
+    # Worker
+
+    def _run(self) -> None:
+        def report(progress: Progress) -> None:
+            self.app.call_from_thread(self._progress, progress)
+
+        try:
+            summary = self.wingbay.service.run(self.proposal.plan, report, self.cancel)
+        except AppError as err:  # the executor records item errors; this is a crash guard
+            self.app.call_from_thread(self._crashed, str(err))
+            return
+        self.app.call_from_thread(self.dismiss, summary)
+
+    # UI-thread callbacks
+
+    def _progress(self, progress: Progress) -> None:
+        table = self.query_one("#run-items", DataTable)
+        key = str(progress.seq)
+        table.update_cell(key, "status", STATUS_TEXT[progress.status])
+        detail = DisplayText.cell(progress.detail, limit=80)
+        table.update_cell(key, "detail", detail)
+        self.query_one("#run-log", RichLog).write(
+            f"[{progress.seq}] {progress.status}{': ' + detail if detail else ''}"
+        )
+        if progress.status is ItemStatus.RUNNING:
+            table.move_cursor(row=table.get_row_index(key))
+        if progress.status.is_final:
+            self._finished += 1
+            self.query_one("#run-progress", ProgressBar).advance(1)
+            if not self.cancel.is_cancelled:
+                self._status(f"{self._finished} of {len(self.proposal.plan)} finished")
+
+    def _crashed(self, message: str) -> None:
+        self.notify(DisplayText.clean(message), severity="error", timeout=10)
+        self.dismiss(None)
+
+    def _status(self, text: str) -> None:
+        self.query_one("#run-status", Static).update(text)

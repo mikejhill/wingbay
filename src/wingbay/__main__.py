@@ -162,10 +162,13 @@ class Application:
             backend.close()
 
     @staticmethod
-    def _tui(backend: Backend, settings: Settings) -> int:  # noqa: ARG004 - used once the TUI lands
-        """Run the interactive view (it lands in the next change; until then, point to the CLI)."""
-        sys.stderr.write("Give a command, such as 'wingbay list'. See 'wingbay --help'.\n")
-        return ExitCode.USAGE
+    def _tui(backend: Backend, settings: Settings) -> int:
+        """Run the interactive view."""
+        from wingbay.tui.app import WingbayApp  # noqa: PLC0415 - Textual loads only for the TUI
+
+        app = WingbayApp(backend.service, theme_name=settings.theme, demo=backend.demo)
+        app.run()
+        return app.return_code or ExitCode.OK
 
 
 if __name__ == "__main__":

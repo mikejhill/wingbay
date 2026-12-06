@@ -1,0 +1,52 @@
+"""The Textual application: themes, global keys, and the first screen."""
+
+from __future__ import annotations
+
+from typing import ClassVar
+
+from textual.app import App
+from textual.binding import Binding, BindingType
+
+from wingbay.core.service import PackageService
+from wingbay.tui.screens.help import HelpScreen
+from wingbay.tui.screens.main import MainScreen
+from wingbay.tui.themes import BY_SETTING, DARK, LIGHT
+
+
+class WingbayApp(App[int]):
+    """Keyboard-driven bulk WinGet manager."""
+
+    CSS_PATH = "app.tcss"
+    TITLE = "WinGBay"
+    ENABLE_COMMAND_PALETTE = False
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("question_mark", "help", "Help"),
+        Binding("t", "toggle_theme", "Theme"),
+        Binding("q", "quit", "Quit"),
+    ]
+
+    def __init__(
+        self, service: PackageService, *, theme_name: str = "dark", demo: bool = False
+    ) -> None:
+        super().__init__()
+        self.service = service
+        self.demo = demo
+        self._theme_setting = theme_name
+        for theme in (DARK, LIGHT):
+            self.register_theme(theme)
+
+    def on_mount(self) -> None:
+        """Apply the configured theme and show the main screen."""
+        self.theme = BY_SETTING.get(self._theme_setting, DARK.name)
+        if self.demo:
+            self.sub_title = "demo · synthetic packages, nothing changes"
+        self.push_screen(MainScreen())
+
+    def action_help(self) -> None:
+        """Show the keys for the current screen."""
+        if not isinstance(self.screen, HelpScreen):
+            self.push_screen(HelpScreen(type(self.screen).__name__))
+
+    def action_toggle_theme(self) -> None:
+        """Switch between the dark and light themes."""
+        self.theme = LIGHT.name if self.theme == DARK.name else DARK.name

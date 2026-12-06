@@ -1,0 +1,116 @@
+"""View state for the main screen, kept free of Textual so it is easy to test."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Final
+
+from wingbay.core.planner import Request
+from wingbay.core.selection import Selection
+from wingbay.models import Action, Package
+
+MARK_SELECTED: Final = "■"
+MARK_PINNED: Final = "⊘"
+MARK_NONE: Final = " "
+
+
+class Tab(StrEnum):
+    """Main screen tabs; each one selects packages for one action."""
+
+    UPDATES = "updates"
+    INSTALLED = "installed"
+    SEARCH = "search"
+
+    @property
+    def action(self) -> Action:
+        """The action selected rows get."""
+        return {
+            Tab.UPDATES: Action.UPGRADE,
+            Tab.INSTALLED: Action.UNINSTALL,
+            Tab.SEARCH: Action.INSTALL,
+        }[self]
+
+    @property
+    def label(self) -> str:
+        """Tab label."""
+        return {
+            Tab.UPDATES: "Updates",
+            Tab.INSTALLED: "Installed",
+            Tab.SEARCH: "Search",
+        }[self]
+
+
+@dataclass(slots=True)
+class TabState:
+    """Rows, filter, and selection for one tab."""
+
+    tab: Tab
+    packages: list[Package] = field(default_factory=list[Package])
+    query: str = ""
+    selection: Selection = field(default_factory=Selection)
+
+    def visible(self) -> list[Package]:
+        """Packages matching the filter, in list order."""
+        needle = self.query.strip().casefold()
+        if not needle:
+            return list(self.packages)
+        return [
+            p for p in self.packages if needle in p.name.casefold() or needle in p.id.casefold()
+        ]
+
+    def replace(self, packages: list[Package]) -> None:
+        """Swap in fresh rows and drop selections that no longer exist."""
+        self.packages = packages
+        self.selection.retain(p.id for p in packages)
+
+    def mark(self, package: Package) -> str:
+        """The selection column text for ``package``."""
+        if package.id in self.selection:
+            return MARK_SELECTED
+        if not Selection.is_bulk_eligible(package):
+            return MARK_PINNED
+        return MARK_NONE
+
+    def requests(self) -> list[Request]:
+        """Selected packages as plan requests, in list order."""
+        return [Request(p, self.tab.action) for p in self.selection.ordered(self.packages)]
+
+
+@dataclass(slots=True)
+class MainState:
+    """All three tabs."""
+
+    tabs: dict[Tab, TabState] = field(default_factory=lambda: {tab: TabState(tab) for tab in Tab})
+
+    def __getitem__(self, tab: Tab) -> TabState:
+        """The state of ``tab``."""
+        return self.tabs[tab]
+
+    def load_installed(self, packages: list[Package]) -> None:
+        """Fill the Updates and Installed tabs from one installed list."""
+        self.tabs[Tab.INSTALLED].replace(packages)
+        self.tabs[Tab.UPDATES].replace([p for p in packages if p.is_upgradable])
+
+    @property
+    def selected_count(self) -> int:
+        """Selections across all tabs."""
+        return sum(len(state.selection) for state in self.tabs.values())
+
+    def requests(self) -> list[Request]:
+        """Requests from every tab, upgrades first."""
+        return [request for tab in Tab for request in self.tabs[tab].requests()]
+
+    def clear_selections(self) -> None:
+        """Forget every selection."""
+        for state in self.tabs.values():
+            state.selection.clear()
+
+    def summary(self) -> str:
+        """Short text such as ``2 upgrade · 1 uninstall``."""
+        parts = [
+            f"{len(state.selection)} {tab.action}"
+            for tab, state in self.tabs.items()
+            if len(state.selection)
+        ]
+        return " · ".join(parts) if parts else "nothing selected"
