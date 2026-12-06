@@ -49,23 +49,27 @@ class ElevationRouter:
 
     def classify(self, action: Action, facts: InstallerFacts) -> RouteDecision:
         """Return the route for running ``action`` with the given facts."""
-        if facts.is_msstore:
-            return RouteDecision(Route.USER, RouteReason.MSSTORE)
         if action is Action.UNINSTALL:
             return self._uninstall(facts)
+        if not facts.has_installer:
+            return RouteDecision(
+                Route.USER, RouteReason.NO_INSTALLER, can_promote=False, blocked=True
+            )
+        if facts.is_msstore:
+            return RouteDecision(Route.USER, RouteReason.MSSTORE)
         return self._install(facts)
 
     @staticmethod
     def demote(decision: RouteDecision) -> RouteDecision:
         """Return ``decision`` moved to the user route; it may then prompt."""
-        if not decision.is_admin:
+        if not decision.is_admin or decision.blocked:
             return decision
         return RouteDecision(Route.USER, RouteReason.DEMOTED, may_prompt=True)
 
     @staticmethod
     def choose(decision: RouteDecision, route: Route) -> RouteDecision:
         """Resolve an item that needs a choice, honouring promotion limits."""
-        if route is Route.ADMIN and not decision.can_promote:
+        if decision.blocked or (route is Route.ADMIN and not decision.can_promote):
             return decision
         if route is Route.ADMIN:
             return RouteDecision(Route.ADMIN, RouteReason.UNKNOWN_ADMIN)
@@ -96,10 +100,15 @@ class ElevationRouter:
             return RouteDecision(Route.ADMIN, RouteReason.MACHINE_SCOPE)
         if facts.scope is InstallerScope.USER:
             return RouteDecision(Route.USER, RouteReason.USER_SCOPE)
+        # A scope-less installer upgrading an all-users install stays all-users.
+        if facts.installed_scope is InstallerScope.SYSTEM and kind in MACHINE_TYPES:
+            return RouteDecision(Route.ADMIN, RouteReason.MACHINE_INSTALL)
         return self._policy()
 
     def _uninstall(self, facts: InstallerFacts) -> RouteDecision:
         """Route an uninstall from where the package is installed."""
+        if facts.is_msstore:
+            return RouteDecision(Route.USER, RouteReason.MSSTORE)
         if facts.installed_scope is InstallerScope.SYSTEM:
             return RouteDecision(Route.ADMIN, RouteReason.MACHINE_INSTALL)
         if facts.installed_scope is InstallerScope.USER:

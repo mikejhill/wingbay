@@ -329,6 +329,7 @@ class BridgeRows:
             installed_scope=InstallerScope.parse(cls.text(row, "installedScope")),
             installed_type=InstallerType.parse(cls.text(row, "installedType")),
             source=cls.text(row, "source"),
+            has_installer=row.get("applicable") is not False,
         )
 
     @staticmethod

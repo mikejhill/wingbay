@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from wingbay.exceptions import ProtocolError
-from wingbay.models import PlanItem
+from wingbay.models import Action, PlanItem
 
 PROTOCOL_VERSION: Final = 1
 ID_PATTERN: Final = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}\Z")
@@ -78,7 +78,9 @@ class PlanRules:
             id=item.package.id,
             source=source.lower(),
             version=item.target_version,
-            scope=item.scope.cli_value,
+            # Upgrades leave the scope to WinGet, which keeps the installed scope but
+            # accepts manifests that declare none; an explicit --scope would not.
+            scope=item.scope.cli_value if item.action is Action.UNINSTALL else None,
         )
         try:
             self.validate_entry(entry.to_json())

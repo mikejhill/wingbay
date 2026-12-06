@@ -54,6 +54,9 @@ class Executor:
                     summary.cancelled = True
                     self._finish(summary, progress, self._skipped(item))
                     continue
+                if item.decision.blocked:
+                    self._finish(summary, progress, self._unrunnable(item))
+                    continue
                 progress(Progress(item.seq, ItemStatus.RUNNING))
                 result, session = self._run_one(item, session, summary, progress)
                 self._finish(summary, progress, result)
@@ -107,6 +110,15 @@ class Executor:
     def _skipped(item: PlanItem) -> ItemResult:
         """Result for an item the user cancelled before it started."""
         return ItemResult(item.seq, ItemStatus.SKIPPED, message="cancelled before start")
+
+    @staticmethod
+    def _unrunnable(item: PlanItem) -> ItemResult:
+        """Result for an item WinGet has no installer for on this PC."""
+        return ItemResult(
+            item.seq,
+            ItemStatus.SKIPPED,
+            message="no installer applies to this PC (scope, architecture, or type); nothing ran",
+        )
 
     @staticmethod
     def _failed(item: PlanItem, err: AppError) -> ItemResult:

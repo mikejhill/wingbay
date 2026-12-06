@@ -347,8 +347,9 @@ class Cli:
         TableWriter.write(out, ("#", "Action", "Id", "Version", "Route", "Why"), rows_text)
         for warning in proposal.warnings:
             self._say(f"Warning: {warning}", error=to_err)
-        if (note := proposal.broker_note) is not None:
-            self._say(f"Note: {note}", error=to_err)
+        for note in (proposal.blocked_note, proposal.broker_note):
+            if note is not None:
+                self._say(f"Note: {note}", error=to_err)
         self._say(f"UAC prompts expected: {proposal.expected_prompts}", error=to_err)
 
     def _show_summary(self, summary: RunSummary, *, as_json: bool) -> None:

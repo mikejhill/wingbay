@@ -53,7 +53,17 @@ def test_entry_for_maps_an_admin_item() -> None:
 
     entry = PlanRules().entry_for(plan_item)
 
-    assert entry == PlanEntry(3, "upgrade", "Contoso.Widget", "winget", "2.0.0", "machine")
+    assert entry == PlanEntry(3, "upgrade", "Contoso.Widget", "winget", "2.0.0", None), (
+        "upgrades must leave the scope to WinGet: --scope machine rejects scope-less manifests"
+    )
+
+
+def test_entry_for_keeps_the_installed_scope_for_uninstall() -> None:
+    plan_item = PlanItem(4, Action.UNINSTALL, package(), ADMIN, scope=InstallerScope.SYSTEM)
+
+    entry = PlanRules().entry_for(plan_item)
+
+    assert entry == PlanEntry(4, "uninstall", "Contoso.Widget", "winget", None, "machine")
 
 
 @pytest.mark.parametrize(

@@ -142,8 +142,11 @@ class ReviewScreen(Screen[Proposal | None]):
             f"{len(plan)} items: {counts}   ·   UAC prompts: {prompts} ({broker})"
         )
         notes = list(self.proposal.warnings)
-        if (broker_note := self.proposal.broker_note) is not None:
-            notes.append(broker_note)
+        notes.extend(
+            note
+            for note in (self.proposal.blocked_note, self.proposal.broker_note)
+            if note is not None
+        )
         if plan.needs_choice:
             notes.append(
                 f"{len(plan.needs_choice)} item(s) have no elevation data: "
