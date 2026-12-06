@@ -162,6 +162,7 @@ source_modules = ["wingbay.core", "wingbay.models"]
 forbidden_modules = [
     "wingbay.backend",
     "wingbay.elevation",
+    "wingbay.tui",
     "wingbay.cli",
     "wingbay.config",
     "textual",
@@ -175,6 +176,7 @@ type = "forbidden"
 source_modules = ["wingbay.elevation.protocol"]
 forbidden_modules = [
     "wingbay.backend",
+    "wingbay.tui",
     "wingbay.elevation.launcher",
     "wingbay.elevation.win32",
     "wingbay.elevation.installation",
@@ -185,7 +187,18 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "Adapters never import each other or an interface"
 type = "independence"
-modules = ["wingbay.backend", "wingbay.elevation.launcher"]
+modules = ["wingbay.backend", "wingbay.tui", "wingbay.elevation.launcher"]
+
+[[tool.importlinter.contracts]]
+name = "The TUI never imports adapters"
+type = "forbidden"
+source_modules = ["wingbay.tui"]
+forbidden_modules = [
+    "wingbay.backend.bridge",
+    "wingbay.elevation.launcher",
+    "wingbay.elevation.win32",
+    "wingbay.elevation.installation",
+]
 
 [tool.mutmut]
 # POSIX only (it forks); run it on Linux or WSL with `uv run --group mutation poe mutate`.

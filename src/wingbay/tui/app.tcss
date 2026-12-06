@@ -1,0 +1,132 @@
+/* WinGBay layout. Colors come from the active theme's variables only. */
+
+Screen {
+    background: $background;
+}
+
+TabbedContent {
+    height: 1fr;
+}
+
+TabPane {
+    padding: 0;
+}
+
+TabPane > Vertical {
+    height: 1fr;
+}
+
+Input {
+    margin: 0 1;
+}
+
+DataTable {
+    height: 1fr;
+    margin: 0 1;
+}
+
+.empty {
+    color: $text-muted;
+    padding: 1 2;
+}
+
+#status, #run-status, #review-summary, #summary-headline {
+    height: auto;
+    padding: 0 2;
+    background: $panel;
+    color: $foreground;
+}
+
+#review-summary, #summary-headline, #run-status {
+    text-style: bold;
+    padding: 1 2;
+}
+
+#review-notes {
+    height: auto;
+    padding: 0 2 1 2;
+    color: $text-muted;
+}
+
+#run-progress {
+    margin: 1 2;
+}
+
+#run-log {
+    height: 10;
+    margin: 0 1;
+    border: round $primary;
+}
+
+#reboot-banner {
+    height: auto;
+    padding: 1 2;
+    background: $warning;
+    color: $background;
+    text-style: bold;
+}
+
+#summary-warnings {
+    height: auto;
+    padding: 0 2;
+    color: $warning;
+}
+
+ConfirmUninstall, HelpScreen {
+    align: center middle;
+    background: $background 60%;
+}
+
+#confirm-dialog {
+    width: 64;
+    height: auto;
+    border: round $error;
+    background: $surface;
+    padding: 0 0 1 0;
+}
+
+#confirm-banner {
+    width: 100%;
+    padding: 1 2;
+    background: $error;
+    color: $background;
+    text-style: bold;
+}
+
+#confirm-names, #confirm-detail {
+    padding: 1 2 0 2;
+}
+
+#confirm-buttons {
+    height: auto;
+    padding: 1 2 0 2;
+    align: right middle;
+}
+
+#confirm-buttons Button {
+    margin-left: 2;
+}
+
+#help-dialog {
+    width: 76;
+    height: auto;
+    max-height: 90%;
+    border: round $primary;
+    background: $surface;
+    padding: 1 2;
+}
+
+#help-title {
+    text-style: bold;
+    padding-bottom: 1;
+}
+
+#help-keys {
+    height: auto;
+    margin: 0;
+}
+
+#help-hint {
+    color: $text-muted;
+    padding-top: 1;
+}
