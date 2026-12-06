@@ -302,8 +302,8 @@ def test_application_bad_settings(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert "Settings error" in capsys.readouterr().err
 
 
-def test_demo_backend_doctor() -> None:
-    backend = Backends.demo(Settings())
+def test_demo_backend_doctor(tmp_path: Path) -> None:
+    backend = Backends.demo(Settings(), tmp_path)
 
     assert backend.doctor is not None
     assert backend.doctor()[0].ok
@@ -356,3 +356,60 @@ def test_an_explicit_config_skips_the_move(
 
     assert "Moved settings" not in capsys.readouterr().err
     assert legacy.exists()
+
+
+def test_print_winget_commands_with_dry_run() -> None:
+    cli = Harness()
+    target = cli.upgradable()[0]
+
+    cli.run("upgrade", target, "--dry-run", "--print-winget-commands")
+
+    out = cli.out.getvalue()
+    assert "WinGet commands (run them yourself in a terminal):" in out
+    assert f"winget upgrade --exact --id {target} --version" in out
+
+
+def test_json_plan_carries_the_winget_command() -> None:
+    cli = Harness()
+    target = cli.upgradable()[0]
+
+    cli.run("upgrade", target, "--dry-run", "--json", "--print-winget-commands")
+
+    row = json.loads(cli.out.getvalue())["items"][0]
+    assert row["wingetCommand"].startswith(f"winget upgrade --exact --id {target}")
+
+
+def test_failures_show_reason_meaning_and_command() -> None:
+    cli = Harness()
+    broken = next(
+        e.package.id
+        for e in cli.world.installed.values()
+        if "Broken" in e.package.id and e.package.is_upgradable
+    )
+
+    code = cli.run("upgrade", broken, "--yes")
+
+    out = cli.out.getvalue()
+    assert code == ExitCode.ITEMS_FAILED
+    assert f"failed: {broken}: installer exit 1603" in out
+    assert "meaning: The installer hit a fatal error" in out
+    assert f"run it yourself: winget upgrade --exact --id {broken}" in out
+
+
+def test_json_summary_carries_logs_and_meaning() -> None:
+    cli = Harness()
+    broken = next(
+        e.package.id
+        for e in cli.world.installed.values()
+        if "Broken" in e.package.id and e.package.is_upgradable
+    )
+
+    cli.run("upgrade", broken, "--yes", "--json")
+
+    body = json.loads(cli.out.getvalue())
+    row = body["results"][0]
+    assert row["id"] == broken
+    assert row["exitCode"] == 1603
+    assert row["meaning"].startswith("The installer hit a fatal error")
+    assert row["wingetCommand"].startswith("winget upgrade")
+    assert "logFolder" in body

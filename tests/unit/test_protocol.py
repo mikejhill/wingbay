@@ -14,6 +14,7 @@ from tests.support.builders import ADMIN, item, package
 from wingbay.elevation.protocol import (
     MAX_ITEMS,
     MAX_LINE_BYTES,
+    MAX_OUTPUT_CHARS,
     Accepted,
     Failure,
     Hello,
@@ -145,8 +146,15 @@ def test_oversized_messages_are_refused() -> None:
         ({"type": "rejected", "reason": "no"}, Rejected("no")),
         ({"type": "progress", "seq": 2, "status": "running"}, ProgressNote(2, "running")),
         (
-            {"type": "result", "seq": 2, "exitCode": -1, "hresult": 0, "rebootRequired": False},
-            Outcome(2, -1, 0, False),
+            {
+                "type": "result",
+                "seq": 2,
+                "exitCode": -1,
+                "hresult": 0,
+                "rebootRequired": False,
+                "output": "Installer failed",
+            },
+            Outcome(2, -1, 0, False, "Installer failed"),
         ),
         ({"type": "error", "reason": "parent exited"}, Failure("parent exited")),
     ],
@@ -169,9 +177,19 @@ def test_decode_known_messages(line: dict[str, object], expected: object) -> Non
         b'{"type": "accepted", "seqs": [1, 1]}',
         b'{"type": "accepted", "seqs": "1"}',
         b'{"type": "progress", "seq": 1, "status": "installing"}',
-        b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": 0}',
-        b'{"type": "result", "seq": 1, "exitCode": 99999999999, "hresult": 0, '
-        b'"rebootRequired": false}',
+        (
+            b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": 0, '
+            b'"output": ""}'
+        ),
+        (
+            b'{"type": "result", "seq": 1, "exitCode": 99999999999, "hresult": 0, '
+            b'"rebootRequired": false, "output": ""}'
+        ),
+        b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": false}',
+        (
+            b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": false, '
+            b'"output": 5}'
+        ),
         b'{"type": "error", "reason": 5}',
     ],
 )
@@ -217,3 +235,14 @@ def test_validate_entry_accepts_only_well_formed_entries(raw: dict[str, object])
     assert set(raw) <= {"seq", "op", "id", "source", "version", "scope"}
     assert entry.op in {"install", "upgrade", "uninstall"}
     assert "\n" not in entry.id
+
+
+def test_decode_keeps_only_the_tail_of_long_output() -> None:
+    line = {"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": False,
+            "output": "x" * 9000 + "end"}  # fmt: skip
+
+    outcome = MessageParser.decode(json.dumps(line).encode())
+
+    assert isinstance(outcome, Outcome)
+    assert outcome.output.endswith("end")
+    assert len(outcome.output) == MAX_OUTPUT_CHARS

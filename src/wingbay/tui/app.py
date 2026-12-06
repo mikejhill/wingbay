@@ -8,6 +8,7 @@ from textual.app import App
 from textual.binding import Binding, BindingType
 
 from wingbay.core.service import PackageService
+from wingbay.tui.desktop import Desktop
 from wingbay.tui.screens.help import HelpScreen
 from wingbay.tui.screens.main import MainScreen
 from wingbay.tui.themes import BY_SETTING, DARK, LIGHT
@@ -26,11 +27,17 @@ class WingbayApp(App[int]):
     ]
 
     def __init__(
-        self, service: PackageService, *, theme_name: str = "dark", demo: bool = False
+        self,
+        service: PackageService,
+        *,
+        theme_name: str = "dark",
+        demo: bool = False,
+        desktop: Desktop | None = None,
     ) -> None:
         super().__init__()
         self.service = service
         self.demo = demo
+        self.desktop = desktop or Desktop()
         self._theme_setting = theme_name
         for theme in (DARK, LIGHT):
             self.register_theme(theme)

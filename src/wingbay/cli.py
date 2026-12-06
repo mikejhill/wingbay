@@ -13,12 +13,23 @@ from pathlib import Path
 from typing import TextIO
 
 from wingbay import VERSION
+from wingbay.core.commands import WingetCommand
 from wingbay.core.planner import Request
 from wingbay.core.ports import BrokerState, CancelToken, Progress
 from wingbay.core.selection import Selection
 from wingbay.core.service import PackageService, Proposal
 from wingbay.exceptions import AppError, ConfirmationRequiredError, PlanError
-from wingbay.models import Action, DisplayText, ItemStatus, Package, Route, RunSummary
+from wingbay.models import (
+    Action,
+    DisplayText,
+    ExitCodes,
+    ItemResult,
+    ItemStatus,
+    Package,
+    PlanItem,
+    Route,
+    RunSummary,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +148,11 @@ class Parser:
             "--dry-run", action="store_true", help="show the plan and change nothing"
         )
         command.add_argument("--json", action="store_true", help="print JSON")
+        command.add_argument(
+            "--print-winget-commands",
+            action="store_true",
+            help="print the plain winget command for each item, to run it yourself",
+        )
 
 
 class Cli:
@@ -212,6 +228,8 @@ class Cli:
         # A JSON run keeps stdout for the summary, so the plan goes to stderr.
         self._show_plan(proposal, as_json=args.json and args.dry_run,
                         to_err=args.json and not args.dry_run)  # fmt: skip
+        if args.print_winget_commands and not args.json:
+            self._show_commands(proposal, to_err=not args.dry_run)
         if args.dry_run:
             return ExitCode.OK
         self._confirm(proposal, args)
@@ -364,6 +382,7 @@ class Cli:
                     "version": i.target_version,
                     "route": str(i.route),
                     "reason": str(i.decision.reason),
+                    "wingetCommand": WingetCommand.text(i),
                 }
                 for i in plan.items
             ]
@@ -384,30 +403,60 @@ class Cli:
                 self._say(f"Note: {note}", error=to_err)
         self._say(f"UAC prompts expected: {proposal.expected_prompts}", error=to_err)
 
+    def _show_commands(self, proposal: Proposal, *, to_err: bool) -> None:
+        """Print the plain winget command for each item."""
+        self._say("WinGet commands (run them yourself in a terminal):", error=to_err)
+        for item in proposal.plan.items:
+            if item.route is Route.ADMIN:
+                self._say("  # needs a terminal opened as administrator", error=to_err)
+            self._say(f"  {WingetCommand.text(item)}", error=to_err)
+
     def _show_summary(self, summary: RunSummary, *, as_json: bool) -> None:
-        """Print the run summary."""
+        """Print the run summary, each failure's reason, and where the logs are."""
+        items = {item.seq: item for item in summary.plan.items}
         if as_json:
             rows = [
                 {
                     "seq": r.seq,
+                    "id": items[r.seq].package.id,
                     "status": str(r.status),
                     "exitCode": r.exit_code,
+                    "meaning": None if r.exit_code is None else ExitCodes.explain(r.exit_code),
                     "message": r.message,
+                    "output": r.output,
                     "rebootRequired": r.reboot_required,
+                    "wingetCommand": WingetCommand.text(items[r.seq]),
+                    "log": summary.item_logs.get(r.seq),
+                    "wingetLog": r.winget_log,
                 }
                 for r in summary.results.values()
             ]
-            body = {"results": rows, "warnings": summary.warnings}
+            body = {"results": rows, "warnings": summary.warnings, "logFolder": summary.log_dir}
             self._out.write(json.dumps(body, indent=2) + "\n")
             return
         done = summary.count(ItemStatus.SUCCEEDED)
         failed = summary.count(ItemStatus.FAILED)
         skipped = summary.count(ItemStatus.SKIPPED)
         self._say(f"Done: {done} succeeded, {failed} failed, {skipped} skipped.")
+        for result in summary.results.values():
+            if result.status is not ItemStatus.SUCCEEDED:
+                self._show_problem(items[result.seq], result, summary.item_logs.get(result.seq))
         for warning in summary.warnings:
             self._say(f"Warning: {warning}")
         if summary.reboot_required:
             self._say("Restart Windows to finish some changes.")
+        if summary.log_dir is not None:
+            self._say(f"Logs: {summary.log_dir}")
+
+    def _show_problem(self, item: PlanItem, result: ItemResult, log: str | None) -> None:
+        """Print why one item failed or was skipped, and how to retry it by hand."""
+        self._say(f"{result.status}: {item.package.id}: {DisplayText.clean(result.message)}")
+        meaning = None if result.exit_code is None else ExitCodes.explain(result.exit_code)
+        if meaning is not None:
+            self._say(f"  meaning: {meaning}")
+        if log is not None:
+            self._say(f"  log: {log}")
+        self._say(f"  run it yourself: {WingetCommand.text(item)}")
 
     def _say(self, text: str, *, error: bool = False) -> None:
         """Write one line to stdout or stderr."""

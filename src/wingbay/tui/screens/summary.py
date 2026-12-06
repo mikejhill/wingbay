@@ -4,38 +4,51 @@ from __future__ import annotations
 
 from typing import ClassVar, Final, override
 
+from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Header, Static
 
+from wingbay.core.commands import WingetCommand
 from wingbay.core.planner import Request
-from wingbay.models import DisplayText, ItemStatus, RunSummary
+from wingbay.models import DisplayText, ItemStatus, PlanItem, RunSummary
+from wingbay.tui.desktop import Desktop, desktop_of
+from wingbay.tui.screens.log import LogScreen
 
 COLUMNS: Final = (("Package", "package"), ("Action", "action"), ("Result", "result"))
 
 
 class SummaryScreen(Screen[list[Request] | None]):
-    """Show the run result; R retries failed items."""
+    """Show the run result; Enter opens an item's log, R retries failed items."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("enter", "show_log", "Log"),
+        Binding("c", "copy_command", "Copy command"),
+        Binding("o", "open_folder", "Log folder"),
         Binding("r", "retry", "Retry failed"),
-        Binding("enter,escape", "done", "Done"),
+        Binding("escape", "done", "Done"),
     ]
 
     def __init__(self, summary: RunSummary) -> None:
         super().__init__()
         self.summary = summary
 
+    @property
+    def desktop(self) -> Desktop:
+        """The desktop helpers the app carries."""
+        return desktop_of(self.app)
+
     @override
     def compose(self) -> ComposeResult:
-        """Lay out the headline, banners, and the failure table."""
+        """Lay out the headline, banners, and the item table."""
         yield Header()
         yield Static("", id="summary-headline")
         yield Static("Restart Windows to finish some changes.", id="reboot-banner")
         yield Static("", id="summary-warnings")
         table: DataTable[str] = DataTable(id="summary-items", cursor_type="row")
         yield table
+        yield Static("", id="summary-hint")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -55,21 +68,62 @@ class SummaryScreen(Screen[list[Request] | None]):
         warnings = self.query_one("#summary-warnings", Static)
         warnings.update("\n".join(DisplayText.clean(w) for w in summary.warnings))
         warnings.display = bool(summary.warnings)
+        hint = "Enter shows the highlighted item's full log · C copies its winget command"
+        if summary.log_dir is not None:
+            hint += f"\nLogs: {summary.log_dir}  (O opens the folder)"
+        self.query_one("#summary-hint", Static).update(hint)
         table = self.query_one("#summary-items", DataTable)
         for label, key in COLUMNS:
             table.add_column(label, key=key)
-        for item in summary.plan.items:
+        first_problem: int | None = None
+        for row, item in enumerate(summary.plan.items):
             result = summary.results.get(item.seq)
             if result is None or (result.status is ItemStatus.SUCCEEDED and not result.message):
                 text = "done" if result is not None else "not run"
             else:
                 text = f"{result.status}: {DisplayText.cell(result.message, limit=100)}"
+            if result is not None and result.status is not ItemStatus.SUCCEEDED:
+                first_problem = row if first_problem is None else first_problem
             if result is not None and result.reboot_required:
                 text += " · restart needed"
             table.add_row(
                 DisplayText.cell(item.package.name), str(item.action), text, key=str(item.seq)
             )
+        if first_problem is not None:
+            table.move_cursor(row=first_problem)
         table.focus()
+
+    # Actions
+
+    def action_show_log(self) -> None:
+        """Open the highlighted item's full log."""
+        item = self._highlighted()
+        if item is None:
+            return
+        summary = self.summary
+        self.app.push_screen(
+            LogScreen(
+                item,
+                summary.results.get(item.seq),
+                summary.item_logs.get(item.seq),
+                summary.log_dir,
+            )
+        )
+
+    def action_copy_command(self) -> None:
+        """Copy the highlighted item's plain winget command."""
+        item = self._highlighted()
+        if item is None:
+            return
+        command = WingetCommand.text(item)
+        self.desktop.copy(self.app, command)
+        self.notify(f"Copied: {command}")
+
+    def action_open_folder(self) -> None:
+        """Open this run's log folder."""
+        folder = self.summary.log_dir
+        if folder is None or not self.desktop.open_folder(folder):
+            self.notify("This run kept no log folder.", severity="warning")
 
     def action_retry(self) -> None:
         """Plan the failed items again."""
@@ -82,3 +136,15 @@ class SummaryScreen(Screen[list[Request] | None]):
     def action_done(self) -> None:
         """Back to the lists."""
         self.dismiss(None)
+
+    @on(DataTable.RowSelected)
+    def _row_selected(self, _event: DataTable.RowSelected) -> None:
+        """Enter on a row opens its log."""
+        self.action_show_log()
+
+    def _highlighted(self) -> PlanItem | None:
+        table = self.query_one("#summary-items", DataTable)
+        if table.row_count == 0:
+            return None
+        key = table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value
+        return next((i for i in self.summary.plan.items if str(i.seq) == key), None)

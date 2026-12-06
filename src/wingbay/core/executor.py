@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import logging
 
+from wingbay.core.commands import WingetCommand
 from wingbay.core.ports import (
     BrokerGateway,
     BrokerSession,
     BrokerState,
     CancelToken,
+    NullJournal,
     PackageRunner,
     Progress,
     ProgressSink,
+    RunJournal,
 )
 from wingbay.exceptions import AppError, BrokerError
 from wingbay.models import (
@@ -39,30 +42,44 @@ class Executor:
         self._runner = runner
         self._broker = broker
 
-    def run(self, plan: Plan, progress: ProgressSink, cancel: CancelToken) -> RunSummary:
+    def run(
+        self,
+        plan: Plan,
+        progress: ProgressSink,
+        cancel: CancelToken,
+        journal: RunJournal | None = None,
+    ) -> RunSummary:
         """Run every item of ``plan`` and return the summary.
 
         Cancelling stops the queue after the current item; a running
         installer is never killed. Remaining items are marked skipped.
+        The journal, when given, keeps a log of the run and of each item.
         """
-        summary = RunSummary(plan)
+        log = journal or NullJournal()
+        summary = RunSummary(plan, log_dir=log.folder)
+        log.begin(plan)
+        report = self._journaled(progress, log)
         opened = self._open_broker(plan, summary)
         session = opened
         try:
             for item in plan.items:
+                log.started(item, WingetCommand.text(item))
+                if (path := log.item_log(item.seq)) is not None:
+                    summary.item_logs[item.seq] = path
                 if cancel.is_cancelled:
                     summary.cancelled = True
-                    self._finish(summary, progress, self._skipped(item))
+                    self._finish(summary, report, log, item, self._skipped(item))
                     continue
                 if item.decision.blocked:
-                    self._finish(summary, progress, self._unrunnable(item))
+                    self._finish(summary, report, log, item, self._unrunnable(item))
                     continue
-                progress(Progress(item.seq, ItemStatus.RUNNING))
-                result, session = self._run_one(item, session, summary, progress)
-                self._finish(summary, progress, result)
+                report(Progress(item.seq, ItemStatus.RUNNING))
+                result, session = self._run_one(item, session, summary, report, log)
+                self._finish(summary, report, log, item, result)
         finally:
             if opened is not None:
                 opened.close()
+            log.end(summary)
         return summary
 
     # Internals
@@ -86,12 +103,13 @@ class Executor:
         session: BrokerSession | None,
         summary: RunSummary,
         progress: ProgressSink,
+        log: RunJournal,
     ) -> tuple[ItemResult, BrokerSession | None]:
         """Run one item and return its result and the session to keep using."""
         try:
             if session is not None and item.decision.is_admin and session.accepts(item.seq):
                 return session.run(item.seq, progress), session
-            return self._runner.run(item, progress), session
+            return self._runner.run(item, progress, log.winget_log(item.seq)), session
         except BrokerError as err:
             logger.warning("Broker failed on item %d: %s", item.seq, err)
             summary.warnings.append(f"Broker stopped ({err}); later admin items prompt one by one.")
@@ -101,9 +119,29 @@ class Executor:
             return self._failed(item, err), session
 
     @staticmethod
-    def _finish(summary: RunSummary, progress: ProgressSink, result: ItemResult) -> None:
-        """Record a final result and report it."""
+    def _journaled(progress: ProgressSink, log: RunJournal) -> ProgressSink:
+        """Return a sink that also writes output and status details to the journal."""
+
+        def report(event: Progress) -> None:
+            if event.output:
+                log.line(event.seq, event.output)
+            elif event.detail and not event.status.is_final:
+                log.line(event.seq, f"{event.status}: {event.detail}")
+            progress(event)
+
+        return report
+
+    @staticmethod
+    def _finish(
+        summary: RunSummary,
+        progress: ProgressSink,
+        log: RunJournal,
+        item: PlanItem,
+        result: ItemResult,
+    ) -> None:
+        """Record a final result, log it, and report it."""
         summary.record(result)
+        log.finished(item, result)
         progress(Progress(result.seq, result.status, result.message))
 
     @staticmethod

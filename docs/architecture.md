@@ -16,11 +16,12 @@ WinGBay is a ports-and-adapters Python app with a pure core, two interfaces (CLI
 | Layer | Modules | Responsibility |
 | --- | --- | --- |
 | Domain | `wingbay.models` | Value objects: `Package`, `InstallerFacts`, `RouteDecision`, `Plan`, `PlanItem`, `ItemResult`, `RunSummary`; `DisplayText` sanitizing; WinGet exit-code meanings. |
-| Core: ports | `wingbay.core.ports` | Protocols the core needs: `PackageCatalog`, `PackageRunner`, `BrokerGateway`, `BrokerSession`; plus `Progress`, `BrokerState`, and `CancelToken`. |
+| Core: ports | `wingbay.core.ports` | Protocols the core needs: `PackageCatalog`, `PackageRunner`, `BrokerGateway`, `BrokerSession`, `RunJournal`; plus `Progress`, `BrokerState`, and `CancelToken`. |
 | Core: rules | `wingbay.core.router`, `planner`, `selection` | Route each item to user or admin from installer facts; build a validated, ordered, frozen plan; apply the bulk-selection rules. |
-| Core: run | `wingbay.core.executor`, `service` | Run a plan serially, opening the broker once when it is ready; `PackageService` is the single use-case API for both interfaces. |
+| Core: run | `wingbay.core.executor`, `service`, `commands` | Run a plan serially, opening the broker once when it is ready, and journal each item; `PackageService` is the single use-case API for both interfaces; `WingetCommand` builds the plain `winget` command for an item. |
 | Adapters | `wingbay.backend.bridge` | `PowerShellCatalog` and `BridgeRunner` over the bridge process. |
 | Adapters | `wingbay.backend.fake` | Synthetic world for `--demo` and tests. |
+| Adapters | `wingbay.backend.journal` | `FileJournal`: one folder per run under the logs folder, with `run.log`, one log per item, and WinGet's own log. |
 | Adapters | `wingbay.elevation.protocol`, `launcher`, `installation`, `win32` | Broker plan rules and message parsing (pure), the per-run launcher and session, install and hash check, and the Win32 calls. |
 | Interfaces | `wingbay.cli`, `wingbay.tui` | Argument parsing, confirmation, output, and exit codes; the Textual screens. |
 | Composition root | `wingbay.__main__` | Load settings, build the demo or real backend, and start the CLI or the TUI. |
@@ -126,6 +127,7 @@ The sequence shows one run with the broker ready: one UAC prompt, a mutual check
 4. The interface shows Review: each item with its route, the reason, and the expected UAC prompt count. Route overrides go through `PackageService.revise()`.
 5. After confirmation, `Executor` runs items one at a time. When the broker is ready and the plan has admin items, it opens one broker session at the start. If the broker cannot start or fails, the remaining admin items run through the bridge, each with its installer's own prompt, and the summary carries a warning.
 6. Cancelling stops the queue after the current item; remaining items become `skipped`. The `RunSummary` records each result, failures, and whether a restart is needed.
+7. Each run writes to a `RunJournal`: the plan, each item's command, output lines, result, exit-code meaning, and the path WinGet wrote its own log to (user-route items pass `-Log` to the module cmdlets). The broker returns the last 8,000 characters of WinGet's output with each result (protocol version 2). The `RunSummary` carries the log folder and item log paths for the interfaces.
 
 ## Settings
 

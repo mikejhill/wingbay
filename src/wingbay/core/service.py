@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from wingbay.core.executor import Executor
@@ -15,6 +15,7 @@ from wingbay.core.ports import (
     PackageCatalog,
     PackageRunner,
     ProgressSink,
+    RunJournal,
 )
 from wingbay.core.router import ElevationRouter
 from wingbay.exceptions import CatalogError
@@ -85,6 +86,8 @@ class PackageService:
     runner: PackageRunner
     broker: BrokerGateway | None = None
     router: ElevationRouter = field(default_factory=ElevationRouter)
+    # Makes a fresh journal for each run; None keeps no logs.
+    journal: Callable[[], RunJournal] | None = None
 
     def installed(self) -> list[Package]:
         """Return installed packages sorted by name."""
@@ -155,8 +158,9 @@ class PackageService:
         return frozenset(i.seq for i in plan.admin_items if self.broker.can_run(i))
 
     def run(self, plan: Plan, progress: ProgressSink, cancel: CancelToken) -> RunSummary:
-        """Run ``plan`` and return its summary."""
-        return Executor(self.runner, self.broker).run(plan, progress, cancel)
+        """Run ``plan`` and return its summary, keeping logs when a journal is set."""
+        journal = self.journal() if self.journal is not None else None
+        return Executor(self.runner, self.broker).run(plan, progress, cancel, journal)
 
 
 class PackageOrder:

@@ -10,6 +10,7 @@ from textual.binding import Binding, BindingType
 from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Header, Static
 
+from wingbay.core.commands import WingetCommand
 from wingbay.core.service import Proposal
 from wingbay.exceptions import PlanError
 from wingbay.models import DisplayText, PlanItem, Route
@@ -31,6 +32,7 @@ class ReviewScreen(Screen[Proposal | None]):
         Binding("d", "demote", "Run as user"),
         Binding("u", "choose('user')", "Choose user"),
         Binding("a", "choose('admin')", "Choose admin"),
+        Binding("c", "copy_command", "Copy winget command", show=False),
         Binding("escape", "back", "Back"),
     ]
 
@@ -51,6 +53,7 @@ class ReviewScreen(Screen[Proposal | None]):
         table = PlanTable(id="plan", cursor_type="row", zebra_stripes=True)
         yield table
         yield Static("", id="review-notes")
+        yield Static("", id="review-command")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -96,6 +99,25 @@ class ReviewScreen(Screen[Proposal | None]):
             self.notify("Only admin items can be moved to the user route.", severity="warning")
             return
         self._revise(overrides)
+
+    def action_copy_command(self) -> None:
+        """Copy the highlighted item's plain winget command."""
+        item = self._highlighted()
+        if item is None:
+            return
+        command = WingetCommand.text(item)
+        self.wingbay.desktop.copy(self.app, command)
+        self.notify(f"Copied: {command}")
+
+    @on(DataTable.RowHighlighted)
+    def _row_highlighted(self, _event: DataTable.RowHighlighted) -> None:
+        """Show the highlighted item's winget command."""
+        self._show_command()
+
+    def _show_command(self) -> None:
+        item = self._highlighted()
+        text = "" if item is None else f"winget command (C copies): {WingetCommand.text(item)}"
+        self.query_one("#review-command", Static).update(text)
 
     def action_choose(self, route: str) -> None:
         """Pick a route for the highlighted item that has no elevation data."""
@@ -156,6 +178,7 @@ class ReviewScreen(Screen[Proposal | None]):
             notes.append("This plan uninstalls packages; you will be asked to confirm.")
         notes.append("Nothing has changed yet. Enter runs the plan; Escape goes back.")
         self.query_one("#review-notes", Static).update("\n".join(notes))
+        self._show_command()
 
     @staticmethod
     def _cells(item: PlanItem) -> tuple[str, ...]:

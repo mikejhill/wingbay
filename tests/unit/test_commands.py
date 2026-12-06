@@ -1,0 +1,72 @@
+"""The plain winget command shown and copied for each item."""
+
+from __future__ import annotations
+
+import pytest
+
+from tests.support.builders import item, package
+from wingbay.core.commands import WingetCommand
+from wingbay.models import Action, InstallerScope, PlanItem
+
+
+def test_upgrade_pins_the_planned_version_and_source() -> None:
+    upgrade = item(pkg=package("Contoso.Widget"), target="2.0.0")
+
+    assert WingetCommand.text(upgrade) == (
+        "winget upgrade --exact --id Contoso.Widget --version 2.0.0 --source winget"
+    )
+
+
+def test_uninstall_keeps_the_installed_scope() -> None:
+    planned = item(action=Action.UNINSTALL, pkg=package("Contoso.Widget"), target=None)
+    scoped = PlanItem(
+        planned.seq,
+        planned.action,
+        planned.package,
+        planned.decision,
+        None,
+        InstallerScope.SYSTEM,
+    )
+
+    assert WingetCommand.arguments(scoped)[-2:] == ["--scope", "machine"]
+
+
+def test_upgrade_never_passes_a_scope() -> None:
+    planned = item(pkg=package("Contoso.Widget"))
+    scoped = PlanItem(
+        planned.seq,
+        planned.action,
+        planned.package,
+        planned.decision,
+        planned.target_version,
+        InstallerScope.SYSTEM,
+    )
+
+    assert "--scope" not in WingetCommand.arguments(scoped)
+
+
+def test_a_package_without_a_source_leaves_source_out() -> None:
+    install = item(action=Action.INSTALL, pkg=package("Contoso.Widget", source=None), target=None)
+
+    assert WingetCommand.text(install) == "winget install --exact --id Contoso.Widget"
+
+
+@pytest.mark.parametrize(
+    ("arg", "quoted"),
+    [
+        ("Contoso.Widget", "Contoso.Widget"),
+        ("1.2.3-beta+4", "1.2.3-beta+4"),
+        ("Contoso Widget", "'Contoso Widget'"),
+        ("it's", "'it''s'"),
+        ("a;b", "'a;b'"),
+    ],
+)
+def test_arguments_are_quoted_for_powershell(arg: str, quoted: str) -> None:
+    assert WingetCommand.quote(arg) == quoted
+
+
+def test_list_rows_use_the_available_version_for_upgrades() -> None:
+    pkg = package("Contoso.Widget", available="3.1.0")
+
+    assert "--version 3.1.0" in WingetCommand.for_row(Action.UPGRADE, pkg)
+    assert "--version" not in WingetCommand.for_row(Action.UNINSTALL, pkg)

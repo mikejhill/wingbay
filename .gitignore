@@ -269,6 +269,7 @@ __marimo__/
 reports/
 .benchmarks/
 .import_linter_cache/
+snapshot_report.html
 # mutmut working copy
 mutants/
 # Local investigation scripts from the design phase; never published

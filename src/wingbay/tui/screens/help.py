@@ -21,12 +21,14 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("/", "filter this tab; on Search, type and press Enter"),
         ("Escape", "leave the filter box"),
         ("1 / 2 / 3", "Updates, Installed, Search"),
+        ("C", "copy the highlighted package's winget command"),
         ("F5", "refresh the package list"),
     ],
     "ReviewScreen": [
         ("Enter", "run the plan (uninstalls ask first)"),
         ("D", "move an admin item to the user route, or back"),
         ("U / A", "choose user or admin for items without elevation data"),
+        ("C", "copy the highlighted item's winget command"),
         ("Escape", "back to the lists; nothing ran"),
     ],
     "RunScreen": [
@@ -34,8 +36,16 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("L", "show or hide the log"),
     ],
     "SummaryScreen": [
+        ("Enter", "show the highlighted item's full log and WinGet's log"),
+        ("C", "copy the highlighted item's winget command"),
+        ("O", "open this run's log folder"),
         ("R", "retry the failed items"),
-        ("Enter / Escape", "back to the lists"),
+        ("Escape", "back to the lists"),
+    ],
+    "LogScreen": [
+        ("C", "copy this item's winget command"),
+        ("O", "open this run's log folder"),
+        ("Escape / Enter", "back to the summary"),
     ],
 }
 GLOBAL: Final = [
