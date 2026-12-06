@@ -17,7 +17,7 @@ from typing import Final
 from wingbay.exceptions import ProtocolError
 from wingbay.models import Action, PlanItem
 
-PROTOCOL_VERSION: Final = 1
+PROTOCOL_VERSION: Final = 2
 ID_PATTERN: Final = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}\Z")
 VERSION_PATTERN: Final = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}\Z")
 SOURCE_PATTERN: Final = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
@@ -30,6 +30,7 @@ MAX_ITEMS: Final = 500
 MAX_SEQ: Final = 100_000
 MAX_LINE_BYTES: Final = 65_536
 MAX_REASON_CHARS: Final = 500
+MAX_OUTPUT_CHARS: Final = 8000
 DEFAULT_SOURCES: Final = frozenset({"winget"})
 INT32_MIN: Final = -(2**31)
 UINT32_MAX: Final = 2**32 - 1  # HRESULTs and exit codes arrive signed or unsigned
@@ -226,6 +227,7 @@ class Outcome:
     exit_code: int
     hresult: int
     reboot_required: bool
+    output: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,7 +244,7 @@ MESSAGE_KEYS: Final[Mapping[str, frozenset[str]]] = {
     "accepted": frozenset({"type", "seqs"}),
     "rejected": frozenset({"type", "reason"}),
     "progress": frozenset({"type", "seq", "status"}),
-    "result": frozenset({"type", "seq", "exitCode", "hresult", "rebootRequired"}),
+    "result": frozenset({"type", "seq", "exitCode", "hresult", "rebootRequired", "output"}),
     "error": frozenset({"type", "reason"}),
 }
 PROGRESS_STATUSES: Final = frozenset({"running"})
@@ -331,6 +333,7 @@ class MessageParser:
                     exit_code=cls._int(data["exitCode"], INT32_MIN, UINT32_MAX),
                     hresult=cls._int(data["hresult"], INT32_MIN, UINT32_MAX),
                     reboot_required=cls._bool(data["rebootRequired"]),
+                    output=cls._output(data["output"]),
                 )
             case _:
                 return Failure(reason=cls._reason(data["reason"]))
@@ -369,6 +372,14 @@ class MessageParser:
             msg = "reason must be a string"
             raise ProtocolError(msg)
         return value[:MAX_REASON_CHARS]
+
+    @staticmethod
+    def _output(value: object) -> str:
+        """Require winget's output as a string, keeping its last characters."""
+        if not isinstance(value, str):
+            msg = "output must be a string"
+            raise ProtocolError(msg)
+        return value[-MAX_OUTPUT_CHARS:]
 
     @staticmethod
     def _status(value: object) -> str:

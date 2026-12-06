@@ -59,7 +59,7 @@ class BrokerRefusal : System.Exception {
 The broker's fixed rules. Mirrors wingbay.elevation.protocol.
 #>
 class BrokerRules {
-    static [int]$ProtocolVersion = 1
+    static [int]$ProtocolVersion = 2
     # Process exit codes the launcher reads.
     static [int]$ExitOk = 0
     static [int]$ExitRefused = 3
@@ -80,6 +80,8 @@ class BrokerRules {
     static [int]$MaxItems = 500
     static [int]$MaxSeq = 100000
     static [int]$MaxLineChars = 65536
+    # The tail of winget's output sent with each result; JSON escaping stays under MaxLineChars.
+    static [int]$MaxOutputChars = 8000
     static [int]$IdleSeconds = 120
     static [int]$ConnectMilliseconds = 10000
     static [int]$ToolTimeoutMilliseconds = 60000
@@ -731,8 +733,11 @@ class BrokerSession {
         $tokens = [ArgumentBuilder]::Build($this._Frozen[$seq])
         $this._Send([ordered]@{ type = 'progress'; seq = $seq; status = 'running' })
         $exitCode = 0
+        $output = ''
         if (-not $this._DryRun) {
-            $exitCode = $this._Winget.Invoke($tokens, 0).ExitCode
+            $run = $this._Winget.Invoke($tokens, 0)
+            $exitCode = $run.ExitCode
+            $output = [BrokerSession]::Tail([string]$run.Output, [BrokerRules]::MaxOutputChars)
             $this._Audit = if ($null -eq $this._Audit) { [AuditLog]::new() } else { $this._Audit }
             $this._Audit.Append($this._Json, $this._PlanHash, $tokens, "exit $exitCode")
         }
@@ -742,7 +747,24 @@ class BrokerSession {
                 exitCode       = $exitCode
                 hresult        = $exitCode
                 rebootRequired = ([BrokerRules]::RebootCodes -contains $exitCode)
+                output         = $output
             })
+    }
+
+    <#
+    .SYNOPSIS
+    Return the last characters of winget's output, without its progress-bar redraws.
+    #>
+    static [string] Tail([string]$text, [int]$limit) {
+        if ([string]::IsNullOrEmpty($text)) { return '' }
+        $lines = foreach ($line in ($text -split "`r?`n")) {
+            # Progress bars redraw with carriage returns; keep only the final state.
+            $last = ($line -split "`r")[-1].TrimEnd()
+            if ($last.Length -gt 0) { $last }
+        }
+        $joined = ($lines -join "`n")
+        if ($joined.Length -le $limit) { return $joined }
+        return $joined.Substring($joined.Length - $limit)
     }
 
     hidden [System.Collections.Generic.IDictionary[string, object]] _Message([string]$line, [string[]]$keys, [string]$type) {

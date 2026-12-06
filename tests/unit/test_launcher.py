@@ -19,7 +19,7 @@ from wingbay.elevation.launcher import (
     BrokerPipeSession,
     ElevatedStarter,
 )
-from wingbay.elevation.protocol import Outcome, PlanRules
+from wingbay.elevation.protocol import PROTOCOL_VERSION, Outcome, PlanRules
 from wingbay.elevation.win32 import StartedProcess, Win32
 from wingbay.exceptions import BrokerError, ProtocolError
 from wingbay.models import ItemStatus
@@ -44,7 +44,7 @@ def launcher(win32: FakeWin32, starter: FixedStarter | None = None) -> BrokerLau
     )
 
 
-def hello(sha: str = SHA, protocol: int = 1) -> dict[str, object]:
+def hello(sha: str = SHA, protocol: int = PROTOCOL_VERSION) -> dict[str, object]:
     return {"type": "hello", "protocol": protocol, "sha256": sha}
 
 
@@ -87,7 +87,7 @@ def test_nothing_eligible_starts_nothing() -> None:
     ("replies", "message"),
     [
         ([{"type": "accepted", "seqs": [1]}], "Expected hello"),
-        ([hello(protocol=2)], "protocol 2"),
+        ([hello(protocol=1)], "protocol 1"),
         ([hello(sha="0" * 64)], "hash does not match"),
         ([hello(), {"type": "rejected", "reason": "source not allowed"}], "source not allowed"),
         ([hello(), {"type": "error", "reason": "policy enabled"}], "policy enabled"),
@@ -133,7 +133,14 @@ def test_run_reports_progress_and_the_outcome() -> None:
     session = open_session(win32, [1])
     win32.reply(
         {"type": "progress", "seq": 1, "status": "running"},
-        {"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": False},
+        {
+            "type": "result",
+            "seq": 1,
+            "exitCode": 0,
+            "hresult": 0,
+            "rebootRequired": False,
+            "output": "Successfully installed\x1b[0m",
+        },
         chunked=True,
     )
     seen: list[object] = []
@@ -141,6 +148,7 @@ def test_run_reports_progress_and_the_outcome() -> None:
     result = session.run(1, seen.append)
 
     assert result.status is ItemStatus.SUCCEEDED
+    assert result.output == "Successfully installed"
     assert len(seen) == 1
     assert win32.written[-1] == {"type": "run", "seq": 1}
     assert not session.accepts(1)

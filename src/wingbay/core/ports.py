@@ -13,7 +13,9 @@ from wingbay.models import (
     ItemResult,
     ItemStatus,
     Package,
+    Plan,
     PlanItem,
+    RunSummary,
 )
 
 
@@ -24,6 +26,8 @@ class Progress:
     seq: int
     status: ItemStatus
     detail: str = ""
+    # One line of output for the item's log; empty for a status change.
+    output: str = ""
 
 
 type ProgressSink = Callable[[Progress], None]
@@ -48,9 +52,86 @@ class PackageCatalog(Protocol):
 class PackageRunner(Protocol):
     """Run one plan item without elevation."""
 
-    def run(self, item: PlanItem, progress: ProgressSink) -> ItemResult:
-        """Run ``item`` to completion and return its result."""
+    def run(
+        self, item: PlanItem, progress: ProgressSink, winget_log: str | None = None
+    ) -> ItemResult:
+        """Run ``item`` to completion and return its result.
+
+        Args:
+            item: The plan item.
+            progress: Receives status changes and output lines.
+            winget_log: Where WinGet should write its own log, if anywhere.
+        """
         ...
+
+
+class RunJournal(Protocol):
+    """Keep a log of one run: a run log plus one log per item."""
+
+    @property
+    def folder(self) -> str | None:
+        """The folder holding this run's logs, if any."""
+        ...
+
+    def begin(self, plan: Plan) -> None:
+        """Start the run log with the plan."""
+        ...
+
+    def started(self, item: PlanItem, command: str) -> None:
+        """Note that ``item`` started, with the equivalent winget command."""
+        ...
+
+    def line(self, seq: int, text: str) -> None:
+        """Add one line of output for item ``seq``."""
+        ...
+
+    def winget_log(self, seq: int) -> str | None:
+        """Where WinGet should write its own log for item ``seq``, if anywhere."""
+        ...
+
+    def item_log(self, seq: int) -> str | None:
+        """The log file for item ``seq``, once it started."""
+        ...
+
+    def finished(self, item: PlanItem, result: ItemResult) -> None:
+        """Record the result of ``item``."""
+        ...
+
+    def end(self, summary: RunSummary) -> None:
+        """Close the run log with the summary."""
+        ...
+
+
+class NullJournal:
+    """A journal that keeps nothing."""
+
+    @property
+    def folder(self) -> str | None:
+        """No folder."""
+        return None
+
+    def begin(self, plan: Plan) -> None:
+        """Keep nothing."""
+
+    def started(self, item: PlanItem, command: str) -> None:
+        """Keep nothing."""
+
+    def line(self, seq: int, text: str) -> None:
+        """Keep nothing."""
+
+    def winget_log(self, seq: int) -> str | None:  # noqa: ARG002 - protocol signature
+        """No WinGet log."""
+        return None
+
+    def item_log(self, seq: int) -> str | None:  # noqa: ARG002 - protocol signature
+        """No item log."""
+        return None
+
+    def finished(self, item: PlanItem, result: ItemResult) -> None:
+        """Keep nothing."""
+
+    def end(self, summary: RunSummary) -> None:
+        """Keep nothing."""
 
 
 class BrokerState(StrEnum):

@@ -138,3 +138,20 @@ Describe 'BrokerRules' {
         [BrokerRules]::RebootCodes | Should -Not -Contain -1978334966
     }
 }
+
+Describe 'BrokerSession output tail' {
+    It 'keeps the final state of progress-bar redraws and drops blank lines' {
+        $text = "Found Contoso Widget`r`n  10%`r  55%`r 100%`r`n`r`nSuccessfully installed"
+        [BrokerSession]::Tail($text, 8000) | Should -Be "Found Contoso Widget`n 100%`nSuccessfully installed"
+    }
+
+    It 'keeps only the last characters of long output' {
+        $tail = [BrokerSession]::Tail(('x' * 9000) + 'end', 100)
+        $tail.Length | Should -Be 100
+        $tail | Should -BeLike '*end'
+    }
+
+    It 'returns nothing for empty output' {
+        [BrokerSession]::Tail('', 100) | Should -Be ''
+    }
+}

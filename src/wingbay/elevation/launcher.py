@@ -13,6 +13,7 @@ from wingbay.core.ports import BrokerState, Progress, ProgressSink
 from wingbay.elevation.installation import BrokerInstallation
 from wingbay.elevation.protocol import (
     MAX_LINE_BYTES,
+    MAX_OUTPUT_CHARS,
     PROTOCOL_VERSION,
     Accepted,
     BrokerMessage,
@@ -27,7 +28,7 @@ from wingbay.elevation.protocol import (
 )
 from wingbay.elevation.win32 import StartedProcess, Win32
 from wingbay.exceptions import BrokerError, ProtocolError
-from wingbay.models import ExitCodes, ItemResult, ItemStatus, PlanItem
+from wingbay.models import DisplayText, ExitCodes, ItemResult, ItemStatus, PlanItem
 
 logger = logging.getLogger(__name__)
 
@@ -251,12 +252,14 @@ class BrokerPipeSession:
     def _result(outcome: Outcome) -> ItemResult:
         """Map a broker outcome to an item result."""
         code = outcome.exit_code
+        output = DisplayText.clean(outcome.output, limit=MAX_OUTPUT_CHARS)
         if ExitCodes.is_success(code):
             return ItemResult(
                 outcome.seq,
                 ItemStatus.SUCCEEDED,
                 exit_code=code,
                 reboot_required=outcome.reboot_required or ExitCodes.needs_reboot(code),
+                output=output,
             )
         return ItemResult(
             outcome.seq,
@@ -264,4 +267,5 @@ class BrokerPipeSession:
             exit_code=code,
             message=f"winget exited with {ExitCodes.describe(code)}",
             reboot_required=ExitCodes.unsigned(code) == ExitCodes.REBOOT_FAILED,
+            output=output,
         )

@@ -389,7 +389,9 @@ class BridgeRunner:
     def __init__(self, bridge: BridgeProcess) -> None:
         self._bridge = bridge
 
-    def run(self, item: PlanItem, progress: ProgressSink) -> ItemResult:
+    def run(
+        self, item: PlanItem, progress: ProgressSink, winget_log: str | None = None
+    ) -> ItemResult:
         """Run ``item`` unelevated and return its result."""
 
         def relay(_event: Mapping[str, object]) -> None:
@@ -399,6 +401,8 @@ class BridgeRunner:
             "action": str(item.action),
             "package": item.package.id,
         }
+        if winget_log is not None:
+            fields["log"] = winget_log
         if item.package.source is not None:
             fields["source"] = item.package.source
         changes = item.action is not Action.UNINSTALL
@@ -407,19 +411,28 @@ class BridgeRunner:
         if item.scope.cli_value is not None and changes:
             fields["scope"] = item.scope.cli_value
         result = self._bridge.request("run", RUN_TIMEOUT, relay, **fields)
-        return self.result(item.seq, result)
+        return self.result(item.seq, result, winget_log)
 
     @staticmethod
-    def result(seq: int, result: object) -> ItemResult:
+    def result(seq: int, result: object, winget_log: str | None = None) -> ItemResult:
         """Map a bridge run result to an item result."""
         if not isinstance(result, dict):
             return ItemResult(seq, ItemStatus.FAILED, message="malformed result from the bridge")
-        status = str(result.get("status") or "")
-        code = BridgeRunner._int(result.get("exitCode"))
-        hresult = BridgeRunner._int(result.get("hresult"))
-        reboot = bool(result.get("rebootRequired")) or ExitCodes.needs_reboot(code)
+        fields = cast("dict[str, object]", result)
+        status = str(fields.get("status") or "")
+        code = BridgeRunner._int(fields.get("exitCode"))
+        hresult = BridgeRunner._int(fields.get("hresult"))
+        reboot = bool(fields.get("rebootRequired")) or ExitCodes.needs_reboot(code)
+        output = BridgeRows.text(fields, "message") or ""
         if status.lower() == "ok" and ExitCodes.is_success(code):
-            return ItemResult(seq, ItemStatus.SUCCEEDED, exit_code=code, reboot_required=reboot)
+            return ItemResult(
+                seq,
+                ItemStatus.SUCCEEDED,
+                exit_code=code,
+                reboot_required=reboot,
+                output=output,
+                winget_log=winget_log,
+            )
         detail = ExitCodes.describe(hresult) if hresult else f"installer exit {code}"
         return ItemResult(
             seq,
@@ -427,6 +440,8 @@ class BridgeRunner:
             exit_code=code or hresult,
             message=DisplayText.clean(f"{status or 'failed'}: {detail}"),
             reboot_required=reboot,
+            output=output,
+            winget_log=winget_log,
         )
 
     @staticmethod

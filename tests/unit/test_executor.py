@@ -20,7 +20,12 @@ class RecordingRunner:
         self._raise = raise_on or set()
         self.cancel_after: CancelToken | None = None
 
-    def run(self, item: PlanItem, progress: ProgressSink) -> ItemResult:  # noqa: ARG002
+    def run(
+        self,
+        item: PlanItem,
+        progress: ProgressSink,  # noqa: ARG002 - protocol signature
+        winget_log: str | None = None,  # noqa: ARG002 - protocol signature
+    ) -> ItemResult:
         self.ran.append(item.seq)
         if self.cancel_after is not None:
             self.cancel_after.cancel()

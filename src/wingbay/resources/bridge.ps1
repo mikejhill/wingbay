@@ -373,6 +373,8 @@ class WinGetSession {
     [System.Collections.IDictionary] Run([System.Collections.IDictionary]$request) {
         $common = @{ Id = [string]$request['package']; MatchOption = 'Equals' }
         if ($request['source']) { $common.Source = [string]$request['source'] }
+        # WinGet writes its own detailed log for this operation here.
+        if ($request['log']) { $common.Log = [string]$request['log'] }
         $action = [string]$request['action']
         if ($action -eq 'uninstall') {
             $result = Uninstall-WinGetPackage @common -Mode Silent -Force
@@ -392,12 +394,17 @@ class WinGetSession {
             $exitCode = $result.InstallerErrorCode
         }
         $hresult = 0
-        if ($null -ne $result.ExtendedErrorCode) { $hresult = $result.ExtendedErrorCode.HResult }
+        $message = $null
+        if ($null -ne $result.ExtendedErrorCode) {
+            $hresult = $result.ExtendedErrorCode.HResult
+            $message = ConvertTo-BridgeText $result.ExtendedErrorCode.Message
+        }
         return [ordered]@{
             status         = "$($result.Status)"
             exitCode       = [long]$exitCode
             hresult        = [long]$hresult
             rebootRequired = [bool]$result.RebootRequired
+            message        = $message
         }
     }
 }

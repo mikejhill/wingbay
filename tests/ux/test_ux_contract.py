@@ -289,11 +289,13 @@ class GatedRunner(FakeRunner):
         self.killed = False
 
     @override
-    def run(self, item: PlanItem, progress: ProgressSink) -> ItemResult:
+    def run(
+        self, item: PlanItem, progress: ProgressSink, winget_log: str | None = None
+    ) -> ItemResult:
         self.started.set()
         if not self.release.wait(timeout=10):
             self.killed = True
-        return super().run(item, progress)
+        return super().run(item, progress, winget_log)
 
 
 async def test_ux_06_cancel_stops_after_current_item() -> None:

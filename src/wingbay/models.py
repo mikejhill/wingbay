@@ -323,6 +323,10 @@ class ItemResult:
     exit_code: int | None = None
     message: str = ""
     reboot_required: bool = False
+    # What WinGet or the installer printed, already sanitized; may be empty.
+    output: str = ""
+    # WinGet's own log for this item, when it wrote one.
+    winget_log: str | None = None
 
     def __post_init__(self) -> None:
         """Only final states are results."""
@@ -339,6 +343,9 @@ class RunSummary:
     results: dict[int, ItemResult] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     cancelled: bool = False
+    # Where this run's logs are, when it kept any.
+    log_dir: str | None = None
+    item_logs: dict[int, str] = field(default_factory=dict)
 
     def record(self, result: ItemResult) -> None:
         """Store the result for an item of the plan."""
@@ -416,6 +423,26 @@ class ExitCodes:
         1641: "restart started",
         3010: "restart required to finish",
     }
+    # Plain-English meaning and what to try, for the codes users meet most.
+    EXPLANATIONS: Final = {
+        0x8A150010: "WinGet found no installer in the manifest that fits this PC: the scope "
+        "(user or machine), architecture, installer type, or locale does not match.",
+        0x8A150014: "No package with this id exists in the source.",
+        0x8A15002B: "WinGet found no newer version that can upgrade the installed one.",
+        0x8A15003A: "A group policy blocks this operation.",
+        0x8A150061: "The package is already installed.",
+        0x8A150101: "The application is running; close it and try again.",
+        0x8A150109: "The change succeeded and finishes after a restart.",
+        0x8A15010A: "The installer failed and Windows needs a restart before it can retry.",
+        0x8A15010B: "The change succeeded and finishes after a restart.",
+        0x8A15010C: "The installer was cancelled.",
+        0x8A15010F: "A policy blocks this installer.",
+        1602: "The installer was cancelled.",
+        1603: "The installer hit a fatal error; WinGet's log has the installer's own messages.",
+        1618: "Another installation is running; wait for it to finish and retry.",
+        1641: "The installer started a restart.",
+        3010: "The change succeeded and finishes after a restart.",
+    }
 
     @staticmethod
     def unsigned(code: int) -> int:
@@ -431,6 +458,11 @@ class ExitCodes:
     def is_success(cls, code: int) -> bool:
         """True for zero and the success-with-restart codes."""
         return code == 0 or cls.needs_reboot(code)
+
+    @classmethod
+    def explain(cls, code: int) -> str | None:
+        """Return what ``code`` means in plain English, when known."""
+        return cls.EXPLANATIONS.get(cls.unsigned(code))
 
     @classmethod
     def describe(cls, code: int) -> str:

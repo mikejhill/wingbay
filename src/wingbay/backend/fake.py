@@ -8,7 +8,8 @@ from __future__ import annotations
 import random
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Final
 
 from wingbay.core.ports import BrokerState, Progress, ProgressSink
@@ -202,16 +203,29 @@ class FakeRunner:
         self._delay = delay
         self.ran: list[int] = []
 
-    def run(self, item: PlanItem, progress: ProgressSink) -> ItemResult:
-        """Pretend to run ``item``."""
+    def run(
+        self, item: PlanItem, progress: ProgressSink, winget_log: str | None = None
+    ) -> ItemResult:
+        """Pretend to run ``item``, with output lines and a WinGet-style log."""
         self.ran.append(item.seq)
         progress(Progress(item.seq, ItemStatus.RUNNING, "downloading"))
+        progress(Progress(item.seq, ItemStatus.RUNNING, output=f"Found {item.package.id} [demo]"))
         if self._delay:
             time.sleep(self._delay / 2)
         progress(Progress(item.seq, ItemStatus.RUNNING, f"{item.action}"))
+        progress(Progress(item.seq, ItemStatus.RUNNING, output="Starting package install..."))
         if self._delay:
             time.sleep(self._delay / 2)
-        return FakeOutcome.apply(self._world, item)
+        result = FakeOutcome.apply(self._world, item)
+        if winget_log is None:
+            return result
+        try:
+            Path(winget_log).write_text(
+                f"[demo] {item.action} {item.package.id}: {result.status}\n", encoding="utf-8"
+            )
+        except OSError:
+            return result
+        return replace(result, winget_log=winget_log)
 
 
 class FakeOutcome:
