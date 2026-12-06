@@ -8,11 +8,19 @@ from typing import Final
 
 from wingbay.core.planner import Request
 from wingbay.core.selection import Selection
-from wingbay.models import Action, Package
+from wingbay.models import Action, Package, Privilege
 
 MARK_SELECTED: Final = "■"
-MARK_PINNED: Final = "⊘"
 MARK_NONE: Final = " "
+STATUS_PINNED: Final = "pinned"
+STATUS_UNKNOWN_VERSION: Final = "unknown ver"
+PRIVILEGE_PENDING: Final = "…"
+HINTS: Final = {
+    STATUS_PINNED: "Pinned in WinGet: A and I skip it so bulk changes never touch it; "
+    "Space still selects it.",
+    STATUS_UNKNOWN_VERSION: "Unknown installed version: WinGet cannot compare versions, "
+    "so A and I skip it; Space still selects it.",
+}
 
 
 class Tab(StrEnum):
@@ -66,11 +74,16 @@ class TabState:
 
     def mark(self, package: Package) -> str:
         """The selection column text for ``package``."""
-        if package.id in self.selection:
-            return MARK_SELECTED
+        return MARK_SELECTED if package.id in self.selection else MARK_NONE
+
+    @staticmethod
+    def status(package: Package) -> str:
+        """The Status column text: why select-all and invert skip ``package``."""
+        if package.pinned:
+            return STATUS_PINNED
         if not Selection.is_bulk_eligible(package):
-            return MARK_PINNED
-        return MARK_NONE
+            return STATUS_UNKNOWN_VERSION
+        return ""
 
     def requests(self) -> list[Request]:
         """Selected packages as plan requests, in list order."""
@@ -82,10 +95,24 @@ class MainState:
     """All three tabs."""
 
     tabs: dict[Tab, TabState] = field(default_factory=lambda: {tab: TabState(tab) for tab in Tab})
+    # Whether each action needs admin rights, read in the background.
+    privileges: dict[tuple[Action, str], Privilege] = field(
+        default_factory=dict[tuple[Action, str], Privilege]
+    )
 
     def __getitem__(self, tab: Tab) -> TabState:
         """The state of ``tab``."""
         return self.tabs[tab]
+
+    def privilege(self, tab: Tab, package: Package) -> str:
+        """The Admin column text for ``package`` on ``tab``; a placeholder while it loads."""
+        found = self.privileges.get((tab.action, package.id))
+        return PRIVILEGE_PENDING if found is None else str(found)
+
+    def missing_privileges(self, tab: Tab) -> list[Package]:
+        """Packages on ``tab`` whose Admin column has not loaded yet."""
+        action = tab.action
+        return [p for p in self.tabs[tab].packages if (action, p.id) not in self.privileges]
 
     def load_installed(self, packages: list[Package]) -> None:
         """Fill the Updates and Installed tabs from one installed list."""

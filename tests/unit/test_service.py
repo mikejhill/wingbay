@@ -15,6 +15,7 @@ from wingbay.models import (
     ElevationRequirement,
     InstallerFacts,
     Package,
+    Privilege,
     Route,
     RouteReason,
 )
@@ -151,3 +152,23 @@ def test_run_uses_one_broker_prompt(
 
     assert len(summary.results) == len(upgradable)
     assert gateway.prompts == (1 if proposal.plan.admin_items else 0)
+
+
+def test_privileges_summarize_each_route() -> None:
+    world = FakeWorld.generate(40)
+    service = PackageService(FakeCatalog(world), FakeRunner(world), FakeBrokerGateway(world))
+    packages = [e.package for e in world.installed.values() if e.package.is_upgradable]
+
+    found = service.privileges(Action.UPGRADE, packages)
+
+    assert set(found) == {p.id for p in packages}
+    assert {Privilege.ADMIN, Privilege.USER} <= set(found.values())
+
+
+def test_privileges_are_empty_when_facts_fail() -> None:
+    world = FakeWorld.generate(40)
+    catalog = FakeCatalog(world)
+    catalog.fail_next = "facts"
+    service = PackageService(catalog, FakeRunner(world), FakeBrokerGateway(world))
+
+    assert service.privileges(Action.UPGRADE, [next(iter(world.installed.values())).package]) == {}

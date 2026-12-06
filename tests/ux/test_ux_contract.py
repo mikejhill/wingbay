@@ -7,7 +7,7 @@ import io
 import math
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import override
 
@@ -26,6 +26,7 @@ from wingbay.cli import Cli, ExitCode, Parser
 from wingbay.core.ports import BrokerState, ProgressSink
 from wingbay.core.service import PackageService
 from wingbay.models import (
+    Action,
     DisplayText,
     InstallerFacts,
     ItemResult,
@@ -276,11 +277,14 @@ async def test_ux_05_bulk_selection_skips_pinned_and_unknown() -> None:
         excluded = [p for p in tab.packages if p.pinned or p.has_unknown_version]
         assert excluded, "the synthetic world has pinned and unknown-version packages"
         assert not any(p.id in tab.selection for p in excluded)
-        assert all(tab.mark(p) == "⊘" for p in excluded)
+        table = main_screen(rig.app).query_one("#table-installed", DataTable)
+        statuses = {str(table.get_cell(p.id, "status")) for p in excluded}
+        assert statuses <= {"pinned", "unknown ver"}, "the reason is spelled out"
 
         await pilot.press("n")
-        table = main_screen(rig.app).query_one("#table-installed", DataTable)
         table.move_cursor(row=table.get_row_index(excluded[0].id))
+        await pilot.pause()
+        assert "A and I skip it" in static_text(rig.app, "#status"), "the footer explains"
         await pilot.press("space")
         assert excluded[0].id in tab.selection, "one at a time still works"
 
@@ -643,3 +647,35 @@ async def test_ux_17_winget_command_can_be_copied_everywhere() -> None:
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         await pilot.press("c")
         assert rig.desktop.copied[-1].startswith(f"winget upgrade --exact --id {item.package.id}")
+
+
+# UX-18
+
+
+async def test_ux_18_admin_column_loads_in_the_background() -> None:
+    world = FakeWorld.generate(40)
+    gate = threading.Event()
+
+    class SlowFacts(FakeCatalog):
+        @override
+        def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:
+            gate.wait(timeout=5)
+            return super().facts(action, packages)
+
+    service = PackageService(SlowFacts(world), FakeRunner(world), FakeBrokerGateway(world))
+    app = WingbayApp(service, demo=True, desktop=RecordingDesktop())
+
+    async with app.run_test(size=SIZE) as pilot:
+        table = app.screen.query_one("#table-updates", DataTable)
+        await wait_for(pilot, lambda: table.row_count > 0, then_settle=False)
+        cells = {str(table.get_row_at(r)[6]) for r in range(table.row_count)}
+        assert cells == {"…"}, "the list shows before installer details arrive"
+
+        gate.set()
+        await settle(pilot)
+        cells = {str(table.get_row_at(r)[6]) for r in range(table.row_count)}
+        assert cells <= {"Admin", "User", "May prompt", "Unknown"}
+        assert "Admin" in cells
+        assert "User" in cells
+        installed = app.screen.query_one("#table-installed", DataTable)
+        assert "…" not in {str(installed.get_row_at(r)[6]) for r in range(installed.row_count)}

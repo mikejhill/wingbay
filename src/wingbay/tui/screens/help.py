@@ -6,7 +6,7 @@ from typing import ClassVar, Final, override
 
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Vertical
+from textual.containers import VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
@@ -48,6 +48,18 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("Escape / Enter", "back to the summary"),
     ],
 }
+LEGEND: Final[dict[str, list[tuple[str, str]]]] = {
+    "MainScreen": [
+        ("■", "selected"),
+        ("Admin", "needs administrator rights: runs through the broker or one UAC prompt"),
+        ("User", "runs without administrator rights"),
+        ("May prompt", "no elevation data; the installer may show its own UAC prompt"),
+        ("Unknown", "WinGet gave no installer details for this package"),
+        ("…", "still reading installer details"),
+        ("pinned", "pinned in WinGet; A and I skip it, Space still selects it"),
+        ("unknown ver", "WinGet cannot read the installed version; A and I skip it"),
+    ],
+}
 GLOBAL: Final = [
     ("?", "this help"),
     ("T", "switch light and dark theme"),
@@ -69,11 +81,20 @@ class HelpScreen(ModalScreen[None]):
     @override
     def compose(self) -> ComposeResult:
         """Lay out the key table."""
-        with Vertical(id="help-dialog"):
+        with VerticalScroll(id="help-dialog"):
             yield Static("Keys", id="help-title")
             table: DataTable[str] = DataTable(id="help-keys", cursor_type="none", show_header=False)
+            # The dialog scrolls, not the tables, so arrow keys reach it.
+            table.can_focus = False
             yield table
-            yield Static("Escape closes this help.", id="help-hint")
+            if self.screen_name in LEGEND:
+                yield Static("Columns", id="help-legend-title")
+                legend: DataTable[str] = DataTable(
+                    id="help-legend", cursor_type="none", show_header=False
+                )
+                legend.can_focus = False
+                yield legend
+            yield Static("Up and Down scroll; Escape closes this help.", id="help-hint")
 
     def on_mount(self) -> None:
         """Fill the table."""
@@ -81,6 +102,11 @@ class HelpScreen(ModalScreen[None]):
         table.add_columns("Key", "Does")
         for key, does in [*KEYS.get(self.screen_name, []), *GLOBAL]:
             table.add_row(key, does)
+        if self.screen_name in LEGEND:
+            legend = self.query_one("#help-legend", DataTable)
+            legend.add_columns("Text", "Means")
+            for text, means in LEGEND[self.screen_name]:
+                legend.add_row(text, means)
 
     def action_close(self) -> None:
         """Close the help."""

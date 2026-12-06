@@ -121,9 +121,14 @@ ConfirmUninstall, HelpScreen {
     padding-bottom: 1;
 }
 
-#help-keys {
+#help-keys, #help-legend {
     height: auto;
     margin: 0;
+}
+
+#help-legend-title {
+    text-style: bold;
+    padding-top: 1;
 }
 
 #help-hint {

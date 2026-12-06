@@ -19,7 +19,16 @@ from wingbay.core.ports import (
 )
 from wingbay.core.router import ElevationRouter
 from wingbay.exceptions import CatalogError
-from wingbay.models import Action, InstallerFacts, Package, Plan, PlanItem, Route, RunSummary
+from wingbay.models import (
+    Action,
+    InstallerFacts,
+    Package,
+    Plan,
+    PlanItem,
+    Privilege,
+    Route,
+    RunSummary,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +111,21 @@ class PackageService:
         if self.broker is None:
             return BrokerState.NOT_INSTALLED
         return self.broker.state()
+
+    def privileges(self, action: Action, packages: Sequence[Package]) -> dict[str, Privilege]:
+        """Return whether ``action`` needs administrator rights, per package id.
+
+        Packages without facts are left out; the lists show them as unknown.
+        """
+        try:
+            facts = self.catalog.facts(action, packages)
+        except CatalogError as err:
+            logger.info("Elevation facts unavailable for the %s list: %s", action, err)
+            return {}
+        return {
+            package_id: Privilege.of(self.router.classify(action, found))
+            for package_id, found in facts.items()
+        }
 
     def propose(
         self, requests: Sequence[Request], overrides: Mapping[str, Route] | None = None
