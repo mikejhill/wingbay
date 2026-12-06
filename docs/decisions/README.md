@@ -1,0 +1,30 @@
+---
+type: overview
+status: active
+authority: informative
+criticality: low
+review:
+  status: unreviewed
+---
+
+# Architecture Decisions
+
+Each file records one decision: its context, the drivers, the options considered, the choice, and its consequences. All records below are `proposed` until the maintainers accept them. Accepted records do not change; a new record supersedes them. The format is set by [ADR-0000](0000-record-architecture-decisions.md).
+
+To add a record, copy the structure of an existing one, take the next free number, name the file `NNNN-title-with-dashes.md`, set `status: proposed`, and add it to the table below.
+
+## Index
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0000](0000-record-architecture-decisions.md) | Record architecture decisions in `docs/decisions` | proposed |
+| [0001](0001-use-windows-powershell-5-1-for-bridge-and-broker.md) | Use Windows PowerShell 5.1 for the bridge and the broker | proposed |
+| [0002](0002-read-installer-facts-through-module-com-objects.md) | Read installer facts through the module's internal COM objects | proposed |
+| [0003](0003-use-optional-single-uac-broker-over-per-run-pipe.md) | Use an optional single-UAC elevated broker over a per-run pipe | proposed |
+| [0004](0004-route-items-by-installer-facts.md) | Route each item to user or admin from installer facts | proposed |
+| [0005](0005-define-ports-in-core-enforced-by-import-linter.md) | Define core ports in `core/ports.py`, enforced by import-linter | proposed |
+| [0006](0006-test-in-layers-with-90-percent-coverage-floor.md) | Test in layers with a 90% coverage floor | proposed |
+| [0007](0007-run-mutation-testing-on-linux-with-80-percent-floor.md) | Run mutation testing on Linux with a PR diff run and an 80% floor | proposed |
+| [0008](0008-define-stable-cli-exit-codes.md) | Define stable CLI exit codes | proposed |
+| [0009](0009-run-user-route-items-through-module-cmdlets.md) | Run user-route items through the module cmdlets | proposed |
+| [0010](0010-draw-brand-wordmark-as-geometric-paths.md) | Draw the brand wordmark as hand-drawn geometric paths | proposed |
