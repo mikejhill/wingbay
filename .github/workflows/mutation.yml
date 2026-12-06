@@ -159,20 +159,30 @@ jobs:
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Holds RELEASE_APP_PRIVATE_KEY; its branch policy releases it only to runs on main.
+    environment: main
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # A PR opened with GITHUB_TOKEN gets no checks, so the ratchet needs the
-      # same PAT the release workflow uses (Contents and Pull requests: write).
+      # release App (Contents and Pull requests: write).
+      - id: app-token
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - env:
-          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           SCORE: ${{ needs.mutate.outputs.score }}
           FLOOR: ${{ needs.mutate.outputs.floor }}
         run: |
           new=$(awk -v s="$SCORE" -v m="$RATCHET_MARGIN" 'BEGIN { printf "%d", s - m }')
           awk -v n="$new" -v f="$FLOOR" 'BEGIN { exit !(n > f) }' || { echo "Floor $FLOOR stays"; exit 0; }
-          [ -z "$GH_TOKEN" ] && { echo "::warning::Raise .mutation-floor to $new (no RELEASE_PLEASE_TOKEN for a PR)"; exit 0; }
+          [ -z "$GH_TOKEN" ] && { echo "::warning::Raise .mutation-floor to $new (no release App token for a PR)"; exit 0; }
           git switch -C mutation-floor
           echo "$new" > .mutation-floor
           git -c user.name="mutation-ratchet" -c user.email="mutation-ratchet@users.noreply.github.com" \
