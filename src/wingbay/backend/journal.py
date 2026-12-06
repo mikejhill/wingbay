@@ -171,11 +171,14 @@ class FileJournal:
         """Delete the oldest run folders beyond the ones to keep."""
         try:
             runs = sorted(
-                p for p in self._root.iterdir() if p.is_dir() and RUN_FOLDER.match(p.name)
+                p
+                for p in self._root.iterdir()
+                if p.is_dir() and RUN_FOLDER.match(p.name) and p != self._folder
             )
         except OSError:
             return
-        for old in runs[: max(0, len(runs) - self._keep)]:
+        # The current run always stays, even when the clock went backwards.
+        for old in runs[: max(0, len(runs) - (self._keep - 1))]:
             shutil.rmtree(old, ignore_errors=True)
 
     @staticmethod

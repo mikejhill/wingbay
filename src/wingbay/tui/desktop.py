@@ -1,0 +1,57 @@
+"""Desktop helpers for the TUI: the clipboard and opening folders."""
+
+from __future__ import annotations
+
+import logging
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING:
+    from textual.app import App
+
+logger = logging.getLogger(__name__)
+
+CLIP_TIMEOUT: Final = 5
+
+
+class Desktop:
+    """Copy text and open folders on the user's desktop.
+
+    Copying uses the terminal's clipboard escape (OSC 52) and, on Windows,
+    ``clip.exe`` as well, because not every terminal honours OSC 52.
+    """
+
+    def copy(self, app: App[object], text: str) -> None:
+        """Put ``text`` on the clipboard."""
+        app.copy_to_clipboard(text)
+        if sys.platform != "win32":
+            return
+        clip = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "clip.exe"
+        try:
+            subprocess.run(  # noqa: S603 - fixed executable, text on stdin
+                [str(clip)],
+                input=("\ufeff" + text).encode("utf-16-le"),
+                check=True,
+                timeout=CLIP_TIMEOUT,
+                capture_output=True,
+            )
+        except (OSError, subprocess.SubprocessError) as err:
+            logger.debug("clip.exe failed: %s", err)
+
+    def open_folder(self, folder: str) -> bool:
+        """Open ``folder`` in the file manager; return False when it cannot."""
+        path = Path(folder)
+        if not path.is_dir():
+            return False
+        if sys.platform == "win32":
+            os.startfile(path)  # noqa: S606 - opens a folder WinGBay created
+            return True
+        opener = "open" if sys.platform == "darwin" else "xdg-open"
+        try:
+            subprocess.Popen([opener, str(path)])  # noqa: S603 - fixed opener
+        except OSError:
+            return False
+        return True

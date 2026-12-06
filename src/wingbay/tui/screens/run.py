@@ -9,6 +9,7 @@ from textual.binding import Binding, BindingType
 from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Header, ProgressBar, RichLog, Static
 
+from wingbay.core.commands import WingetCommand
 from wingbay.core.ports import CancelToken, Progress
 from wingbay.core.service import Proposal
 from wingbay.exceptions import AppError
@@ -43,6 +44,8 @@ class RunScreen(Screen[RunSummary | None]):
         self.proposal = proposal
         self.cancel = CancelToken()
         self._finished = 0
+        self._started: set[int] = set()
+        self._items = {item.seq: item for item in proposal.plan.items}
 
     @property
     def wingbay(self) -> WingbayApp:
@@ -51,7 +54,7 @@ class RunScreen(Screen[RunSummary | None]):
 
     @override
     def compose(self) -> ComposeResult:
-        """Lay out status, progress, items, and the hidden log."""
+        """Lay out status, progress, items, and the live log."""
         yield Header()
         yield Static("", id="run-status")
         yield ProgressBar(total=len(self.proposal.plan), show_eta=False, id="run-progress")
@@ -75,7 +78,6 @@ class RunScreen(Screen[RunSummary | None]):
                 "",
                 key=str(item.seq),
             )
-        self.query_one("#run-log", RichLog).display = False
         prompts = self.proposal.expected_prompts
         hint = f"  ·  expect {prompts} UAC prompt{'s' if prompts != 1 else ''}" if prompts else ""
         self._status(f"Running {len(self.proposal.plan)} items{hint}")
@@ -114,14 +116,22 @@ class RunScreen(Screen[RunSummary | None]):
     # UI-thread callbacks
 
     def _progress(self, progress: Progress) -> None:
+        log = self.query_one("#run-log", RichLog)
+        if progress.output:
+            for line in DisplayText.clean(progress.output).splitlines():
+                log.write(f"[{progress.seq}]   {line}")
+            return
         table = self.query_one("#run-items", DataTable)
         key = str(progress.seq)
         table.update_cell(key, "status", STATUS_TEXT[progress.status])
         detail = DisplayText.cell(progress.detail, limit=80)
         table.update_cell(key, "detail", detail)
-        self.query_one("#run-log", RichLog).write(
-            f"[{progress.seq}] {progress.status}{': ' + detail if detail else ''}"
-        )
+        item = self._items.get(progress.seq)
+        if progress.status is ItemStatus.RUNNING and progress.seq not in self._started:
+            self._started.add(progress.seq)
+            if item is not None:
+                log.write(f"[{progress.seq}] $ {WingetCommand.text(item)}")
+        log.write(f"[{progress.seq}] {progress.status}{': ' + detail if detail else ''}")
         if progress.status is ItemStatus.RUNNING:
             table.move_cursor(row=table.get_row_index(key))
         if progress.status.is_final:

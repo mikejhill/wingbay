@@ -1,0 +1,126 @@
+"""Log screen: one item's full log and WinGet's own log, after a run."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING, ClassVar, Final, cast, override
+
+from textual.app import ComposeResult
+from textual.binding import Binding, BindingType
+from textual.screen import Screen
+from textual.widgets import Footer, Header, RichLog, Static
+
+from wingbay.core.commands import WingetCommand
+from wingbay.models import DisplayText, ExitCodes, ItemResult, PlanItem
+
+if TYPE_CHECKING:
+    from wingbay.tui.app import WingbayApp
+
+# WinGet logs can be large; show the end, where the failure is.
+MAX_LOG_CHARS: Final = 200_000
+
+
+class LogScreen(Screen[None]):
+    """Show what happened to one item: WinGBay's log, then WinGet's log."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("c", "copy_command", "Copy command"),
+        Binding("o", "open_folder", "Log folder"),
+        Binding("escape,enter", "back", "Back"),
+    ]
+
+    def __init__(
+        self,
+        item: PlanItem,
+        result: ItemResult | None,
+        item_log: str | None,
+        log_dir: str | None,
+    ) -> None:
+        super().__init__()
+        self.item = item
+        self.result = result
+        self.item_log = item_log
+        self.log_dir = log_dir
+
+    @property
+    def wingbay(self) -> WingbayApp:
+        """The application, typed."""
+        return cast("WingbayApp", self.app)
+
+    @property
+    def command(self) -> str:
+        """The plain winget command for this item."""
+        return WingetCommand.text(self.item)
+
+    @override
+    def compose(self) -> ComposeResult:
+        """Lay out the title, the command, and the log."""
+        yield Header()
+        yield Static("", id="log-title")
+        yield Static("", id="log-command")
+        yield RichLog(id="log-text", wrap=True, markup=False, max_lines=20_000)
+        yield Footer()
+
+    def on_mount(self) -> None:
+        """Fill in the log."""
+        item = self.item
+        self.query_one("#log-title", Static).update(
+            f"{item.action} {DisplayText.cell(item.package.name)} ({item.package.id})"
+        )
+        self.query_one("#log-command", Static).update(f"$ {self.command}")
+        text = self.query_one("#log-text", RichLog)
+        for line in self.lines():
+            text.write(line)
+        text.focus()
+
+    def lines(self) -> list[str]:
+        """Every line to show: the item log (or the result), then WinGet's log."""
+        lines = self._read(self.item_log) if self.item_log is not None else None
+        if lines is None:
+            lines = self._from_result()
+        winget_log = self.result.winget_log if self.result is not None else None
+        if winget_log is not None:
+            winget_lines = self._read(winget_log)
+            lines += ["", f"--- WinGet log: {winget_log} ---"]
+            lines += winget_lines if winget_lines is not None else ["(WinGet wrote no log)"]
+        return lines
+
+    def action_copy_command(self) -> None:
+        """Copy the plain winget command."""
+        self.wingbay.desktop.copy(self.app, self.command)
+        self.notify(f"Copied: {self.command}")
+
+    def action_open_folder(self) -> None:
+        """Open the run's log folder."""
+        if self.log_dir is None or not self.wingbay.desktop.open_folder(self.log_dir):
+            self.notify("This run kept no log folder.", severity="warning")
+
+    def action_back(self) -> None:
+        """Back to the summary."""
+        self.dismiss(None)
+
+    def _from_result(self) -> list[str]:
+        result = self.result
+        if result is None:
+            return ["Not run."]
+        lines = [f"result: {result.status}"]
+        if result.message:
+            lines.append(f"detail: {DisplayText.clean(result.message)}")
+        if result.exit_code is not None:
+            lines.append(f"code: {ExitCodes.describe(result.exit_code)}")
+            if (meaning := ExitCodes.explain(result.exit_code)) is not None:
+                lines.append(f"meaning: {meaning}")
+        if result.output:
+            lines += ["", "output:", *DisplayText.clean(result.output).splitlines()]
+        return lines
+
+    @staticmethod
+    def _read(path: str) -> list[str] | None:
+        """Return a log file's last lines, cleaned for display, or None when missing."""
+        try:
+            text = Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None
+        if len(text) > MAX_LOG_CHARS:
+            text = "…" + text[-MAX_LOG_CHARS:]
+        return DisplayText.clean(text, limit=MAX_LOG_CHARS + 1).splitlines()

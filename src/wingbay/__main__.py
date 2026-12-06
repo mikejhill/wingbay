@@ -41,14 +41,15 @@ class Backends:
     """Build the demo or the real backend."""
 
     @staticmethod
-    def demo(settings: Settings) -> Backend:
-        """Synthetic packages; nothing on this machine changes."""
+    def demo(settings: Settings, logs_dir: Path) -> Backend:
+        """Synthetic packages; nothing on this machine changes except demo logs."""
         from wingbay.backend.fake import (  # noqa: PLC0415 - keep startup lean
             FakeBrokerGateway,
             FakeCatalog,
             FakeRunner,
             FakeWorld,
         )
+        from wingbay.backend.journal import FileJournal  # noqa: PLC0415
 
         world = FakeWorld.generate()
         gateway = FakeBrokerGateway(world)
@@ -57,6 +58,7 @@ class Backends:
             FakeRunner(world, delay=0.8),
             gateway,
             ElevationRouter(settings.unknown_route),
+            journal=lambda: FileJournal(logs_dir / "demo"),
         )
 
         def doctor() -> list[Check]:
@@ -65,7 +67,7 @@ class Backends:
         return Backend(service, None, doctor, demo=True)
 
     @staticmethod
-    def real(settings: Settings) -> Backend:
+    def real(settings: Settings, logs_dir: Path) -> Backend:
         """WinGet through the bridge, plus the broker when installed."""
         if sys.platform != "win32":
             msg = "WinGBay manages WinGet and needs Windows; try --demo to look around"
@@ -77,6 +79,7 @@ class Backends:
             BridgeRunner,
             PowerShellCatalog,
         )
+        from wingbay.backend.journal import FileJournal  # noqa: PLC0415
         from wingbay.elevation.installation import BrokerInstallation  # noqa: PLC0415
         from wingbay.elevation.launcher import BrokerLauncher, ElevatedStarter  # noqa: PLC0415
         from wingbay.elevation.protocol import PlanRules  # noqa: PLC0415
@@ -96,6 +99,7 @@ class Backends:
             BridgeRunner(bridge),
             launcher,
             ElevationRouter(settings.unknown_route),
+            journal=lambda: FileJournal(logs_dir),
         )
         admin = BrokerAdmin(installation.state, installation.install, installation.uninstall)
 
@@ -148,7 +152,8 @@ class Application:
             sys.stderr.write(f"{moved}\n")
         try:
             settings = SettingsLoader.load(Path(args.config) if args.config else None)
-            backend = Backends.demo(settings) if args.demo else Backends.real(settings)
+            build = Backends.demo if args.demo else Backends.real
+            backend = build(settings, paths.logs_dir)
         except ConfigurationError as err:
             sys.stderr.write(f"Settings error: {err}\n")
             return ExitCode.ERROR

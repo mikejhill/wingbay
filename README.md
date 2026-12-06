@@ -85,10 +85,12 @@ The interactive view opens on three tabs, one per action: **Updates** (upgrade),
 1. Switch tabs with `1`, `2`, and `3`. Press `/` to filter the current tab. On **Search**, type a query and press `Enter`.
 2. Press `Space` to select or deselect the highlighted package. `A` selects all, `N` selects none, and `I` inverts. Select all and invert skip pinned packages and packages with an unknown installed version (marked `⊘`); select those one at a time with `Space`.
 3. Press `Enter` to open **Review**. Nothing changes before Review. Review lists every item with its action, version, route (user or admin), and the reason for the route, plus the number of UAC prompts to expect.
-4. On Review, adjust routes if needed: `D` moves an admin item to the user route, and `U` or `A` chooses user or admin for items with no elevation data.
+4. On Review, adjust routes if needed: `D` moves an admin item to the user route, and `U` or `A` chooses user or admin for items with no elevation data. Review shows the plain `winget` command for the highlighted item; `C` copies it, here and on the package lists, so you can run it yourself.
 5. Press `Enter` to run. If the plan uninstalls anything, a confirmation names the packages. Focus starts on **No**; `Enter` and `Escape` keep the packages. Only `Y`, or a click on **Yes, uninstall**, proceeds.
-6. While the run is in progress, press `C` to stop after the current item. A running installer is never killed; the remaining items are marked skipped. `L` shows the log.
-7. **Summary** lists failures with reasons. Press `R` to retry the failed items. A banner says when Windows needs a restart to finish.
+6. While the run is in progress, press `C` to stop after the current item. A running installer is never killed; the remaining items are marked skipped. The log below the items shows each command, WinGet's output, and each result; `L` hides or shows it.
+7. **Summary** lists failures with reasons. Press `Enter` on an item to see its full log: the command, WinGet's output, the exit code and what it means, and WinGet's own log. `O` opens the run's log folder, `C` copies the item's `winget` command, and `R` retries the failed items. A banner says when Windows needs a restart to finish.
+
+Every run keeps its logs in `~\.local\state\wingbay\logs\<date-time>\` (`%XDG_STATE_HOME%\wingbay\logs` when that variable is set): `run.log` for the whole run, plus one log per item and WinGet's own log next to it. The newest 30 runs are kept.
 
 Press `?` on any screen for its keys, `T` to switch between the light and dark theme, and `Q` to quit.
 
@@ -116,7 +118,8 @@ Options for `upgrade`, `install`, and `uninstall`:
 | --- | --- |
 | `--yes`, `-y` | Run without the confirmation prompt. Required when standard input is not a terminal. |
 | `--dry-run` | Print the plan, with routes and the expected UAC prompts, and change nothing. |
-| `--json` | Print JSON. With `--dry-run`, prints the plan; otherwise prints the results. |
+| `--json` | Print JSON. With `--dry-run`, prints the plan; otherwise prints the results, with each item's exit code, its meaning, output, log paths, and `winget` command. |
+| `--print-winget-commands` | Print the plain `winget` command for each item, to run it yourself. Combine with `--dry-run` to change nothing. In JSON, each item carries `wingetCommand`. |
 
 Global options, given before the command:
 

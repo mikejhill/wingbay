@@ -34,6 +34,8 @@ Paths are relative to the repository root.
 | UX-13 | Light and dark themes are both legible (snapshot-tested at 100x24 and 160x48). | P3 | `tests/ux/test_ux_contract.py::test_ux_13_both_themes_legible`; `tests/snapshots/` |
 | UX-14 | When the broker is unavailable or fails, the run continues with per-item prompts and says so. | P2, P4 | `tests/ux/test_ux_contract.py::test_ux_14_broker_fallback_is_announced` |
 | UX-15 | `--demo` shows the full flow with synthetic packages and changes nothing on the PC. | P1, P5 | `tests/ux/test_ux_contract.py::test_ux_15_demo_changes_nothing` |
+| UX-16 | Every run keeps logs: the Run screen shows a live log; on Summary, Enter opens an item's full log (output, exit code and meaning, WinGet's log) and O opens the run's log folder; the CLI prints each failure's reason, meaning, and log path. | P4 | `tests/ux/test_ux_contract.py::test_ux_16_run_logs_are_visible_during_and_after`; `tests/unit/test_cli.py::test_failures_show_reason_meaning_and_command`; `tests/unit/test_journal.py` |
+| UX-17 | The plain `winget` command for any item can be seen and copied (C) on the lists, Review, and Summary; the CLI prints it with `--print-winget-commands`. | P1, P6 | `tests/ux/test_ux_contract.py::test_ux_17_winget_command_can_be_copied_everywhere`; `tests/unit/test_cli.py::test_print_winget_commands_with_dry_run`; `tests/unit/test_commands.py` |
 
 ## Visual Design
 

@@ -8,6 +8,7 @@ import math
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import override
 
 import pytest
@@ -17,8 +18,10 @@ from textual.widgets import DataTable, Input, Static
 from textual.worker import WorkerCancelled
 
 from tests.support.builders import package
+from tests.support.desktop import RecordingDesktop
 from wingbay.__main__ import Application
 from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeEntry, FakeRunner, FakeWorld
+from wingbay.backend.journal import FileJournal
 from wingbay.cli import Cli, ExitCode, Parser
 from wingbay.core.ports import BrokerState, ProgressSink
 from wingbay.core.service import PackageService
@@ -35,6 +38,7 @@ from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import Tab
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.help import GLOBAL, KEYS, HelpScreen
+from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.screens.main import MainScreen
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
@@ -55,12 +59,17 @@ class Rig:
         world: FakeWorld | None = None,
         broker: BrokerState = BrokerState.READY,
         runner: FakeRunner | None = None,
+        logs: Path | None = None,
     ) -> None:
         self.world = world or FakeWorld.generate(40)
         self.gateway = FakeBrokerGateway(self.world, broker)
         self.runner = runner or FakeRunner(self.world)
-        self.service = PackageService(FakeCatalog(self.world), self.runner, self.gateway)
-        self.app = WingbayApp(self.service, demo=True)
+        journal = None if logs is None else (lambda: FileJournal(logs))
+        self.service = PackageService(
+            FakeCatalog(self.world), self.runner, self.gateway, journal=journal
+        )
+        self.desktop = RecordingDesktop()
+        self.app = WingbayApp(self.service, demo=True, desktop=self.desktop)
 
     def snapshot(self) -> dict[str, tuple[str | None, bool]]:
         """Installed ids with their versions and upgradability."""
@@ -377,7 +386,7 @@ async def test_ux_08_restart_banner() -> None:
 # UX-09
 
 
-SCREEN_BINDINGS = (MainScreen, ReviewScreen, RunScreen, SummaryScreen)
+SCREEN_BINDINGS = (MainScreen, ReviewScreen, RunScreen, SummaryScreen, LogScreen)
 
 
 KEY_NAMES = {"space": "space", "slash": "/", "question_mark": "?", "escape": "escape",
@@ -567,3 +576,70 @@ async def test_ux_15_demo_is_labelled() -> None:
     async with rig.app.run_test(size=SIZE) as pilot:
         await settle(pilot)
         assert "nothing changes" in rig.app.sub_title
+
+
+# UX-16
+
+
+async def test_ux_16_run_logs_are_visible_during_and_after(tmp_path: Path) -> None:
+    world = FakeWorld.generate(40)
+    runner = GatedRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner, logs=tmp_path)
+    broken = next(i for i in upgradable_ids(rig.world) if "Broken" in i)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        main_screen(rig.app).state[Tab.UPDATES].selection.toggle(broken)
+        await pilot.press("enter")
+        await settle(pilot)
+        await pilot.press("enter")
+        await wait_for(pilot, runner.started.is_set, then_settle=False)
+        assert isinstance(rig.app.screen, RunScreen)
+        assert rig.app.screen.query_one("#run-log").display, "the run log shows by default"
+        runner.release.set()
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        summary = summary_of(rig.app)
+        assert summary.log_dir is not None
+        assert "Logs:" in static_text(rig.app, "#summary-hint")
+
+        await pilot.press("enter")
+        await pilot.pause()
+        log = rig.app.screen
+        assert isinstance(log, LogScreen)
+        text = "\n".join(log.lines())
+        assert "1603" in text
+        assert "meaning:" in text
+        assert "WinGet log:" in text
+        assert static_text(rig.app, "#log-command").startswith("$ winget upgrade --exact --id")
+
+        await pilot.press("o")
+        assert rig.desktop.opened == [summary.log_dir]
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(rig.app.screen, SummaryScreen)
+
+        await pilot.press("o")
+        assert rig.desktop.opened == [summary.log_dir, summary.log_dir]
+
+
+# UX-17
+
+
+async def test_ux_17_winget_command_can_be_copied_everywhere() -> None:
+    rig = Rig(broker=BrokerState.NOT_INSTALLED)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("c")
+        assert rig.desktop.copied[-1].startswith("winget upgrade --exact --id ")
+
+        review = await open_review(pilot, "space")
+        assert static_text(rig.app, "#review-command").startswith("winget command (C copies):")
+        await pilot.press("c")
+        item = review.proposal.plan.items[0]
+        assert rig.desktop.copied[-1].startswith(f"winget upgrade --exact --id {item.package.id}")
+
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        await pilot.press("c")
+        assert rig.desktop.copied[-1].startswith(f"winget upgrade --exact --id {item.package.id}")

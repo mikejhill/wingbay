@@ -19,6 +19,7 @@ from textual.widgets import (
     TabPane,
 )
 
+from wingbay.core.commands import WingetCommand
 from wingbay.core.planner import Request
 from wingbay.core.ports import BrokerState
 from wingbay.core.service import Proposal
@@ -58,6 +59,7 @@ class MainScreen(Screen[None]):
         Binding("enter", "review", "Review", show=False),
         Binding("slash", "focus_filter", "Filter"),
         Binding("f5,ctrl+r", "refresh", "Refresh"),
+        Binding("c", "copy_command", "Copy winget command", show=False),
         Binding("1", "show_tab('updates')", "Updates", show=False),
         Binding("2", "show_tab('installed')", "Installed", show=False),
         Binding("3", "show_tab('search')", "Search", show=False),
@@ -144,6 +146,17 @@ class MainScreen(Screen[None]):
         state = self.state[tab]
         state.selection.invert(state.visible())
         self._render_tab(tab)
+
+    def action_copy_command(self) -> None:
+        """Copy the winget command for the highlighted row's action."""
+        tab = self._tab()
+        package = self._highlighted(tab)
+        if package is None:
+            self.notify("Highlight a package first.", severity="warning")
+            return
+        command = WingetCommand.for_row(tab.action, package)
+        self.wingbay.desktop.copy(self.app, command)
+        self.notify(f"Copied: {command}")
 
     def action_focus_filter(self) -> None:
         """Move focus to the filter or search box."""
