@@ -1,0 +1,54 @@
+name: Mutation floor
+
+# Required check: .mutation-floor must hold one number from 0 to 100, and a PR
+# may lower it only with the floor-decrease label. Its own workflow, so label
+# changes re-evaluate it without rerunning CI.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  merge_group: # the floor was checked on the PR; report success for the queue
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-floor-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation-floor:
+    name: mutation-floor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # read .mutation-floor at the merge commit and its base
+      pull-requests: read # read the PR's current labels
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2 # the merge commit and its base parent
+          persist-credentials: false
+      - if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # Prints the one number in the text (surrounding whitespace allowed) if it is 0-100.
+          floor_of() {
+            [[ "$1" =~ ^[[:space:]]*([0-9]+(\.[0-9]+)?)[[:space:]]*$ ]] || return 1
+            awk -v f="${BASH_REMATCH[1]}" 'BEGIN { exit !(f <= 100) }' && echo "${BASH_REMATCH[1]}"
+          }
+          raw=$(cat .mutation-floor 2>/dev/null || true)
+          new=$(floor_of "$raw") || { echo "::error::.mutation-floor must hold one number from 0 to 100, found '$raw'"; exit 1; }
+          old=$(floor_of "$(git show HEAD^1:.mutation-floor 2>/dev/null)") || { echo "No valid floor on the base; nothing to compare"; exit 0; }
+          if awk -v o="$old" -v n="$new" 'BEGIN { exit !(n < o) }'; then
+            # Current labels, not the event payload, so a rerun after removal fails; fail closed.
+            labels=$(gh pr view "$NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name') \
+              || { echo "::error::Could not read the PR's labels"; exit 1; }
+            grep -qx floor-decrease <<< "$labels" && { echo "::warning::Mutation floor lowered from $old to $new (floor-decrease)"; exit 0; }
+            echo "::error::.mutation-floor dropped from $old to $new. Explain why in the PR and add the floor-decrease label."
+            exit 1
+          fi
+          echo "Mutation floor $new (base $old)"

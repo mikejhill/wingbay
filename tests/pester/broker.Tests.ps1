@@ -1,0 +1,140 @@
+<#
+.SYNOPSIS
+Pester tests for the broker's pure classes: plan validation, argument building, and environment checks.
+#>
+
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
+    Justification = 'Pester shares variables across BeforeAll, BeforeEach, and It blocks.')]
+param()
+
+BeforeAll {
+    $repository = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    # Dot-sourcing defines the classes; the broker skips Main when dot-sourced.
+    . (Join-Path $repository 'src\wingbay\resources\broker.ps1')
+    $script:Json = [BrokerJson]::new()
+    $vectorsPath = Join-Path $repository 'tests\fixtures\protocol_vectors.json'
+    $script:Vectors = $script:Json.Read([System.IO.File]::ReadAllText($vectorsPath))
+}
+
+Describe 'PlanValidator against the shared vectors' {
+    BeforeDiscovery {
+        $repository = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+        $vectors = Get-Content -Raw -Path (Join-Path $repository 'tests\fixtures\protocol_vectors.json') | ConvertFrom-Json
+        $cases = foreach ($vector in $vectors.entries) { @{ Name = $vector.name; Valid = [bool]$vector.valid } }
+    }
+
+    It '<Name> is valid: <Valid>' -ForEach $cases {
+        $vector = $script:Vectors['entries'] | Where-Object { $_['name'] -ceq $Name }
+        $validator = [PlanValidator]::new([string[]]$script:Vectors['sources'])
+        if ($Valid) {
+            { $validator.ValidateEntry($vector['entry']) } | Should -Not -Throw
+        } else {
+            { $validator.ValidateEntry($vector['entry']) } | Should -Throw
+        }
+    }
+}
+
+Describe 'PlanValidator plans' {
+    BeforeEach {
+        $validator = [PlanValidator]::new([string[]]@('winget'))
+        $entry = { param($seq) $script:Json.Read("{""seq"":$seq,""op"":""upgrade"",""id"":""Contoso.Widget"",""source"":""winget""}") }
+    }
+
+    It 'accepts a plan of distinct seqs' {
+        $plan = [object[]]@((& $entry 1), (& $entry 2))
+        $validator.Validate($plan).Count | Should -Be 2
+    }
+
+    It 'rejects a repeated seq' {
+        { $validator.Validate([object[]]@((& $entry 1), (& $entry 1))) } | Should -Throw '*repeats*'
+    }
+
+    It 'rejects an empty plan' {
+        { $validator.Validate([object[]]@()) } | Should -Throw '*non-empty*'
+    }
+
+    It 'rejects more than the item limit' {
+        $plan = [object[]]@(1..([BrokerRules]::MaxItems + 1) | ForEach-Object { & $entry $_ })
+        { $validator.Validate($plan) } | Should -Throw '*too many*'
+    }
+
+    It 'lowercases an allowlisted source' {
+        $raw = $script:Json.Read('{"seq":1,"op":"install","id":"Contoso.Widget","source":"WinGet"}')
+        $validator.ValidateEntry($raw).source | Should -BeExactly 'winget'
+    }
+}
+
+Describe 'ArgumentBuilder' {
+    It 'builds the fixed upgrade command line' {
+        $entry = @{ seq = 1; op = 'upgrade'; id = 'Contoso.Widget'; source = 'winget'; version = '2.0.1'; scope = 'machine' }
+        [ArgumentBuilder]::CommandLine([ArgumentBuilder]::Build($entry)) |
+            Should -BeExactly 'upgrade --exact --id Contoso.Widget --version 2.0.1 --source winget --scope machine --silent --disable-interactivity --accept-source-agreements --accept-package-agreements'
+    }
+
+    It 'leaves agreement flags out of uninstall' {
+        $tokens = [ArgumentBuilder]::Build(@{ seq = 1; op = 'uninstall'; id = 'Contoso.Widget'; source = 'winget' })
+        $tokens | Should -Not -Contain '--accept-package-agreements'
+        $tokens[0] | Should -BeExactly 'uninstall'
+    }
+
+    It 'refuses <Token>' -ForEach @(
+        @{ Token = '--override' }
+        @{ Token = '--force' }
+        @{ Token = '-o' }
+        @{ Token = 'a b' }
+        @{ Token = 'x"y' }
+        @{ Token = '--opt;calc' }
+    ) {
+        { [ArgumentBuilder]::Assert([string[]]@('upgrade', $Token)) } | Should -Throw
+    }
+}
+
+Describe 'BrokerJson' {
+    It 'refuses a line over the limit' {
+        { $script:Json.Read(' ' * ([BrokerRules]::MaxLineChars + 1)) } | Should -Throw '*line limit*'
+    }
+
+    It 'refuses text that is not JSON' {
+        { $script:Json.Read('{not json') } | Should -Throw '*not JSON*'
+    }
+
+    It 'writes one compact line' {
+        $script:Json.Write([ordered]@{ type = 'run'; seq = 7 }) | Should -BeExactly '{"type":"run","seq":7}'
+    }
+}
+
+Describe 'EnvironmentGuard' {
+    It 'accepts default admin settings' {
+        { [EnvironmentGuard]::CheckSettings($script:Json, '{"adminSettings":{"LocalManifestFiles":false},"userSettingsFile":"settings.json"}') } |
+            Should -Not -Throw
+    }
+
+    It 'refuses enabled <Setting>' -ForEach @(
+        @{ Setting = 'LocalManifestFiles' }
+        @{ Setting = 'InstallerHashOverride' }
+        @{ Setting = 'LocalArchiveMalwareScanOverride' }
+    ) {
+        { [EnvironmentGuard]::CheckSettings($script:Json, "{""adminSettings"":{""$Setting"":true}}") } |
+            Should -Throw "*$Setting*"
+    }
+
+    It 'refuses output without admin settings' {
+        { [EnvironmentGuard]::CheckSettings($script:Json, '{"other":1}') } | Should -Throw '*admin settings*'
+    }
+
+    It 'reads configured source names' {
+        $exported = "{""Name"":""winget"",""Type"":""Microsoft.PreIndexed.Package""}`r`n{""Name"":""Contoso-Feed""}`r`n"
+        [EnvironmentGuard]::Sources($script:Json, $exported) | Should -Be @('winget', 'contoso-feed')
+    }
+
+    It 'keeps only allowlisted sources that are configured' {
+        [EnvironmentGuard]::Allowed([string[]]@('winget', 'msstore'), [string[]]@('winget')) | Should -Be @('winget')
+    }
+}
+
+Describe 'BrokerRules' {
+    It 'keeps restart codes in sync with the Python side' {
+        [BrokerRules]::RebootCodes | Should -Contain -1978334967
+        [BrokerRules]::RebootCodes | Should -Not -Contain -1978334966
+    }
+}

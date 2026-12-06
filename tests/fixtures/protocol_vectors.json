@@ -1,0 +1,300 @@
+{
+  "sources": [
+    "winget"
+  ],
+  "entries": [
+    {
+      "name": "minimal upgrade",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "winget"
+      },
+      "valid": true
+    },
+    {
+      "name": "all fields",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "winget",
+        "version": "2.0.1",
+        "scope": "machine"
+      },
+      "valid": true
+    },
+    {
+      "name": "install user scope",
+      "entry": {
+        "seq": 1,
+        "op": "install",
+        "id": "Contoso.Widget",
+        "source": "winget",
+        "scope": "user"
+      },
+      "valid": true
+    },
+    {
+      "name": "uninstall",
+      "entry": {
+        "seq": 1,
+        "op": "uninstall",
+        "id": "Contoso.Widget",
+        "source": "winget"
+      },
+      "valid": true
+    },
+    {
+      "name": "plus and underscore in id",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Fabrikam.Tool_X+Beta",
+        "source": "winget"
+      },
+      "valid": true
+    },
+    {
+      "name": "max seq",
+      "entry": {
+        "seq": 100000,
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "winget"
+      },
+      "valid": true
+    },
+    {
+      "name": "seq zero",
+      "entry": {
+        "seq": 0,
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "seq too large",
+      "entry": {
+        "seq": 100001,
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "seq as bool",
+      "entry": {
+        "seq": true,
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "seq as string",
+      "entry": {
+        "seq": "1",
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "seq as float",
+      "entry": {
+        "seq": 1.5,
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown op",
+      "entry": {
+        "seq": 1,
+        "op": "repair",
+        "id": "Contoso.Widget",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "op wrong case",
+      "entry": {
+        "seq": 1,
+        "op": "Upgrade",
+        "id": "Contoso.Widget",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "id trailing newline",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Contoso.Widget\n",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "id with space",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Contoso Widget",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "id starts with dash",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "-Contoso",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "id with quote",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Contoso\"Widget",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "id with ampersand",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Contoso&calc",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "id too long",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Cxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "id max length",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Cxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "source": "winget"
+      },
+      "valid": true
+    },
+    {
+      "name": "version with space",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "winget",
+        "version": "1.0 --force"
+      },
+      "valid": false
+    },
+    {
+      "name": "version flag",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "winget",
+        "version": "--override"
+      },
+      "valid": false
+    },
+    {
+      "name": "source not allowlisted",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "msstore"
+      },
+      "valid": false
+    },
+    {
+      "name": "source with slash",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "win/get"
+      },
+      "valid": false
+    },
+    {
+      "name": "scope unknown",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "winget",
+        "scope": "global"
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown key",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Contoso.Widget",
+        "source": "winget",
+        "override": "/S"
+      },
+      "valid": false
+    },
+    {
+      "name": "missing id",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "source": "winget"
+      },
+      "valid": false
+    },
+    {
+      "name": "missing source",
+      "entry": {
+        "seq": 1,
+        "op": "upgrade",
+        "id": "Contoso.Widget"
+      },
+      "valid": false
+    },
+    {
+      "name": "not an object",
+      "entry": [
+        "seq",
+        1
+      ],
+      "valid": false
+    }
+  ]
+}

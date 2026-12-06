@@ -1,0 +1,267 @@
+"""Start the elevated broker for one run and talk to it over a private pipe."""
+
+from __future__ import annotations
+
+import logging
+import os
+import secrets
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Final, Protocol
+
+from wingbay.core.ports import BrokerState, Progress, ProgressSink
+from wingbay.elevation.installation import BrokerInstallation
+from wingbay.elevation.protocol import (
+    MAX_LINE_BYTES,
+    PROTOCOL_VERSION,
+    Accepted,
+    BrokerMessage,
+    Failure,
+    Hello,
+    MessageParser,
+    Outcome,
+    PlanEntry,
+    PlanRules,
+    ProgressNote,
+    Rejected,
+)
+from wingbay.elevation.win32 import StartedProcess, Win32
+from wingbay.exceptions import BrokerError, ProtocolError
+from wingbay.models import ExitCodes, ItemResult, ItemStatus, PlanItem
+
+logger = logging.getLogger(__name__)
+
+CONNECT_TIMEOUT_MS: Final = 120_000  # includes the time the user takes on the UAC prompt
+REPLY_TIMEOUT_MS: Final = 90_000  # plan validation runs two short winget queries
+WRITE_TIMEOUT_MS: Final = 10_000
+EXIT_WAIT_MS: Final = 5_000
+NO_TIMEOUT: Final = 0xFFFFFFFF
+
+
+class BrokerStarter(Protocol):
+    """Start a broker process that will dial ``pipe_name``."""
+
+    def start(self, pipe_name: str) -> StartedProcess:
+        """Start the broker and return its process handle and id."""
+        ...
+
+
+class ElevatedStarter:
+    """Start the installed broker with ShellExecuteEx ``runas`` (one UAC prompt)."""
+
+    def __init__(self, win32: Win32, installation: BrokerInstallation) -> None:
+        self._win32 = win32
+        self._installation = installation
+
+    def start(self, pipe_name: str) -> StartedProcess:
+        """Run the in-box Windows PowerShell on the protected broker script."""
+        parameters = (
+            "-NoProfile -NonInteractive -ExecutionPolicy Bypass "
+            f'-File "{self._installation.script_path}" '
+            f"-Pipe {pipe_name} -ParentPid {os.getpid()}"
+        )
+        return self._win32.shell_execute_runas(str(self._installation.powershell_path), parameters)
+
+
+@dataclass(frozen=True, slots=True)
+class LaunchSettings:
+    """Timeouts for one broker launch."""
+
+    connect_ms: int = CONNECT_TIMEOUT_MS
+    reply_ms: int = REPLY_TIMEOUT_MS
+
+
+class BrokerLauncher:
+    """BrokerGateway adapter: one elevated broker per run, admin items only."""
+
+    def __init__(
+        self,
+        win32: Win32,
+        installation: BrokerInstallation,
+        starter: BrokerStarter,
+        rules: PlanRules,
+        settings: LaunchSettings | None = None,
+    ) -> None:
+        self._win32 = win32
+        self._installation = installation
+        self._starter = starter
+        self._rules = rules
+        self._settings = settings or LaunchSettings()
+
+    def state(self) -> BrokerState:
+        """Return whether the installed broker is present and trusted."""
+        return self._installation.state()
+
+    def can_run(self, item: PlanItem) -> bool:
+        """True when the plan rules produce a broker entry for ``item``."""
+        return self._rules.entry_for(item) is not None
+
+    def open(self, items: Sequence[PlanItem]) -> BrokerPipeSession:
+        """Create the pipe, start the broker, verify it, and freeze the plan."""
+        entries = [entry for item in items if (entry := self._rules.entry_for(item))]
+        if not entries:
+            return BrokerPipeSession.empty()
+        name = f"wingbay-{secrets.token_hex(16)}"
+        sddl = f"D:P(A;;GA;;;{self._win32.current_user_sid()})(A;;GA;;;SY)"
+        pipe = self._win32.create_pipe(name, sddl)
+        process: StartedProcess | None = None
+        try:
+            process = self._starter.start(name)
+            channel = PipeChannel(self._win32, pipe, process.handle)
+            self._win32.connect_pipe(pipe, process.handle, self._settings.connect_ms)
+            self._verify_client(pipe, process)
+            self._handshake(channel)
+            accepted = self._freeze(channel, entries)
+        except BaseException:
+            self._win32.close(pipe)
+            if process is not None:
+                self._win32.close(process.handle)
+            raise
+        return BrokerPipeSession(self._win32, channel, process, accepted)
+
+    # Internals
+
+    def _verify_client(self, pipe: int, process: StartedProcess) -> None:
+        """Require that the process on the other end is the one we started."""
+        if self._win32.client_pid(pipe) != process.pid:
+            msg = "A process other than the launched broker connected to the pipe"
+            raise BrokerError(msg)
+
+    def _handshake(self, channel: PipeChannel) -> None:
+        """Require the expected protocol version and broker hash."""
+        hello = channel.receive(self._settings.reply_ms)
+        if not isinstance(hello, Hello):
+            msg = f"Expected hello from the broker, got {type(hello).__name__}"
+            raise BrokerError(msg)
+        if hello.protocol != PROTOCOL_VERSION:
+            msg = f"Broker speaks protocol {hello.protocol}, expected {PROTOCOL_VERSION}"
+            raise BrokerError(msg)
+        if hello.sha256 != self._installation.expected_sha256:
+            msg = "Broker script hash does not match this version of WinGBay"
+            raise BrokerError(msg)
+
+    def _freeze(self, channel: PipeChannel, entries: Sequence[PlanEntry]) -> frozenset[int]:
+        """Send the plan and return the seqs the broker froze."""
+        channel.send(MessageParser.plan_message(entries))
+        reply = channel.receive(self._settings.reply_ms)
+        if isinstance(reply, Accepted):
+            return frozenset(reply.seqs)
+        reason = reply.reason if isinstance(reply, Rejected | Failure) else "unexpected reply"
+        msg = f"Broker refused the plan: {reason}"
+        raise BrokerError(msg)
+
+
+class PipeChannel:
+    """Line framing over an overlapped pipe handle."""
+
+    def __init__(self, win32: Win32, pipe: int, process: int) -> None:
+        self._win32 = win32
+        self._pipe = pipe
+        self._process = process
+        self._buffer = b""
+
+    @property
+    def pipe(self) -> int:
+        """The pipe handle."""
+        return self._pipe
+
+    def send(self, data: bytes) -> None:
+        """Write one framed message."""
+        self._win32.write(self._pipe, data, WRITE_TIMEOUT_MS)
+
+    def receive(self, timeout_ms: int) -> BrokerMessage:
+        """Read and parse one message.
+
+        Raises:
+            BrokerError: If the pipe closes, times out, or the message is malformed.
+        """
+        while b"\n" not in self._buffer:
+            if len(self._buffer) > MAX_LINE_BYTES:
+                msg = "Broker message exceeds the line limit"
+                raise ProtocolError(msg)
+            chunk = self._win32.read(self._pipe, self._process, timeout_ms)
+            if not chunk:
+                msg = "The broker closed the pipe"
+                raise BrokerError(msg)
+            self._buffer += chunk
+        line, _, self._buffer = self._buffer.partition(b"\n")
+        return MessageParser.decode(line.rstrip(b"\r"))
+
+
+class BrokerPipeSession:
+    """BrokerSession over the pipe: run frozen seqs, each once."""
+
+    def __init__(
+        self,
+        win32: Win32 | None,
+        channel: PipeChannel | None,
+        process: StartedProcess | None,
+        accepted: frozenset[int],
+    ) -> None:
+        self._win32 = win32
+        self._channel = channel
+        self._process = process
+        self._accepted = accepted
+        self._done: set[int] = set()
+        self._closed = False
+
+    @classmethod
+    def empty(cls) -> BrokerPipeSession:
+        """A session that accepts nothing, so no broker is started."""
+        return cls(None, None, None, frozenset())
+
+    def accepts(self, seq: int) -> bool:
+        """True when the broker froze ``seq`` and it has not run yet."""
+        return seq in self._accepted and seq not in self._done and not self._closed
+
+    def run(self, seq: int, progress: ProgressSink) -> ItemResult:
+        """Ask the broker to run ``seq`` and wait for its result."""
+        if self._channel is None or not self.accepts(seq):
+            msg = f"Seq {seq} is not in the broker's frozen plan"
+            raise BrokerError(msg)
+        self._done.add(seq)
+        self._channel.send(MessageParser.run_message(seq))
+        while True:
+            message = self._channel.receive(NO_TIMEOUT)
+            match message:
+                case ProgressNote(seq=got) if got == seq:
+                    progress(Progress(seq, ItemStatus.RUNNING, "elevated"))
+                case Outcome(seq=got) if got == seq:
+                    return self._result(message)
+                case Failure(reason=reason):
+                    msg = f"Broker error: {reason}"
+                    raise BrokerError(msg)
+                case _:
+                    msg = f"Unexpected broker message while running seq {seq}"
+                    raise ProtocolError(msg)
+
+    def close(self) -> None:
+        """Close the pipe so the broker exits, then release its handle."""
+        if self._closed:
+            return
+        self._closed = True
+        if self._win32 is None or self._channel is None or self._process is None:
+            return
+        self._win32.close(self._channel.pipe)
+        if self._win32.wait_process(self._process.handle, EXIT_WAIT_MS) is None:
+            logger.warning("Broker did not exit within %d ms", EXIT_WAIT_MS)
+        self._win32.close(self._process.handle)
+
+    @staticmethod
+    def _result(outcome: Outcome) -> ItemResult:
+        """Map a broker outcome to an item result."""
+        code = outcome.exit_code
+        if ExitCodes.is_success(code):
+            return ItemResult(
+                outcome.seq,
+                ItemStatus.SUCCEEDED,
+                exit_code=code,
+                reboot_required=outcome.reboot_required or ExitCodes.needs_reboot(code),
+            )
+        return ItemResult(
+            outcome.seq,
+            ItemStatus.FAILED,
+            exit_code=code,
+            message=f"winget exited with {ExitCodes.describe(code)}",
+            reboot_required=ExitCodes.unsigned(code) == ExitCodes.REBOOT_FAILED,
+        )

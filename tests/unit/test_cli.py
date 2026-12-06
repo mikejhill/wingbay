@@ -1,0 +1,310 @@
+"""CLI: commands, confirmation rules, JSON output, and exit codes (UX-03, UX-08, UX-12)."""
+
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+from typing import override
+
+import pytest
+
+from wingbay.__main__ import Application, Backends
+from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
+from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Parser, TableWriter
+from wingbay.config import Settings
+from wingbay.core.ports import BrokerState
+from wingbay.core.service import PackageService
+
+
+class Terminal(io.StringIO):
+    """A stdin that can claim to be a terminal."""
+
+    def __init__(self, text: str = "", *, tty: bool = False) -> None:
+        super().__init__(text)
+        self._tty = tty
+
+    @override
+    def isatty(self) -> bool:
+        return self._tty
+
+
+class Harness:
+    """Run CLI commands against the fake backend and capture output."""
+
+    def __init__(self, stdin: Terminal | None = None) -> None:
+        self.world = FakeWorld.generate(40)
+        self.gateway = FakeBrokerGateway(self.world)
+        self.service = PackageService(FakeCatalog(self.world), FakeRunner(self.world), self.gateway)
+        self.out = io.StringIO()
+        self.err = io.StringIO()
+        self.admin_calls: list[str] = []
+        self.stdin = stdin or Terminal()
+
+    def run(self, *argv: str) -> ExitCode:
+        admin = BrokerAdmin(
+            lambda: BrokerState.READY,
+            lambda: self.admin_calls.append("install"),
+            lambda: self.admin_calls.append("uninstall"),
+        )
+        cli = Cli(
+            self.service,
+            broker_admin=admin,
+            doctor=lambda: [Check("module", ok=True, detail="1.28.240")],
+            out=self.out,
+            err=self.err,
+            stdin=self.stdin,
+        )
+        return cli.run(Parser.build().parse_args(list(argv)))
+
+    def upgradable(self) -> list[str]:
+        return [
+            e.package.id
+            for e in self.world.installed.values()
+            if e.package.is_upgradable and "Broken" not in e.package.id
+        ]
+
+
+def test_list_prints_a_table() -> None:
+    cli = Harness()
+
+    assert cli.run("list") is ExitCode.OK
+    header = cli.out.getvalue().splitlines()[0]
+    assert header.split() == ["Name", "Id", "Installed", "Available", "Source"]
+
+
+def test_list_upgradable_json() -> None:
+    cli = Harness()
+
+    cli.run("list", "--upgradable", "--json")
+
+    rows = json.loads(cli.out.getvalue())
+    assert rows
+    assert all(r["available"] for r in rows)
+    assert set(rows[0]) == {"id", "name", "installed", "available", "source", "pinned"}
+
+
+def test_search_json() -> None:
+    cli = Harness()
+
+    cli.run("search", "Fabrikam", "--json")
+
+    assert all("Fabrikam" in r["id"] for r in json.loads(cli.out.getvalue()))
+
+
+def test_search_with_no_results() -> None:
+    cli = Harness()
+
+    cli.run("search", "zzzz-nothing")
+
+    assert cli.out.getvalue() == "No packages.\n"
+
+
+def test_upgrade_dry_run_changes_nothing() -> None:
+    cli = Harness()
+    target = cli.upgradable()[0]
+
+    assert cli.run("upgrade", target, "--dry-run") is ExitCode.OK
+    assert cli.world.installed[target].package.is_upgradable
+    assert "UAC prompts expected" in cli.out.getvalue()
+
+
+def test_upgrade_dry_run_json_plan() -> None:
+    cli = Harness()
+
+    cli.run("upgrade", cli.upgradable()[0], "--dry-run", "--json")
+
+    body = json.loads(cli.out.getvalue())
+    assert set(body) == {"items", "prompts"}
+    assert body["items"][0]["action"] == "upgrade"
+
+
+def test_unattended_runs_need_yes() -> None:
+    cli = Harness()
+
+    assert cli.run("upgrade", cli.upgradable()[0]) is ExitCode.NEEDS_CONFIRMATION
+    assert "--yes" in cli.err.getvalue()
+
+
+def test_yes_runs_the_plan() -> None:
+    cli = Harness()
+    target = cli.upgradable()[0]
+
+    assert cli.run("upgrade", target, "--yes") is ExitCode.OK
+    assert not cli.world.installed[target].package.is_upgradable
+    assert "Done: 1 succeeded" in cli.out.getvalue()
+
+
+def test_terminal_prompt_accepts_y() -> None:
+    cli = Harness(Terminal("y\n", tty=True))
+
+    assert cli.run("upgrade", cli.upgradable()[0]) is ExitCode.OK
+
+
+def test_terminal_prompt_defaults_to_no() -> None:
+    cli = Harness(Terminal("\n", tty=True))
+
+    assert cli.run("upgrade", cli.upgradable()[0]) is ExitCode.NEEDS_CONFIRMATION
+    assert "nothing changed" in cli.err.getvalue()
+
+
+def test_uninstall_needs_its_own_flag_even_with_yes() -> None:
+    cli = Harness()
+    target = next(iter(cli.world.installed))
+
+    assert cli.run("uninstall", target, "--yes") is ExitCode.NEEDS_CONFIRMATION
+    assert target in cli.world.installed
+
+
+def test_uninstall_with_confirmation() -> None:
+    cli = Harness()
+    target = next(i for i in cli.world.installed if "Broken" not in i)
+
+    assert cli.run("uninstall", target, "--yes", "--confirm-uninstall") is ExitCode.OK
+    assert target not in cli.world.installed
+
+
+def test_failures_exit_with_three_and_json_summary() -> None:
+    cli = Harness()
+    broken = [i for i in cli.world.installed if "Broken" in i]
+    assert broken, "the synthetic world always has a failing package"
+
+    code = cli.run("uninstall", broken[0], "--yes", "--confirm-uninstall", "--json")
+
+    assert code is ExitCode.ITEMS_FAILED
+    assert json.loads(cli.out.getvalue())["results"][0]["status"] == "failed"
+
+
+def test_restart_needed_is_reported() -> None:
+    cli = Harness()
+    restart = next(
+        e.package.id
+        for e in cli.world.installed.values()
+        if "Restart" in e.package.id and "Broken" not in e.package.id
+    )
+
+    cli.run("uninstall", restart, "--yes", "--confirm-uninstall")
+
+    assert "Restart Windows" in cli.out.getvalue()
+
+
+def test_upgrade_all_skips_pinned_and_unknown() -> None:
+    cli = Harness()
+
+    cli.run("upgrade", "--all", "--dry-run", "--json")
+
+    ids = {row["id"] for row in json.loads(cli.out.getvalue())["items"]}
+    packages = {e.package.id: e.package for e in cli.world.installed.values()}
+    assert ids
+    assert not any(packages[i].pinned or packages[i].has_unknown_version for i in ids)
+
+
+def test_ids_and_all_together_are_a_usage_error() -> None:
+    cli = Harness()
+
+    assert cli.run("upgrade", "Contoso.X", "--all") is ExitCode.ERROR
+
+
+def test_unknown_ids_are_errors() -> None:
+    cli = Harness()
+
+    assert cli.run("upgrade", "Contoso.NotHere", "--yes") is ExitCode.ERROR
+    assert "not installed" in cli.err.getvalue()
+
+
+def test_install_by_exact_id() -> None:
+    cli = Harness()
+    available = next(
+        e.package.id
+        for e in cli.world.catalog.values()
+        if e.package.id not in cli.world.installed and "Broken" not in e.package.id
+    )
+
+    assert cli.run("install", available, "--yes") is ExitCode.OK
+    assert available in cli.world.installed
+
+
+def test_install_unknown_id_is_an_error() -> None:
+    cli = Harness()
+
+    assert cli.run("install", "Contoso.Nope", "--yes") is ExitCode.ERROR
+
+
+def test_nothing_to_do() -> None:
+    cli = Harness()
+
+    assert cli.run("upgrade") is ExitCode.OK
+    assert "Nothing to do" in cli.out.getvalue()
+
+
+@pytest.mark.parametrize(("action", "calls"), [("status", []), ("install", ["install"]),
+                                               ("uninstall", ["uninstall"])])  # fmt: skip
+def test_broker_commands(action: str, calls: list[str]) -> None:
+    cli = Harness()
+
+    assert cli.run("broker", action) is ExitCode.OK
+    assert cli.admin_calls == calls
+    assert "Broker: ready" in cli.out.getvalue()
+
+
+def test_broker_unavailable() -> None:
+    harness = Harness()
+    cli = Cli(harness.service, out=harness.out, err=harness.err)
+
+    assert cli.run(Parser.build().parse_args(["broker", "status"])) is ExitCode.ERROR
+
+
+def test_doctor() -> None:
+    cli = Harness()
+
+    assert cli.run("doctor") is ExitCode.OK
+    assert "ok    module: 1.28.240" in cli.out.getvalue()
+
+
+def test_doctor_failure_exits_one() -> None:
+    harness = Harness()
+    cli = Cli(
+        harness.service,
+        doctor=lambda: [Check("module", ok=False, detail="missing")],
+        out=harness.out,
+        err=harness.err,
+    )
+
+    assert cli.run(Parser.build().parse_args(["doctor"])) is ExitCode.ERROR
+
+
+def test_usage_errors_exit_two() -> None:
+    with pytest.raises(SystemExit) as raised:
+        Parser.build().parse_args(["uninstall"])
+
+    assert raised.value.code == ExitCode.USAGE
+
+
+def test_table_writer_aligns_and_cleans() -> None:
+    out = io.StringIO()
+
+    TableWriter.write(out, ("A", "B"), [("x\x1b[2Jy", "long value")])
+
+    assert out.getvalue().splitlines() == ["A   B", "--  ----------", "xy  long value"]
+
+
+def test_application_demo_list(capsys: pytest.CaptureFixture[str]) -> None:
+    assert Application.main(["--demo", "list", "--json"]) == ExitCode.OK
+
+    assert json.loads(capsys.readouterr().out)
+
+
+def test_application_bad_settings(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    bad = tmp_path / "config.toml"
+    bad.write_text("[ui]\ntheme = 'neon'\n", encoding="utf-8")
+
+    assert Application.main(["--config", str(bad), "--demo", "list"]) == ExitCode.ERROR
+    assert "Settings error" in capsys.readouterr().err
+
+
+def test_demo_backend_doctor() -> None:
+    backend = Backends.demo(Settings())
+
+    assert backend.doctor is not None
+    assert backend.doctor()[0].ok
+    assert backend.demo
