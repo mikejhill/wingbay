@@ -467,26 +467,24 @@ class WingetHost {
 
     <#
     .SYNOPSIS
-    Require a Microsoft signer certificate that chains to a trusted root.
+    Require a valid Authenticode signature from Microsoft.
+
+    .DESCRIPTION
+    Windows verifies the signature (WinVerifyTrust), so a signature that was
+    timestamped while its certificate was valid stays valid after the
+    certificate expires. The cmdlet is imported by path from System32, a
+    folder only administrators can change, because module autoloading is off.
     #>
     static [void] AssertMicrosoftSigned([string]$file) {
-        try {
-            $raw = [System.Security.Cryptography.X509Certificates.X509Certificate]::CreateFromSignedFile($file)
-        } catch [System.Security.Cryptography.CryptographicException] {
-            throw [BrokerRefusal]::new('winget.exe is not signed')
+        $security = [System.IO.Path]::Combine([System.Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'Modules', 'Microsoft.PowerShell.Security', 'Microsoft.PowerShell.Security.psd1')
+        Import-Module -Name $security -ErrorAction Stop
+        $signature = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $file
+        if ([string]$signature.Status -ne 'Valid') {
+            throw [BrokerRefusal]::new("winget.exe signature is not valid ($($signature.Status))")
         }
-        $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($raw)
-        if (-not $cert.Subject.StartsWith('CN=Microsoft Corporation,', [System.StringComparison]::Ordinal)) {
+        $signer = $signature.SignerCertificate
+        if ($null -eq $signer -or -not $signer.Subject.StartsWith('CN=Microsoft Corporation,', [System.StringComparison]::Ordinal)) {
             throw [BrokerRefusal]::new('winget.exe is not signed by Microsoft')
-        }
-        $chain = [System.Security.Cryptography.X509Certificates.X509Chain]::new()
-        if (-not $chain.Build($cert)) {
-            # A revocation server that cannot be reached is not a broken chain; anything else is.
-            $tolerated = @('RevocationStatusUnknown', 'OfflineRevocation')
-            $problems = @($chain.ChainStatus | ForEach-Object { [string]$_.Status } | Where-Object { $tolerated -notcontains $_ })
-            if ($problems.Count -gt 0) {
-                throw [BrokerRefusal]::new("winget.exe signature does not chain to a trusted root ($($problems -join ', '))")
-            }
         }
     }
 
