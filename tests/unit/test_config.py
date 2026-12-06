@@ -14,12 +14,12 @@ from wingbay.exceptions import ConfigurationError
 def test_missing_default_file_gives_defaults(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
 
     settings = SettingsLoader.load()
 
     assert settings == Settings()
-    assert settings.path == tmp_path / "WinGBay" / "config.toml"
+    assert settings.path == tmp_path / "wingbay" / "config.toml"
 
 
 def test_missing_explicit_file_is_an_error(tmp_path: Path) -> None:

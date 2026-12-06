@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,9 +9,8 @@ from typing import Final
 
 from wingbay.core.router import UnknownRoutePolicy
 from wingbay.exceptions import ConfigurationError
+from wingbay.paths import AppPaths
 
-APP_FOLDER: Final = "WinGBay"
-CONFIG_NAME: Final = "config.toml"
 THEMES: Final = ("dark", "light")
 KNOWN: Final = {
     "routing": {"unknown"},
@@ -58,9 +56,8 @@ class SettingsLoader:
 
     @staticmethod
     def default_path() -> Path:
-        """The per-user settings file path."""
-        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
-        return Path(base) / APP_FOLDER / CONFIG_NAME
+        """The per-user settings file path (see ``wingbay.paths``)."""
+        return AppPaths.resolve().config_file
 
     @classmethod
     def load(cls, path: Path | None = None) -> Settings:

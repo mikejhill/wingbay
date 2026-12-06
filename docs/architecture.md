@@ -129,4 +129,4 @@ The sequence shows one run with the broker ready: one UAC prompt, a mutual check
 
 ## Settings
 
-`wingbay.config.SettingsLoader` reads `%APPDATA%\WinGBay\config.toml` (or `--config PATH`) with `tomllib`. Every key is optional; unknown tables or keys raise a `ConfigurationError`, and the app exits with code 1. The keys are `routing.unknown`, `ui.theme`, `broker.sources`, and `bridge.module_path`; the root [README](../README.md#settings) shows the example file.
+`wingbay.config.SettingsLoader` reads `~\.config\wingbay\config.toml` (or `--config PATH`; folders come from `wingbay.paths.AppPaths`, see [ADR-0011](decisions/0011-keep-user-files-in-xdg-folders.md)) with `tomllib`. Every key is optional; unknown tables or keys raise a `ConfigurationError`, and the app exits with code 1. The keys are `routing.unknown`, `ui.theme`, `broker.sources`, and `bridge.module_path`; the root [README](../README.md#settings) shows the example file.

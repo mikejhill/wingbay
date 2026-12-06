@@ -9,6 +9,7 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
+from pathlib import Path
 from typing import TextIO
 
 from wingbay import VERSION
@@ -54,6 +55,14 @@ class Check:
     name: str
     ok: bool
     detail: str
+
+
+@dataclass(frozen=True, slots=True)
+class Location:
+    """One file or folder WinGBay uses, for ``wingbay config path``."""
+
+    name: str
+    path: Path
 
 
 class Parser:
@@ -114,6 +123,10 @@ class Parser:
         broker.add_argument("action", choices=["status", "install", "uninstall"])
 
         commands.add_parser("doctor", help="check WinGet, the module, and the broker")
+
+        config = commands.add_parser("config", help="show where WinGBay keeps its files")
+        config.add_argument("action", choices=["path"])
+        config.add_argument("--json", action="store_true", help="print JSON")
         return parser
 
     @staticmethod
@@ -138,8 +151,10 @@ class Cli:
         out: TextIO | None = None,
         err: TextIO | None = None,
         stdin: TextIO | None = None,
+        locations: Callable[[], list[Location]] | None = None,
     ) -> None:
         self._service = service
+        self._locations = locations
         self._broker_admin = broker_admin
         self._doctor = doctor
         self._out = out or sys.stdout
@@ -156,6 +171,7 @@ class Cli:
             "uninstall": self._change,
             "broker": lambda a: self._broker(a.action),
             "doctor": lambda _: self._check(),
+            "config": self._config,
         }
         command = commands.get(args.command)
         if command is None:
@@ -222,6 +238,22 @@ class Cli:
             mark = "ok  " if check.ok else "FAIL"
             self._say(f"{mark}  {check.name}: {DisplayText.clean(check.detail)}")
         return ExitCode.OK if all(c.ok for c in checks) else ExitCode.ERROR
+
+    def _config(self, args: argparse.Namespace) -> ExitCode:
+        locations = self._locations() if self._locations is not None else []
+        if args.json:
+            rows = [
+                {"name": loc.name, "path": str(loc.path), "exists": loc.path.exists()}
+                for loc in locations
+            ]
+            self._out.write(json.dumps(rows, indent=2) + "\n")
+            return ExitCode.OK
+        TableWriter.write(
+            self._out,
+            ("What", "Path", "Exists"),
+            [(loc.name, str(loc.path), "yes" if loc.path.exists() else "no") for loc in locations],
+        )
+        return ExitCode.OK
 
     # Helpers
 

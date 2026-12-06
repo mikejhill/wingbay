@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from hypothesis import HealthCheck, settings
 
@@ -13,6 +15,16 @@ from wingbay.core.service import PackageService
 # Coverage tracing and busy CI runners slow generation; the properties still run in full.
 settings.register_profile("wingbay", deadline=None, suppress_health_check=[HealthCheck.too_slow])
 settings.load_profile("wingbay")
+
+
+@pytest.fixture(autouse=True)
+def isolated_user_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep every test away from the real settings, logs, and old settings folder."""
+    root = tmp_path / "profile"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(root / "config"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(root / "state"))
+    monkeypatch.setenv("APPDATA", str(root / "AppData" / "Roaming"))
+    return root
 
 
 @pytest.fixture
