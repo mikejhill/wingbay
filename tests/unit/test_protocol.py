@@ -177,13 +177,19 @@ def test_decode_known_messages(line: dict[str, object], expected: object) -> Non
         b'{"type": "accepted", "seqs": [1, 1]}',
         b'{"type": "accepted", "seqs": "1"}',
         b'{"type": "progress", "seq": 1, "status": "installing"}',
-        b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": 0, '
-        b'"output": ""}',
-        b'{"type": "result", "seq": 1, "exitCode": 99999999999, "hresult": 0, '
-        b'"rebootRequired": false, "output": ""}',
+        (
+            b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": 0, '
+            b'"output": ""}'
+        ),
+        (
+            b'{"type": "result", "seq": 1, "exitCode": 99999999999, "hresult": 0, '
+            b'"rebootRequired": false, "output": ""}'
+        ),
         b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": false}',
-        b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": false, '
-        b'"output": 5}',
+        (
+            b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": false, '
+            b'"output": 5}'
+        ),
         b'{"type": "error", "reason": 5}',
     ],
 )

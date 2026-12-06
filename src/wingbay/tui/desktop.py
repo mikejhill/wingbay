@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 
 if TYPE_CHECKING:
     from textual.app import App
@@ -15,6 +15,12 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 CLIP_TIMEOUT: Final = 5
+
+
+class DesktopHost(Protocol):
+    """An app that carries a Desktop; screens use it without importing the app."""
+
+    desktop: Desktop
 
 
 class Desktop:

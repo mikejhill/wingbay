@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar, Final, cast, override
+from typing import ClassVar, Final, cast, override
 
 from textual import on
 from textual.app import ComposeResult
@@ -13,10 +13,8 @@ from textual.widgets import DataTable, Footer, Header, Static
 from wingbay.core.commands import WingetCommand
 from wingbay.core.planner import Request
 from wingbay.models import DisplayText, ItemStatus, PlanItem, RunSummary
+from wingbay.tui.desktop import Desktop, DesktopHost
 from wingbay.tui.screens.log import LogScreen
-
-if TYPE_CHECKING:
-    from wingbay.tui.app import WingbayApp
 
 COLUMNS: Final = (("Package", "package"), ("Action", "action"), ("Result", "result"))
 
@@ -37,9 +35,9 @@ class SummaryScreen(Screen[list[Request] | None]):
         self.summary = summary
 
     @property
-    def wingbay(self) -> WingbayApp:
-        """The application, typed."""
-        return cast("WingbayApp", self.app)
+    def desktop(self) -> Desktop:
+        """The desktop helpers the app carries."""
+        return cast("DesktopHost", self.app).desktop
 
     @override
     def compose(self) -> ComposeResult:
@@ -118,13 +116,13 @@ class SummaryScreen(Screen[list[Request] | None]):
         if item is None:
             return
         command = WingetCommand.text(item)
-        self.wingbay.desktop.copy(self.app, command)
+        self.desktop.copy(self.app, command)
         self.notify(f"Copied: {command}")
 
     def action_open_folder(self) -> None:
         """Open this run's log folder."""
         folder = self.summary.log_dir
-        if folder is None or not self.wingbay.desktop.open_folder(folder):
+        if folder is None or not self.desktop.open_folder(folder):
             self.notify("This run kept no log folder.", severity="warning")
 
     def action_retry(self) -> None:

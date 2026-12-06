@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Final, cast, override
+from typing import ClassVar, Final, cast, override
 
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
@@ -12,9 +12,7 @@ from textual.widgets import Footer, Header, RichLog, Static
 
 from wingbay.core.commands import WingetCommand
 from wingbay.models import DisplayText, ExitCodes, ItemResult, PlanItem
-
-if TYPE_CHECKING:
-    from wingbay.tui.app import WingbayApp
+from wingbay.tui.desktop import Desktop, DesktopHost
 
 # WinGet logs can be large; show the end, where the failure is.
 MAX_LOG_CHARS: Final = 200_000
@@ -43,9 +41,9 @@ class LogScreen(Screen[None]):
         self.log_dir = log_dir
 
     @property
-    def wingbay(self) -> WingbayApp:
-        """The application, typed."""
-        return cast("WingbayApp", self.app)
+    def desktop(self) -> Desktop:
+        """The desktop helpers the app carries."""
+        return cast("DesktopHost", self.app).desktop
 
     @property
     def command(self) -> str:
@@ -87,12 +85,12 @@ class LogScreen(Screen[None]):
 
     def action_copy_command(self) -> None:
         """Copy the plain winget command."""
-        self.wingbay.desktop.copy(self.app, self.command)
+        self.desktop.copy(self.app, self.command)
         self.notify(f"Copied: {self.command}")
 
     def action_open_folder(self) -> None:
         """Open the run's log folder."""
-        if self.log_dir is None or not self.wingbay.desktop.open_folder(self.log_dir):
+        if self.log_dir is None or not self.desktop.open_folder(self.log_dir):
             self.notify("This run kept no log folder.", severity="warning")
 
     def action_back(self) -> None:
