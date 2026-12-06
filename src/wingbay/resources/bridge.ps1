@@ -119,6 +119,59 @@ function ConvertTo-BridgeText {
     if ($text.Length -eq 0) { return $null }
     return $text
 }
+<#
+.SYNOPSIS
+Return the installer scopes to try, in order, as WinGet itself would select.
+
+.DESCRIPTION
+An upgrade keeps the installed scope but accepts an installer whose manifest
+declares no scope ('<Scope>OrUnknown'), exactly as WinGet's own upgrade does.
+It never falls back to the other scope: WinGet would refuse that upgrade, so
+classifying it as runnable would only defer the failure to the run.
+Installs and packages with an unknown installed scope accept any scope.
+#>
+function Get-InstallerScopeOrder {
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Action,
+        [AllowNull()]
+        [string]$InstalledScope
+    )
+    if ($Action -eq 'upgrade' -and $InstalledScope -in 'User', 'System') {
+        return [string[]]@($InstalledScope, "$($InstalledScope)OrUnknown")
+    }
+    return [string[]]@('Any')
+}
+
+<#
+.SYNOPSIS
+Return the -Scope value for a run request, or $null to let WinGet choose.
+
+.DESCRIPTION
+Upgrades pass '<Scope>OrUnknown': a strict 'System' or 'User' rejects
+manifests that declare no scope (NoApplicableInstallers, 0x8A150010), which
+WinGet's own upgrade accepts. Installs pass the scope the user asked for.
+#>
+function ConvertTo-RunScope {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Action,
+        [AllowNull()]
+        [string]$Scope
+    )
+    $name = switch ($Scope) {
+        'user' { 'User' }
+        'machine' { 'System' }
+        default { $null }
+    }
+    if ($null -eq $name) { return $null }
+    if ($Action -eq 'upgrade') { return "$($name)OrUnknown" }
+    return $name
+}
 #endregion Functions
 
 #region Classes
@@ -265,9 +318,11 @@ class WinGetSession {
             scope          = $null
             installerType  = $null
             nestedType     = $null
+            applicable     = $null
         }
         if ($action -eq 'uninstall' -or $null -eq $com.DefaultInstallVersion) { return $row }
-        $installer = $this.ApplicableInstaller($com, $installedScope, $row.installedType)
+        $installer = $this.ApplicableInstaller($action, $com, $installedScope, $row.installedType)
+        $row.applicable = $null -ne $installer
         if ($null -ne $installer) {
             $row.elevation = ConvertTo-BridgeText $installer.ElevationRequirement
             $row.scope = ConvertTo-BridgeText $installer.Scope
@@ -282,13 +337,13 @@ class WinGetSession {
     Return the installer WinGet would pick, preferring the installed scope and type.
 
     .DESCRIPTION
-    Upgrades keep the installed scope and installer type when the manifest
-    offers them; each preference is dropped in turn until an installer matches.
+    Upgrades keep the installed scope (see Get-InstallerScopeOrder) and prefer
+    the installed installer type, dropping the type preference if nothing
+    matches. Returns $null when WinGet would find no applicable installer.
     #>
-    [object] ApplicableInstaller([object]$com, [string]$installedScope, [string]$installedType) {
+    [object] ApplicableInstaller([string]$action, [object]$com, [string]$installedScope, [string]$installedType) {
         $typeEnum = $null
-        $scopes = @('Any')
-        if ($installedScope -in 'User', 'System') { $scopes = @($installedScope, 'Any') }
+        $scopes = Get-InstallerScopeOrder -Action $action -InstalledScope $installedScope
         $types = @($null)
         if ($installedType) {
             $probe = $this._Factory.CreateInstallOptions()
@@ -325,8 +380,8 @@ class WinGetSession {
         } else {
             $options = @{ Mode = 'Silent' }
             if ($request['version']) { $options.Version = [string]$request['version'] }
-            if ($request['scope'] -eq 'user') { $options.Scope = 'User' }
-            if ($request['scope'] -eq 'machine') { $options.Scope = 'System' }
+            $scope = ConvertTo-RunScope -Action $action -Scope ([string]$request['scope'])
+            if ($null -ne $scope) { $options.Scope = $scope }
             if ($action -eq 'install') {
                 $result = Install-WinGetPackage @common @options
             } elseif ($action -eq 'upgrade') {

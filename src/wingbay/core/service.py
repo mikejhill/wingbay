@@ -60,6 +60,18 @@ class Proposal:
         )
 
     @property
+    def blocked_note(self) -> str | None:
+        """Explain items WinGet has no installer for, if any."""
+        blocked = self.plan.blocked_items
+        if not blocked:
+            return None
+        ids = ", ".join(i.package.id for i in blocked)
+        return (
+            f"{len(blocked)} item(s) have no installer for this PC (scope, architecture, "
+            f"or installer type) and will be skipped: {ids}."
+        )
+
+    @property
     def expected_prompts(self) -> int:
         """UAC prompts the run should cause."""
         return self.plan.expected_prompts(brokered=len(self.brokered))

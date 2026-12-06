@@ -157,6 +157,9 @@ class InstallerFacts:
     installed_scope: InstallerScope = InstallerScope.UNKNOWN
     installed_type: InstallerType = InstallerType.UNKNOWN
     source: str | None = None
+    # False when WinGet would find no installer for this PC (scope, architecture,
+    # or installer type); the run would fail with 0x8A150010.
+    has_installer: bool = True
 
     @property
     def effective_type(self) -> InstallerType:
@@ -188,6 +191,7 @@ class RouteReason(StrEnum):
     UNKNOWN_ADMIN = "no elevation data; settings route it to admin"
     UNKNOWN_ASK = "no elevation data; choose a route"
     DEMOTED = "demoted to user by you; may prompt"
+    NO_INSTALLER = "no installer applies to this PC; will be skipped"
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,6 +203,7 @@ class RouteDecision:
     may_prompt: bool = False
     needs_choice: bool = False
     can_promote: bool = True
+    blocked: bool = False
 
     @property
     def is_admin(self) -> bool:
@@ -265,6 +270,11 @@ class Plan:
     def has_uninstall(self) -> bool:
         """True when the plan removes at least one package."""
         return bool(self.uninstall_items)
+
+    @property
+    def blocked_items(self) -> tuple[PlanItem, ...]:
+        """Items that cannot run on this PC and will be skipped."""
+        return tuple(item for item in self.items if item.decision.blocked)
 
     @property
     def needs_choice(self) -> tuple[PlanItem, ...]:

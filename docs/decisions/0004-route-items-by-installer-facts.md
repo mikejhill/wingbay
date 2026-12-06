@@ -37,16 +37,18 @@ Chosen option: "rules over installer facts", because it is the only option that 
 
 The rules, in order:
 
-1. Microsoft Store source: user.
-2. Uninstall follows where the package is installed: installed scope `System` goes to admin; `User` goes to user; MSIX, Store, and portable installs go to user; otherwise the `routing.unknown` setting decides.
-3. Install and upgrade use the elevation requirement first: `ElevationRequired` and `ElevatesSelf` go to admin; `ElevationProhibited` goes to user and cannot be promoted.
-4. With `Unknown` elevation: MSIX, Store, and portable installers go to user; `System` scope with a machine installer type (MSI, WiX, Burn, EXE, Inno, Nullsoft) goes to admin; `User` scope goes to user; anything else follows `routing.unknown` (`user` by default, `admin`, or `ask`).
-5. For a zip installer, the nested installer type is the effective type.
+1. Install and upgrade with no applicable installer for this PC: blocked. Review says so, the run skips the item, and no route override can unblock it.
+2. Microsoft Store source: user.
+3. Uninstall follows where the package is installed: installed scope `System` goes to admin; `User` goes to user; MSIX, Store, and portable installs go to user; otherwise the `routing.unknown` setting decides.
+4. Install and upgrade use the elevation requirement first: `ElevationRequired` and `ElevatesSelf` go to admin; `ElevationProhibited` goes to user and cannot be promoted.
+5. With `Unknown` elevation: MSIX, Store, and portable installers go to user; `System` scope with a machine installer type (MSI, WiX, Burn, EXE, Inno, Nullsoft) goes to admin; `User` scope goes to user; a scope-less machine installer upgrading an all-users install goes to admin; anything else follows `routing.unknown` (`user` by default, `admin`, or `ask`).
+6. For a zip installer, the nested installer type is the effective type.
 
 Fact collection rules in the bridge:
 
 - Scopes use the COM API's spelling, `System` for machine scope; the domain also accepts `Machine` as `System`.
-- `GetApplicableInstaller` is asked first with the installed scope, then retried with scope `Any`.
+- Installs ask `GetApplicableInstaller` with scope `Any`. Upgrades ask with the installed scope, then with `<Scope>OrUnknown`, which also accepts manifests that declare no scope. They never fall back to `Any`: WinGet's own upgrade keeps the installed scope, so an installer found only under `Any` would fail at run time with `0x8A150010` (no applicable installer).
+- Runs pass the same choice: user-route upgrades call `Update-WinGetPackage -Scope <Scope>OrUnknown`, and broker upgrades pass no `--scope`, which makes `winget upgrade` keep the installed scope the same way. A strict `System` or `User` scope rejects scope-less manifests.
 - Upgrades prefer the installed installer type, then drop that preference if no installer matches.
 
 ### Consequences

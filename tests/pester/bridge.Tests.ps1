@@ -57,6 +57,49 @@ Describe 'ConvertTo-BridgeText' {
     }
 }
 
+Describe 'Get-InstallerScopeOrder' {
+    It 'keeps the installed <Scope> scope for an upgrade but accepts scope-less manifests' -ForEach @(
+        @{ Scope = 'System' }
+        @{ Scope = 'User' }
+    ) {
+        Get-InstallerScopeOrder -Action 'upgrade' -InstalledScope $Scope |
+            Should -Be @($Scope, "$($Scope)OrUnknown")
+    }
+
+    It 'never falls back to Any for an upgrade with a known installed scope' {
+        Get-InstallerScopeOrder -Action 'upgrade' -InstalledScope 'System' | Should -Not -Contain 'Any'
+    }
+
+    It 'accepts any scope for <Case>' -ForEach @(
+        @{ Case = 'an install'; Action = 'install'; Installed = $null }
+        @{ Case = 'an upgrade with an unknown installed scope'; Action = 'upgrade'; Installed = 'Unknown' }
+        @{ Case = 'an upgrade with no installed scope'; Action = 'upgrade'; Installed = $null }
+    ) {
+        Get-InstallerScopeOrder -Action $Action -InstalledScope $Installed | Should -Be @('Any')
+    }
+}
+
+Describe 'ConvertTo-RunScope' {
+    It 'maps an upgrade at <Scope> scope to <Expected>' -ForEach @(
+        @{ Scope = 'machine'; Expected = 'SystemOrUnknown' }
+        @{ Scope = 'user'; Expected = 'UserOrUnknown' }
+    ) {
+        ConvertTo-RunScope -Action 'upgrade' -Scope $Scope | Should -Be $Expected
+    }
+
+    It 'keeps an install at <Scope> scope strict as <Expected>' -ForEach @(
+        @{ Scope = 'machine'; Expected = 'System' }
+        @{ Scope = 'user'; Expected = 'User' }
+    ) {
+        ConvertTo-RunScope -Action 'install' -Scope $Scope | Should -Be $Expected
+    }
+
+    It 'returns null when no scope was given' {
+        ConvertTo-RunScope -Action 'upgrade' -Scope $null | Should -BeNullOrEmpty
+        ConvertTo-RunScope -Action 'upgrade' -Scope '' | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Find-WinGetModule' {
     It 'returns an explicit path that exists' {
         $manifest = Join-Path $TestDrive 'Microsoft.WinGet.Client.psd1'
