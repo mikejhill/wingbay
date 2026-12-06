@@ -12,7 +12,7 @@ review:
 Releases are automated with Release Please from Conventional Commits on `main`. Wheels and source archives are attached to GitHub releases only; WinGBay is not published to PyPI.
 
 > [!NOTE]
-> The release workflow needs a `RELEASE_PLEASE_TOKEN` repository secret: a fine-grained token for this repository with read and write access to Contents, Pull requests, and Issues (a GitHub App token can replace it once one is set up). Without it, Release Please falls back to the workflow token, and the checks on its release pull request never start, so the release cannot be merged. Creating the token is a step for the repository owner.
+> The release workflow acts as the owner's release GitHub App: repository variable `RELEASE_APP_CLIENT_ID` and secret `RELEASE_APP_PRIVATE_KEY` in the `main` environment, which only the `main` branch can use. Without them, Release Please falls back to the workflow token, and the checks on its release pull request never start, so the release cannot be merged. Installing the App and storing its key are steps for the repository owner.
 
 ## How a Release Happens
 
