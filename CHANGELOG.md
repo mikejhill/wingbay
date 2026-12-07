@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/mikejhill/wingbay/compare/v0.2.0...v0.3.0) (2026-12-07)
+
+
+### Features
+
+* run user items with winget.exe and live logs ([#13](https://github.com/mikejhill/wingbay/issues/13)) ([c81d5db](https://github.com/mikejhill/wingbay/commit/c81d5db2ea988a313d940fb6e6078bbd09e35747))
+
 ## [0.2.0](https://github.com/mikejhill/wingbay/compare/v0.1.0...v0.2.0) (2026-12-07)
 
 
