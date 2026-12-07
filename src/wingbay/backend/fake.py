@@ -12,8 +12,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final
 
+from wingbay.core.pins import Pin, PinKind, PinOutcome
 from wingbay.core.ports import BrokerState, Progress, ProgressSink
-from wingbay.exceptions import BrokerError, CatalogError
+from wingbay.exceptions import BrokerError, CatalogError, PinError
 from wingbay.models import (
     Action,
     ElevationRequirement,
@@ -310,3 +311,45 @@ class FakeBrokerGateway:
         if any(session.accepts(item.seq) for item in items):
             self.prompts += 1
         return session
+
+
+class FakePins:
+    """PinStore over a FakeWorld: pins change the world's installed packages."""
+
+    def __init__(self, world: FakeWorld) -> None:
+        self._world = world
+        self._pins: dict[str, Pin] = {
+            entry.package.id: Pin(entry.package.id, PinKind.PINNING, entry.package.source)
+            for entry in world.installed.values()
+            if entry.package.pinned
+        }
+        self.fail_read = False
+
+    def pins(self) -> list[Pin]:
+        """Return the pins."""
+        if self.fail_read:
+            msg = "Simulated pin store failure"
+            raise PinError(msg)
+        return list(self._pins.values())
+
+    def add(self, package: Package, kind: PinKind, version: str | None) -> PinOutcome:
+        """Pin ``package``; ids marked Broken fail."""
+        if FAILING_MARKER in package.id:
+            return PinOutcome(package.id, ok=False, message="Simulated pin failure")
+        self._pins[package.id] = Pin(package.id, kind, package.source, version or "")
+        self._mark(package.id, pinned=True)
+        return PinOutcome(package.id, ok=True, message=f"Pinned as {kind}")
+
+    def remove(self, pin: Pin) -> PinOutcome:
+        """Remove ``pin``."""
+        if self._pins.pop(pin.package_id, None) is None:
+            return PinOutcome(pin.package_id, ok=False, message="No pin found")
+        self._mark(pin.package_id, pinned=False)
+        return PinOutcome(pin.package_id, ok=True, message="Pin removed")
+
+    def _mark(self, package_id: str, *, pinned: bool) -> None:
+        entry = self._world.installed.get(package_id)
+        if entry is not None:
+            self._world.installed[package_id] = replace(
+                entry, package=replace(entry.package, pinned=pinned)
+            )

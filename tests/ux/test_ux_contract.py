@@ -21,9 +21,17 @@ from textual.worker import WorkerCancelled
 from tests.support.builders import package
 from tests.support.desktop import RecordingDesktop
 from wingbay.__main__ import Application
-from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeEntry, FakeRunner, FakeWorld
+from wingbay.backend.fake import (
+    FakeBrokerGateway,
+    FakeCatalog,
+    FakeEntry,
+    FakePins,
+    FakeRunner,
+    FakeWorld,
+)
 from wingbay.backend.journal import FileJournal
 from wingbay.cli import Cli, ExitCode, Parser
+from wingbay.core.pins import PinKind
 from wingbay.core.ports import BrokerState, ProgressSink
 from wingbay.core.service import PackageService
 from wingbay.models import (
@@ -42,6 +50,7 @@ from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.help import GLOBAL, KEYS, HelpScreen
 from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.screens.main import MainScreen
+from wingbay.tui.screens.pin import ConfirmUnpin, PinDialog
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.summary import SummaryScreen
@@ -67,8 +76,9 @@ class Rig:
         self.gateway = FakeBrokerGateway(self.world, broker)
         self.runner = runner or FakeRunner(self.world)
         journal = None if logs is None else (lambda: FileJournal(logs))
+        self.pins = FakePins(self.world)
         self.service = PackageService(
-            FakeCatalog(self.world), self.runner, self.gateway, journal=journal
+            FakeCatalog(self.world), self.runner, self.gateway, journal=journal, pin_store=self.pins
         )
         self.desktop = RecordingDesktop()
         self.app = WingbayApp(self.service, demo=True, desktop=self.desktop)
@@ -719,13 +729,16 @@ async def test_ux_19_tab_and_shift_tab_switch_views() -> None:
         screen = main_screen(rig.app)
 
         seen = []
-        for _ in range(3):
+        for _ in range(4):
             await pilot.press("tab")
             await pilot.pause()
             seen.append(screen.query_one("#tabs", TabbedContent).active)
             assert rig.app.focused is screen.query_one(f"#table-{seen[-1]}", DataTable)
-        assert seen == ["installed", "search", "updates"], "Tab wraps after Search"
+        assert seen == ["installed", "search", "pins", "updates"], "Tab wraps after Pins"
 
+        await pilot.press("shift+tab")
+        await pilot.pause()
+        assert screen.query_one("#tabs", TabbedContent).active == "pins"
         await pilot.press("shift+tab")
         await pilot.pause()
         assert screen.query_one("#tabs", TabbedContent).active == "search"
@@ -736,3 +749,106 @@ async def test_ux_19_tab_and_shift_tab_switch_views() -> None:
         await pilot.pause()
         assert screen.query_one("#tabs", TabbedContent).active == "installed"
         assert rig.app.focused is screen.query_one("#table-installed", DataTable)
+
+
+# UX-20
+
+
+def unpinned_upgrade(rig: Rig) -> str:
+    return next(
+        i
+        for i, e in rig.world.installed.items()
+        if e.package.is_upgradable and not e.package.pinned and "Broken" not in i
+    )
+
+
+async def highlight(pilot: Pilot[int], app: WingbayApp, tab: Tab, package_id: str) -> None:
+    table = main_screen(app).query_one(f"#table-{tab.value}", DataTable)
+    table.move_cursor(row=table.get_row_index(package_id))
+    await pilot.pause()
+
+
+async def test_ux_20_pin_with_a_range_then_unpin() -> None:
+    rig = Rig()
+    target = unpinned_upgrade(rig)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, Tab.UPDATES, target)
+        await pilot.press("p")
+        await pilot.pause()
+        assert isinstance(rig.app.screen, PinDialog)
+        await pilot.press("3")
+        await pilot.pause()
+        assert isinstance(rig.app.focused, Input), "Gating asks for a range"
+        await pilot.press("1", ".", "*", "*", "enter")
+        await pilot.pause()
+        assert isinstance(rig.app.screen, PinDialog), "an invalid range keeps the dialog open"
+        assert "1.2.*" in static_text(rig.app, "#pin-error")
+        await pilot.press("backspace", "enter")
+        await settle(pilot)
+
+        assert not isinstance(rig.app.screen, PinDialog)
+        pins = {pin.package_id: pin for pin in rig.pins.pins()}
+        assert pins[target].kind is PinKind.GATING
+        assert pins[target].version == "1.*"
+        screen = main_screen(rig.app)
+        updates = screen.query_one("#table-updates", DataTable)
+        assert str(updates.get_row(target)[7]) == "pinned", "the lists show the new pin"
+
+        await pilot.press("4")
+        await pilot.pause()
+        pin_table = screen.query_one("#table-pins", DataTable)
+        assert rig.app.focused is pin_table
+        key = MainScreen.pin_key(pins[target])
+        row = [str(cell) for cell in pin_table.get_row(key)]
+        source = rig.world.installed[target].package.source
+        assert row[2:] == [target, row[3], source, "Gating", "1.*"]
+        pin_table.move_cursor(row=pin_table.get_row_index(key))
+        await pilot.press("P")
+        await pilot.pause()
+        assert isinstance(rig.app.screen, ConfirmUnpin)
+        await pilot.press("y")
+        await settle(pilot)
+        assert target not in {pin.package_id for pin in rig.pins.pins()}
+
+
+async def test_ux_20_bulk_pin_reports_each_failure() -> None:
+    rig = Rig()
+    broken = next(i for i in rig.world.installed if "Broken" in i)
+    fine = next(
+        i for i, e in rig.world.installed.items() if not e.package.pinned and "Broken" not in i
+    )
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        state = main_screen(rig.app).state[Tab.INSTALLED].selection
+        state.toggle(broken)
+        state.toggle(fine)
+        await pilot.press("2", "p")
+        await pilot.pause()
+        dialog = rig.app.screen
+        assert isinstance(dialog, PinDialog)
+        assert "Pin 2 packages" in static_text(rig.app, "#pin-banner")
+        await pilot.press("2", "enter")  # Blocking
+        await settle(pilot)
+
+        pins = {pin.package_id: pin for pin in rig.pins.pins()}
+        assert pins[fine].kind is PinKind.BLOCKING
+        assert broken not in pins
+        notes = [n.message for n in rig.app._notifications]
+        assert any("Pinned 1" in n and "1 failed" in n and broken in n for n in notes)
+
+
+async def test_ux_20_escape_pins_nothing() -> None:
+    rig = Rig()
+    target = unpinned_upgrade(rig)
+    before = rig.pins.pins()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, Tab.UPDATES, target)
+        await pilot.press("p", "escape")
+        await settle(pilot)
+
+        assert rig.pins.pins() == before

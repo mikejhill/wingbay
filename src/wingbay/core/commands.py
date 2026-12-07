@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Final
 
+from wingbay.core.pins import PinKind, PinRules
 from wingbay.models import Action, InstallerScope, Package, PlanItem
 
 # Words PowerShell and cmd both take without quotes.
@@ -52,6 +53,34 @@ class WingetCommand:
         if log is not None:
             args += ["--log", log]
         return args
+
+    @staticmethod
+    def pin_add(package: Package, kind: PinKind, version: str | None = None) -> list[str]:
+        """Return ``winget pin add`` for ``package``; an existing pin is replaced.
+
+        Raises:
+            PinError: If the id, source, or range is unsafe or does not fit ``kind``.
+        """
+        gated = PinRules.check(package, kind, version)
+        args = ["winget", "pin", "add", "--exact", "--id", package.id]
+        # A package with no source can only be pinned as installed.
+        args += ["--source", package.source] if package.source is not None else ["--installed"]
+        if gated is not None:
+            args += ["--version", gated]
+        if kind is PinKind.BLOCKING:
+            args.append("--blocking")
+        return [*args, "--force"]
+
+    @staticmethod
+    def pin_remove(package_id: str, source: str | None) -> list[str]:
+        """Return ``winget pin remove`` for one pin.
+
+        Raises:
+            PinError: If the id or source is unsafe.
+        """
+        PinRules.check_package(package_id, source)
+        args = ["winget", "pin", "remove", "--exact", "--id", package_id]
+        return args + (["--source", source] if source is not None else [])
 
     @classmethod
     def text(cls, item: PlanItem) -> str:

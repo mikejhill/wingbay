@@ -84,7 +84,7 @@ DataTable {
     color: $warning;
 }
 
-ConfirmUninstall, HelpScreen {
+ConfirmUninstall, HelpScreen, PinDialog, ConfirmUnpin {
     align: center middle;
     background: $background 60%;
 }
@@ -157,4 +157,53 @@ ConfirmUninstall, HelpScreen {
 .-theme-wingbay-black RichLog:focus,
 .-theme-wingbay-black Button:focus {
     background-tint: $background 0%;
+}
+
+#pin-dialog {
+    width: 76;
+    height: auto;
+    border: round $primary;
+    background: $surface;
+    padding: 0 0 1 0;
+}
+
+#pin-banner {
+    width: 100%;
+    padding: 1 2;
+    background: $primary;
+    color: $background;
+    text-style: bold;
+}
+
+#pin-names, #pin-detail {
+    padding: 1 2 0 2;
+}
+
+#pin-kind {
+    margin: 1 2 0 2;
+    width: 1fr;
+}
+
+#pin-meaning {
+    padding: 0 2;
+    color: $text-muted;
+}
+
+#pin-range {
+    margin: 1 2 0 2;
+}
+
+#pin-error {
+    padding: 1 2 0 2;
+    color: $error;
+}
+
+#pin-buttons {
+    height: auto;
+    padding: 1 2 0 2;
+    align: right middle;
+}
+
+#pin-buttons Button {
+    margin-left: 2;
 }

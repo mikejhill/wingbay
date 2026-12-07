@@ -31,5 +31,9 @@ class ProtocolError(BrokerError):
     """A broker message or plan broke the protocol rules."""
 
 
+class PinError(AppError):
+    """A pin request is invalid, or WinGet's pins could not be read."""
+
+
 class ConfirmationRequiredError(AppError):
     """A destructive or unattended run was not confirmed."""

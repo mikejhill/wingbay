@@ -20,8 +20,10 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("Enter", "review the selection: nothing runs before Review"),
         ("/", "filter this tab; on Search, type and press Enter"),
         ("Escape", "leave the filter box"),
-        ("1 / 2 / 3", "Updates, Installed, Search"),
+        ("1 / 2 / 3 / 4", "Updates, Installed, Search, Pins"),
         ("Tab / Shift+Tab", "next or previous view"),
+        ("p", "pin the selected packages, or the highlighted one"),
+        ("P", "unpin them; on Pins, p or Enter changes a pin"),
         ("C", "copy the highlighted package's winget command"),
         ("F5", "refresh the package list"),
     ],
@@ -59,6 +61,9 @@ LEGEND: Final[dict[str, list[tuple[str, str]]]] = {
         ("…", "still reading installer details"),
         ("pinned", "pinned in WinGet; A and I skip it, Space still selects it"),
         ("unknown ver", "WinGet cannot read the installed version; A and I skip it"),
+        ("Pinning", "pin: left out of 'upgrade all'; an explicit upgrade still works"),
+        ("Blocking", "pin: never upgraded, not even explicitly, until unpinned"),
+        ("Gating", "pin: upgraded only within the version range shown"),
     ],
 }
 GLOBAL: Final = [
