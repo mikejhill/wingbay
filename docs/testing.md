@@ -27,13 +27,14 @@ review:
 | Snapshots | `tests/snapshots/` | `uv run poe test`; update with `uv run poe snap` | TUI screens in every theme at 100x24 and 160x48. Review regenerated SVGs in the diff. |
 | Benchmarks | `tests/benchmarks/` (marker `benchmark`) | `uv run poe bench` | Performance budgets such as first frame and filter latency. Excluded from the default run. |
 | Integration | `tests/integration/` (marker `integration`) | `uv run poe integration` | Read-only calls against the real WinGet and module on a Windows machine: bridge hello, list, search, and facts. Excluded from the default run. |
+| End to end | `tests/e2e/` (marker `e2e`) | `uv run poe e2e` | CPU and time budgets against the real WinGet: bridge idle CPU and listing. With `WINGBAY_E2E_INSTALL=1` it also installs and removes `jqlang.jq` 1.8.1 ([ADR-0013](decisions/0013-use-jq-as-the-end-to-end-test-package.md)); the `e2e` CI job does so on every pull request and publishes `reports/perf.json`. Excluded from the default run. |
 | Mutation | `src/wingbay/core/`, `src/wingbay/elevation/protocol.py` | `uv run --group mutation poe mutate` (Linux or WSL) | The core and protocol tests catch injected faults. Floor 80%; see [ADR-0007](decisions/0007-run-mutation-testing-on-linux-with-80-percent-floor.md). |
 
-Benchmarks and integration tests are excluded from the default run; run them with their own tasks before a release.
+Benchmarks, integration, and end-to-end tests are excluded from the default run; run them with their own tasks before a release.
 
 ## Defaults
 
-- `pytest` runs with `--strict-markers`, `--strict-config`, `--import-mode=importlib`, random order (`pytest-randomly`), and `-m "not integration and not benchmark"`.
+- `pytest` runs with `--strict-markers`, `--strict-config`, `--import-mode=importlib`, random order (`pytest-randomly`), and `-m "not integration and not benchmark and not e2e"`.
 - `xfail_strict = true`: an expected failure that passes fails the suite.
 - Coverage is branch coverage over `wingbay`, with `fail_under = 90`.
 - Tests marked `windows` need Windows APIs; they run on the Windows CI job.

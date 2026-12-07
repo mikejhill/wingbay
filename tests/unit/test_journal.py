@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -37,10 +38,12 @@ def test_a_failed_item_log_explains_the_code_and_keeps_output(tmp_path: Path) ->
     assert folder.name == "20260102-030405"
     log = Path(journal.item_log(1) or "").read_text(encoding="utf-8")
     assert "winget command: winget upgrade --exact --id Contoso.Item1" in log
-    assert "Found Contoso.Item1\n" in log, "control characters are stripped"
+    assert re.search(r"^\d\d:\d\d:\d\d Found Contoso\.Item1$", log, re.MULTILINE), (
+        "output lines are timestamped and control characters stripped"
+    )
     assert "code: 1603" in log
     assert "meaning: The installer hit a fatal error" in log
-    assert "output:\nboom" in log
+    assert "output:" not in log, "output already written line by line is not repeated"
     run = (folder / "run.log").read_text(encoding="utf-8")
     assert "[1] failed installer exit 1603" in run
     assert "finished (done: 0, failed: 1, skipped: 0)" in run
@@ -86,3 +89,14 @@ def test_an_unwritable_logs_folder_keeps_the_run_going(tmp_path: Path) -> None:
 
     assert journal.folder is None
     assert journal.item_log(1) is None
+
+
+def test_output_that_was_not_streamed_is_kept_with_the_result(tmp_path: Path) -> None:
+    journal = FileJournal(tmp_path, now=NOW)
+    planned = item(1)
+    journal.begin(Plan((planned,)))
+    journal.started(planned, "winget upgrade --exact --id Contoso.Item1")
+    journal.finished(planned, ItemResult(1, ItemStatus.FAILED, exit_code=1603, output="boom"))
+
+    log = Path(journal.item_log(1) or "").read_text(encoding="utf-8")
+    assert "output:\nboom" in log

@@ -79,27 +79,6 @@ Describe 'Get-InstallerScopeOrder' {
     }
 }
 
-Describe 'ConvertTo-RunScope' {
-    It 'maps an upgrade at <Scope> scope to <Expected>' -ForEach @(
-        @{ Scope = 'machine'; Expected = 'SystemOrUnknown' }
-        @{ Scope = 'user'; Expected = 'UserOrUnknown' }
-    ) {
-        ConvertTo-RunScope -Action 'upgrade' -Scope $Scope | Should -Be $Expected
-    }
-
-    It 'keeps an install at <Scope> scope strict as <Expected>' -ForEach @(
-        @{ Scope = 'machine'; Expected = 'System' }
-        @{ Scope = 'user'; Expected = 'User' }
-    ) {
-        ConvertTo-RunScope -Action 'install' -Scope $Scope | Should -Be $Expected
-    }
-
-    It 'returns null when no scope was given' {
-        ConvertTo-RunScope -Action 'upgrade' -Scope $null | Should -BeNullOrEmpty
-        ConvertTo-RunScope -Action 'upgrade' -Scope '' | Should -BeNullOrEmpty
-    }
-}
-
 Describe 'Find-WinGetModule' {
     It 'returns an explicit path that exists' {
         $manifest = Join-Path $TestDrive 'Microsoft.WinGet.Client.psd1'

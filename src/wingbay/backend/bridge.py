@@ -16,20 +16,15 @@ from importlib import resources
 from pathlib import Path
 from typing import Final, cast
 
-from wingbay.core.ports import Progress, ProgressSink
 from wingbay.exceptions import BridgeError
 from wingbay.models import (
     Action,
     DisplayText,
     ElevationRequirement,
-    ExitCodes,
     InstallerFacts,
     InstallerScope,
     InstallerType,
-    ItemResult,
-    ItemStatus,
     Package,
-    PlanItem,
 )
 
 logger = logging.getLogger(__name__)
@@ -40,16 +35,10 @@ HELLO_TIMEOUT: Final = 60.0
 LIST_TIMEOUT: Final = 180.0
 SEARCH_TIMEOUT: Final = 90.0
 FACTS_TIMEOUT: Final = 120.0
-RUN_TIMEOUT: Final = 4 * 60 * 60.0  # an installer may legitimately take hours
 QUIT_TIMEOUT: Final = 5.0
 STDERR_LINES: Final = 20
 MAX_QUERY_LENGTH: Final = 200
 CREATE_NO_WINDOW: Final = 0x08000000
-ACTIVITY: Final = {
-    Action.INSTALL: "installing",
-    Action.UPGRADE: "upgrading",
-    Action.UNINSTALL: "uninstalling",
-}
 
 type EventSink = Callable[[Mapping[str, object]], None]
 
@@ -100,6 +89,12 @@ class BridgeProcess:
         self._lock = threading.Lock()
         self._next_id = 0
         self.hello: Mapping[str, object] = {}
+
+    @property
+    def pid(self) -> int | None:
+        """The running bridge's process id, or None before it starts."""
+        process = self._process
+        return process.pid if process is not None and process.poll() is None else None
 
     def request(
         self,
@@ -381,70 +376,3 @@ class PowerShellCatalog:
             if package_id is not None:
                 facts[package_id] = BridgeRows.facts(fields)
         return facts
-
-
-class BridgeRunner:
-    """PackageRunner adapter: runs user-route items through the module cmdlets."""
-
-    def __init__(self, bridge: BridgeProcess) -> None:
-        self._bridge = bridge
-
-    def run(
-        self, item: PlanItem, progress: ProgressSink, winget_log: str | None = None
-    ) -> ItemResult:
-        """Run ``item`` unelevated and return its result."""
-
-        def relay(_event: Mapping[str, object]) -> None:
-            progress(Progress(item.seq, ItemStatus.RUNNING, ACTIVITY[item.action]))
-
-        fields: dict[str, object] = {
-            "action": str(item.action),
-            "package": item.package.id,
-        }
-        if winget_log is not None:
-            fields["log"] = winget_log
-        if item.package.source is not None:
-            fields["source"] = item.package.source
-        changes = item.action is not Action.UNINSTALL
-        if item.target_version is not None and changes:
-            fields["version"] = item.target_version
-        if item.scope.cli_value is not None and changes:
-            fields["scope"] = item.scope.cli_value
-        result = self._bridge.request("run", RUN_TIMEOUT, relay, **fields)
-        return self.result(item.seq, result, winget_log)
-
-    @staticmethod
-    def result(seq: int, result: object, winget_log: str | None = None) -> ItemResult:
-        """Map a bridge run result to an item result."""
-        if not isinstance(result, dict):
-            return ItemResult(seq, ItemStatus.FAILED, message="malformed result from the bridge")
-        fields = cast("dict[str, object]", result)
-        status = str(fields.get("status") or "")
-        code = BridgeRunner._int(fields.get("exitCode"))
-        hresult = BridgeRunner._int(fields.get("hresult"))
-        reboot = bool(fields.get("rebootRequired")) or ExitCodes.needs_reboot(code)
-        output = BridgeRows.text(fields, "message") or ""
-        if status.lower() == "ok" and ExitCodes.is_success(code):
-            return ItemResult(
-                seq,
-                ItemStatus.SUCCEEDED,
-                exit_code=code,
-                reboot_required=reboot,
-                output=output,
-                winget_log=winget_log,
-            )
-        detail = ExitCodes.describe(hresult) if hresult else f"installer exit {code}"
-        return ItemResult(
-            seq,
-            ItemStatus.FAILED,
-            exit_code=code or hresult,
-            message=DisplayText.clean(f"{status or 'failed'}: {detail}"),
-            reboot_required=reboot,
-            output=output,
-            winget_log=winget_log,
-        )
-
-    @staticmethod
-    def _int(value: object) -> int:
-        """Return an integer field, treating anything else as zero."""
-        return value if isinstance(value, int) and not isinstance(value, bool) else 0

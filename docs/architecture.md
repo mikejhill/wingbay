@@ -82,13 +82,15 @@ Both run in the in-box Windows PowerShell 5.1 (`powershell.exe -NoProfile -NonIn
 
 ### Bridge
 
-The bridge imports the Microsoft.WinGet.Client module (1.28 or later) and serves these requests: `hello`, `list`, `search`, `facts`, `run`, and `quit`. Each request is one JSON object per line with an `id`; each response carries the same `id` and either `ok: true` with a `result` or `ok: false` with an `error`. Lines with an `event` key report progress.
+The bridge imports the Microsoft.WinGet.Client module (1.28 or later) and serves these requests: `hello`, `list`, `search`, `facts`, and `quit`. It never runs an install. Each request is one JSON object per line with an `id`; each response carries the same `id` and either `ok: true` with a `result` or `ok: false` with an `error`. Lines with an `event` key report progress.
 
 - `hello` returns the bridge protocol version, the PowerShell version, and the module version. `BridgeContract` in `backend/bridge.py` rejects a protocol mismatch or a module older than 1.28.
 - `list` and `search` read packages through the module and the COM objects it wraps; `facts` reads installer elevation facts from the same COM objects ([ADR-0002](decisions/0002-read-installer-facts-through-module-com-objects.md)).
-- `run` executes a user-route item with `Install-WinGetPackage`, `Update-WinGetPackage`, or `Uninstall-WinGetPackage` ([ADR-0009](decisions/0009-run-user-route-items-through-module-cmdlets.md)).
+Every request has a timeout on the Python side (60 s for `hello`).
 
-Every request has a timeout on the Python side (60 s for `hello`, up to 4 hours for `run`, because an installer can take that long).
+### User-Route Runs
+
+`WingetRunner` in `backend/winget.py` runs each user-route item with `winget.exe`, unelevated, using the command Review shows plus `--silent`, `--disable-interactivity`, the agreement flags, and `--log` ([ADR-0012](decisions/0012-run-user-route-items-with-winget-exe.md)). A reader thread feeds a queue that the relay waits on with a one-second timeout, so it uses no CPU while WinGet is quiet. The relay streams WinGet's console lines, the errors, warnings, and installer steps from WinGet's diagnostic log, how long each phase took, and a heartbeat after 15 silent seconds that names the installer processes still running.
 
 ### Broker
 
@@ -125,9 +127,9 @@ The sequence shows one run with the broker ready: one UAC prompt, a mutual check
 2. The user selects packages. `Selection` applies the bulk rules: select all and invert skip pinned and unknown-version packages.
 3. `PackageService.propose()` reads elevation facts for the selection, then `Planner` validates the requests, orders them (upgrades, then installs, then uninstalls), routes each with `ElevationRouter` ([ADR-0004](decisions/0004-route-items-by-installer-facts.md)), and freezes the `Plan`. Missing facts never block a plan; those items route as unknown.
 4. The interface shows Review: each item with its route, the reason, and the expected UAC prompt count. Route overrides go through `PackageService.revise()`.
-5. After confirmation, `Executor` runs items one at a time. When the broker is ready and the plan has admin items, it opens one broker session at the start. If the broker cannot start or fails, the remaining admin items run through the bridge, each with its installer's own prompt, and the summary carries a warning.
+5. After confirmation, `Executor` runs items one at a time. When the broker is ready and the plan has admin items, it opens one broker session at the start. If the broker cannot start or fails, the remaining admin items run through `WingetRunner`, each with its installer's own prompt, and the summary carries a warning.
 6. Cancelling stops the queue after the current item; remaining items become `skipped`. The `RunSummary` records each result, failures, and whether a restart is needed.
-7. Each run writes to a `RunJournal`: the plan, each item's command, output lines, result, exit-code meaning, and the path WinGet wrote its own log to (user-route items pass `-Log` to the module cmdlets). The broker returns the last 8,000 characters of WinGet's output with each result (protocol version 2). The `RunSummary` carries the log folder and item log paths for the interfaces.
+7. Each run writes to a `RunJournal`: the plan, each item's command, output lines, result, exit-code meaning, and the path WinGet wrote its own log to (`--log`); output lines are timestamped. The broker returns the last 8,000 characters of WinGet's output with each result (protocol version 2). The `RunSummary` carries the log folder, item log paths, and the Run screen's timestamped transcript, which Summary keeps on screen.
 
 ## Settings
 

@@ -119,7 +119,7 @@ all = "error"
 testpaths = ["tests"]
 addopts = [
     "--strict-markers", "--strict-config", "-ra", "--import-mode=importlib",
-    "-m", "not integration and not benchmark",
+    "-m", "not integration and not benchmark and not e2e",
     "--benchmark-disable",
 ]
 xfail_strict = true
@@ -132,6 +132,7 @@ markers = [
     "security: elevation threat-model negative test",
     "ux: proves a UX contract promise",
     "benchmark: performance budget test",
+    "e2e: real WinGet end to end with CPU and time budgets; may install a test package",
 ]
 
 [tool.coverage.run]
@@ -232,6 +233,7 @@ imports = { cmd = "lint-imports", help = "Check the layer and dependency rules" 
 test = { cmd = "pytest --cov", help = "Run unit, property, contract, UX, and snapshot tests with coverage" }
 snap = { cmd = "pytest tests/snapshots --snapshot-update", help = "Regenerate TUI snapshots after an intended visual change" }
 bench = { cmd = "pytest -m benchmark tests/benchmarks --benchmark-enable --no-cov -p no:randomly", help = "Run performance budgets (no coverage tracing)" }
+e2e = { cmd = "pytest -m e2e tests/e2e --no-cov -p no:randomly -s", help = "Real WinGet budgets (WINGBAY_E2E_INSTALL=1 also installs and removes jq)" }
 integration = { cmd = "pytest -m integration tests/integration --no-cov -p no:randomly", help = "Read-only tests against the real WinGet on this machine" }
 pester = { cmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-pester.ps1", help = "Pester tests for bridge.ps1 and broker.ps1 (Windows)" }
 psscriptanalyzer = { cmd = "pwsh -NoProfile -File scripts/invoke-psscriptanalyzer.ps1", help = "Lint PowerShell resources (Windows)" }

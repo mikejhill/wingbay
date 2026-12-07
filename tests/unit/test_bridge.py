@@ -9,14 +9,12 @@ from pathlib import Path
 import pytest
 
 import wingbay.backend.bridge as bridge_module
-from tests.support.builders import ProgressLog, item, package
+from tests.support.builders import package
 from wingbay.backend.bridge import (
     BridgeCommand,
     BridgeContract,
     BridgeProcess,
     BridgeRows,
-    BridgeRunner,
-    EventSink,
     PowerShellCatalog,
 )
 from wingbay.exceptions import BridgeError
@@ -25,7 +23,6 @@ from wingbay.models import (
     ElevationRequirement,
     InstallerScope,
     InstallerType,
-    ItemStatus,
 )
 
 STUB = Path(__file__).resolve().parents[1] / "support" / "bridge_stub.py"
@@ -90,63 +87,6 @@ def test_facts_map_to_domain_values(bridge: BridgeProcess) -> None:
 
 def test_facts_for_nothing_is_empty(bridge: BridgeProcess) -> None:
     assert PowerShellCatalog(bridge).facts(Action.UPGRADE, []) == {}
-
-
-def test_runner_reports_progress_and_success(bridge: BridgeProcess, progress: ProgressLog) -> None:
-    result = BridgeRunner(bridge).run(item(4), progress)
-
-    assert (result.seq, result.status, result.exit_code) == (4, ItemStatus.SUCCEEDED, 0)
-    assert [e.detail for e in progress.events] == ["upgrading"]
-
-
-def test_runner_maps_failures(bridge: BridgeProcess, progress: ProgressLog) -> None:
-    result = BridgeRunner(bridge).run(item(1, pkg=package("Contoso.WillFail")), progress)
-
-    assert result.status is ItemStatus.FAILED
-    assert result.exit_code == 1603
-    assert "InstallError" in result.message
-
-
-def test_runner_maps_restart_codes(bridge: BridgeProcess, progress: ProgressLog) -> None:
-    result = BridgeRunner(bridge).run(item(1, pkg=package("Contoso.Restart")), progress)
-
-    assert (result.status, result.reboot_required) == (ItemStatus.SUCCEEDED, True)
-
-
-def test_uninstall_sends_no_version_or_scope(bridge: BridgeProcess, progress: ProgressLog) -> None:
-    sent: list[dict[str, object]] = []
-    original = bridge.request
-
-    def spy(op: str, timeout: float, on_event: EventSink | None = None, **fields: object) -> object:
-        sent.append(fields)
-        return original(op, timeout, on_event, **fields)
-
-    bridge.request = spy  # type: ignore[method-assign]
-    BridgeRunner(bridge).run(item(1, action=Action.UNINSTALL, target="9.9"), progress)
-
-    assert sent == [{"action": "uninstall", "package": "Contoso.Item1", "source": "winget"}]
-
-
-@pytest.mark.parametrize(
-    ("result", "status"),
-    [
-        ("junk", ItemStatus.FAILED),
-        ({"status": "Ok", "exitCode": True}, ItemStatus.SUCCEEDED),
-        ({"status": "Ok", "exitCode": 5}, ItemStatus.FAILED),
-        (
-            {"status": "NoApplicableUpgrade", "exitCode": 0, "hresult": -1978335189},
-            ItemStatus.FAILED,
-        ),
-    ],
-)
-def test_result_mapping_edges(result: object, status: ItemStatus) -> None:
-    assert BridgeRunner.result(1, result).status is status
-
-
-def test_hresult_is_described() -> None:
-    mapped = BridgeRunner.result(1, {"status": "NoApplicableUpgrade", "hresult": -1978335189})
-
-    assert "no applicable upgrade" in mapped.message
 
 
 @pytest.mark.parametrize(

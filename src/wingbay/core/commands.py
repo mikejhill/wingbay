@@ -15,7 +15,7 @@ class WingetCommand:
     """Build the ``winget`` command equivalent to what WinGBay runs.
 
     The command does what WinGBay does for the item: the exact id, the source,
-    the pinned version for an upgrade, and the installed scope for an
+    the pinned version for an upgrade, and the scope for an install or an
     uninstall. It leaves out ``--silent`` so the installer can show its own
     progress and errors when the user runs it by hand.
     """
@@ -33,7 +33,8 @@ class WingetCommand:
             args += ["--version", version]
         if package.source is not None:
             args += ["--source", package.source]
-        if action is Action.UNINSTALL and scope.cli_value is not None:
+        # Upgrades keep the installed scope, as winget does without --scope.
+        if action is not Action.UPGRADE and scope.cli_value is not None:
             args += ["--scope", scope.cli_value]
         return args
 
@@ -41,6 +42,16 @@ class WingetCommand:
     def arguments(cls, item: PlanItem) -> list[str]:
         """Return the command for a plan item as a list of arguments."""
         return cls.build(item.action, item.package, item.target_version, item.scope)
+
+    @classmethod
+    def run_arguments(cls, item: PlanItem, log: str | None = None) -> list[str]:
+        """The command WinGBay runs: the shown command plus silent, non-interactive flags."""
+        args = [*cls.arguments(item), "--silent", "--disable-interactivity"]
+        if item.action is not Action.UNINSTALL:
+            args += ["--accept-source-agreements", "--accept-package-agreements"]
+        if log is not None:
+            args += ["--log", log]
+        return args
 
     @classmethod
     def text(cls, item: PlanItem) -> str:

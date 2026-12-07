@@ -76,10 +76,10 @@ class Backends:
             HELLO_TIMEOUT,
             BridgeCommand,
             BridgeProcess,
-            BridgeRunner,
             PowerShellCatalog,
         )
         from wingbay.backend.journal import FileJournal  # noqa: PLC0415
+        from wingbay.backend.winget import WingetRunner  # noqa: PLC0415
         from wingbay.elevation.installation import BrokerInstallation  # noqa: PLC0415
         from wingbay.elevation.launcher import BrokerLauncher, ElevatedStarter  # noqa: PLC0415
         from wingbay.elevation.protocol import PlanRules  # noqa: PLC0415
@@ -96,7 +96,7 @@ class Backends:
         )
         service = PackageService(
             PowerShellCatalog(bridge),
-            BridgeRunner(bridge),
+            WingetRunner(),
             launcher,
             ElevationRouter(settings.unknown_route),
             journal=lambda: FileJournal(logs_dir),
