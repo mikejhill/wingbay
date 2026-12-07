@@ -39,9 +39,9 @@ OUTPUT_LINES: Final = 400
 # Progress bars redraw many times a second; relay one frame per interval.
 PROGRESS_INTERVAL: Final = 2.0
 SPINNER: Final = re.compile(r"^[\s\-\\|/]*$")
-PROGRESS_BAR: Final = re.compile(
-    r"[█▒]|^\s*[\d.]+\s*[KMG]?B\s*/\s*[\d.]+\s*[KMG]?B\s*$|^\s*\d{1,3}%\s*$"
-)
+PROGRESS_BAR: Final = re.compile(r"[█▒]")
+# A bare "1.00 MB / 2.00 MB" or "42%" line, matched whole.
+PROGRESS_TEXT: Final = re.compile(r"\s*(?:[\d.]+\s*[KMG]?B\s*/\s*[\d.]+\s*[KMG]?B|\d{1,3}%)\s*")
 INSTALLER_EXIT: Final = re.compile(r"exit code:?\s*(-?\d+)", re.IGNORECASE)
 PHASES: Final = (
     (re.compile(r"^Downloading\b"), "downloading"),
@@ -106,7 +106,7 @@ class ConsoleLines:
             text = DisplayText.clean(OutputDecoder.decode(part)).strip()
             if SPINNER.fullmatch(text):
                 continue
-            if PROGRESS_BAR.search(text):
+            if PROGRESS_BAR.search(text) or PROGRESS_TEXT.fullmatch(text):
                 now = self.clock()
                 if now - self._last_progress < self.interval:
                     continue
