@@ -26,6 +26,8 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0006](0006-test-in-layers-with-90-percent-coverage-floor.md) | Test in layers with a 90% coverage floor | proposed |
 | [0007](0007-run-mutation-testing-on-linux-with-80-percent-floor.md) | Run mutation testing on Linux with a PR diff run and an 80% floor | proposed |
 | [0008](0008-define-stable-cli-exit-codes.md) | Define stable CLI exit codes | proposed |
-| [0009](0009-run-user-route-items-through-module-cmdlets.md) | Run user-route items through the module cmdlets | proposed |
+| [0009](0009-run-user-route-items-through-module-cmdlets.md) | Run user-route items through the module cmdlets | superseded by 0012 |
 | [0010](0010-draw-brand-wordmark-as-geometric-paths.md) | Draw the brand wordmark as hand-drawn geometric paths | proposed |
 | [0011](0011-keep-user-files-in-xdg-folders.md) | Keep user files in XDG-style folders | proposed |
+| [0012](0012-run-user-route-items-with-winget-exe.md) | Run user-route items with `winget.exe` and stream its output | proposed |
+| [0013](0013-use-jq-as-the-end-to-end-test-package.md) | Use `jqlang.jq` 1.8.1 as the end-to-end test package | proposed |

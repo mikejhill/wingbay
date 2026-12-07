@@ -1,0 +1,173 @@
+"""CPU and time budgets against the real WinGet (ADR-0012, ADR-0013).
+
+Run with ``uv run poe e2e``. Without ``WINGBAY_E2E_INSTALL=1`` these tests only
+start the bridge, leave it idle, and list packages. With it they also install
+and then remove one pinned, portable, user-scope package (``jqlang.jq``); CI
+does that on a throwaway runner. ``WINGBAY_E2E_BASELINE=1`` adds the old
+module-cmdlet path for comparison; it records numbers and asserts nothing.
+
+Every measurement is appended to ``reports/perf.json``.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from tests.support.process_cpu import ProcessCpu
+from wingbay.backend.bridge import BridgeCommand, BridgeProcess, PowerShellCatalog
+from wingbay.backend.winget import WingetRunner
+from wingbay.core.ports import Progress
+from wingbay.models import (
+    Action,
+    InstallerScope,
+    ItemStatus,
+    Package,
+    PlanItem,
+    Route,
+    RouteDecision,
+    RouteReason,
+)
+
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.skipif(sys.platform != "win32", reason="WinGet runs on Windows only"),
+]
+
+INSTALL = os.environ.get("WINGBAY_E2E_INSTALL") == "1"
+BASELINE = os.environ.get("WINGBAY_E2E_BASELINE") == "1"
+REPORT = Path("reports") / "perf.json"
+
+# The test package and why it is safe: see ADR-0013.
+TEST_PACKAGE = Package("jqlang.jq", "jq", source="winget")
+TEST_VERSION = "1.8.1"
+
+# Budgets. CPU is for WinGBay's own processes, not for winget or the installer.
+IDLE_SECONDS = 10.0
+IDLE_CPU = 0.25  # an idle bridge blocks on stdin
+LIST_WALL = 120.0
+LIST_CPU = 60.0
+RUN_WALL = 300.0
+RUN_CPU = 5.0  # the relay waits on a queue; it must not spin
+
+
+class Report:
+    """Append measurements so CI can publish them."""
+
+    @staticmethod
+    def add(name: str, **values: float | str) -> None:
+        REPORT.parent.mkdir(exist_ok=True)
+        rows = json.loads(REPORT.read_text(encoding="utf-8")) if REPORT.is_file() else []
+        rows.append({"name": name, **values})
+        REPORT.write_text(json.dumps(rows, indent=2), encoding="utf-8")
+        print(f"\nperf {name}: {values}")  # noqa: T201 - shown with -s in CI logs
+
+
+@pytest.fixture(scope="module")
+def bridge() -> Iterator[BridgeProcess]:
+    process = BridgeProcess(BridgeCommand.build())
+    try:
+        PowerShellCatalog(process).search("jqlang.jq")  # start it and warm the module
+        yield process
+    finally:
+        process.close()
+
+
+def bridge_cpu(bridge: BridgeProcess) -> float:
+    assert bridge.pid is not None, "the bridge is running"
+    return ProcessCpu.seconds(bridge.pid)
+
+
+def test_idle_bridge_uses_no_cpu(bridge: BridgeProcess) -> None:
+    before = bridge_cpu(bridge)
+    time.sleep(IDLE_SECONDS)
+    used = bridge_cpu(bridge) - before
+
+    Report.add("bridge idle", seconds=IDLE_SECONDS, cpu=round(used, 3))
+    assert used < IDLE_CPU, f"idle bridge used {used:.2f}s CPU in {IDLE_SECONDS:.0f}s"
+
+
+def test_listing_installed_packages_stays_in_budget(bridge: BridgeProcess) -> None:
+    catalog = PowerShellCatalog(bridge)
+    before, start = bridge_cpu(bridge), time.monotonic()
+    packages = catalog.installed()
+    wall, used = time.monotonic() - start, bridge_cpu(bridge) - before
+
+    Report.add("list installed", packages=len(packages), wall=round(wall, 2), cpu=round(used, 2))
+    assert packages
+    assert wall < LIST_WALL
+    assert used < LIST_CPU
+
+
+def plan_item(action: Action) -> PlanItem:
+    decision = RouteDecision(Route.USER, RouteReason.USER_SCOPE)
+    version = TEST_VERSION if action is Action.INSTALL else None
+    return PlanItem(1, action, TEST_PACKAGE, decision, version, InstallerScope.USER)
+
+
+def run_measured(action: Action, log_dir: Path) -> tuple[ItemStatus, float, float, list[str]]:
+    lines: list[str] = []
+
+    def keep(event: Progress) -> None:
+        if event.output:
+            lines.append(event.output)
+
+    log = str(log_dir / f"{action}.winget.log")
+    cpu, start = time.process_time(), time.monotonic()
+    result = WingetRunner().run(plan_item(action), keep, log)
+    return result.status, time.monotonic() - start, time.process_time() - cpu, lines
+
+
+@pytest.mark.skipif(not INSTALL, reason="set WINGBAY_E2E_INSTALL=1 to install and remove jq")
+def test_install_and_uninstall_a_safe_package_stays_in_budget(tmp_path: Path) -> None:
+    status, wall, cpu, lines = run_measured(Action.INSTALL, tmp_path)
+    Report.add("winget.exe install jq", wall=round(wall, 2), cpu=round(cpu, 3))
+    assert status is ItemStatus.SUCCEEDED, "\n".join(lines)
+    assert any(line.startswith("(downloading took ") for line in lines), "phases are timed"
+
+    status, wall_out, cpu_out, lines = run_measured(Action.UNINSTALL, tmp_path)
+    Report.add("winget.exe uninstall jq", wall=round(wall_out, 2), cpu=round(cpu_out, 3))
+    assert status is ItemStatus.SUCCEEDED, "\n".join(lines)
+
+    assert wall < RUN_WALL
+    assert wall_out < RUN_WALL
+    assert cpu < RUN_CPU, f"the relay used {cpu:.2f}s CPU while installing"
+    assert cpu_out < RUN_CPU, f"the relay used {cpu_out:.2f}s CPU while uninstalling"
+
+
+CMDLET_SCRIPT = """
+$ErrorActionPreference = 'Stop'
+Import-Module Microsoft.WinGet.Client
+$r = Install-WinGetPackage -Id jqlang.jq -Version {version} -Source winget -MatchOption Equals `
+    -Mode Silent -Scope User
+"install: $($r.Status)"
+$r = Uninstall-WinGetPackage -Id jqlang.jq -Source winget -MatchOption Equals -Mode Silent
+"uninstall: $($r.Status)"
+"""
+
+
+@pytest.mark.skipif(not (INSTALL and BASELINE), reason="baseline runs only when asked")
+def test_baseline_module_cmdlets_for_comparison() -> None:
+    script = CMDLET_SCRIPT.format(version=TEST_VERSION)
+    command = [str(BridgeCommand.powershell()), "-NoProfile", "-NonInteractive", "-Command", script]
+    start = time.monotonic()
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)  # noqa: S603
+    cpu = 0.0
+    while process.poll() is None:
+        try:
+            cpu = ProcessCpu.seconds(process.pid)
+        except OSError:
+            break
+        time.sleep(0.25)
+    output = process.communicate()[0]
+    wall = time.monotonic() - start
+
+    Report.add("module cmdlets install+uninstall jq", wall=round(wall, 2), cpu=round(cpu, 2))
+    print(output)  # noqa: T201

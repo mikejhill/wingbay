@@ -366,6 +366,8 @@ class RunSummary:
     # Where this run's logs are, when it kept any.
     log_dir: str | None = None
     item_logs: dict[int, str] = field(default_factory=dict)
+    # Every line the Run screen showed, timestamped, for the Summary screen.
+    transcript: list[str] = field(default_factory=list)
 
     def record(self, result: ItemResult) -> None:
         """Store the result for an item of the plan."""

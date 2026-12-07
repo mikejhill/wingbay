@@ -58,6 +58,18 @@ DataTable {
     border: round $primary;
 }
 
+#summary-items {
+    height: auto;
+    max-height: 40%;
+}
+
+#summary-log {
+    height: 1fr;
+    min-height: 6;
+    margin: 0 1;
+    border: round $primary;
+}
+
 #reboot-banner {
     height: auto;
     padding: 1 2;

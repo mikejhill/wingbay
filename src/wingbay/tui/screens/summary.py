@@ -8,7 +8,7 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.screen import Screen
-from textual.widgets import DataTable, Footer, Static
+from textual.widgets import DataTable, Footer, RichLog, Static
 
 from wingbay.core.commands import WingetCommand
 from wingbay.core.planner import Request
@@ -49,6 +49,7 @@ class SummaryScreen(Screen[list[Request] | None]):
         yield Static("", id="summary-warnings")
         table: DataTable[str] = DataTable(id="summary-items", cursor_type="row")
         yield table
+        yield RichLog(id="summary-log", wrap=True, markup=False, max_lines=5000)
         yield Static("", id="summary-hint")
         yield Footer()
 
@@ -69,10 +70,7 @@ class SummaryScreen(Screen[list[Request] | None]):
         warnings = self.query_one("#summary-warnings", Static)
         warnings.update("\n".join(DisplayText.clean(w) for w in summary.warnings))
         warnings.display = bool(summary.warnings)
-        hint = "Enter shows the highlighted item's full log · C copies its winget command"
-        if summary.log_dir is not None:
-            hint += f"\nLogs: {summary.log_dir}  (O opens the folder)"
-        self.query_one("#summary-hint", Static).update(hint)
+        self._fill_log()
         table = self.query_one("#summary-items", DataTable)
         for label, key in COLUMNS:
             table.add_column(label, key=key)
@@ -93,6 +91,21 @@ class SummaryScreen(Screen[list[Request] | None]):
         if first_problem is not None:
             table.move_cursor(row=first_problem)
         table.focus()
+
+    def _fill_log(self) -> None:
+        """Show the whole run log, as the Run screen showed it, and the hint below it."""
+        summary = self.summary
+        log = self.query_one("#summary-log", RichLog)
+        log.border_title = "Run log"
+        for line in summary.transcript:
+            log.write(line)
+        log.display = bool(summary.transcript)
+        hint = "Enter shows the highlighted item's full log · C copies its winget command"
+        if summary.transcript:
+            hint += " · Tab moves to the run log"
+        if summary.log_dir is not None:
+            hint += f"\nLogs: {summary.log_dir}  (O opens the folder)"
+        self.query_one("#summary-hint", Static).update(hint)
 
     # Actions
 

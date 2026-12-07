@@ -1,6 +1,6 @@
 ---
 type: decision
-status: proposed
+status: superseded
 authority: informative
 criticality: normal
 review:
@@ -13,6 +13,8 @@ extensions:
 ---
 
 # ADR-0009: Run User-Route Items Through the Module Cmdlets
+
+> Superseded by [ADR-0012](0012-run-user-route-items-with-winget-exe.md): the cmdlets busy-wait for their operation and report no progress.
 
 ## Context and Problem Statement
 

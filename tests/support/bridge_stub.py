@@ -48,7 +48,7 @@ def hello() -> dict[str, object]:
     return result
 
 
-def answer(request: dict[str, object]) -> object:  # noqa: PLR0911 - one branch per op
+def answer(request: dict[str, object]) -> object:
     op = request.get("op")
     if op == "hello":
         return hello()
@@ -59,16 +59,6 @@ def answer(request: dict[str, object]) -> object:  # noqa: PLR0911 - one branch 
                  "source": "winget"}]  # fmt: skip
     if op == "facts":
         return [FACTS, {"id": None}, 7]
-    if op == "run":
-        send({"id": request["id"], "event": "progress", "status": "running"})
-        package = str(request["package"])
-        if "Fail" in package:
-            return {"status": "InstallError", "exitCode": 1603, "hresult": -1978335226,
-                    "rebootRequired": False}  # fmt: skip
-        if "Restart" in package:
-            return {"status": "Ok", "exitCode": 3010, "hresult": 0, "rebootRequired": False}
-        return {"status": "Ok", "exitCode": 0, "hresult": 0, "rebootRequired": False,
-                "echo": request}  # fmt: skip
     if op == "error":
         msg = "simulated failure"
         raise RuntimeError(msg)

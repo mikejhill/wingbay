@@ -145,33 +145,6 @@ function Get-InstallerScopeOrder {
     return [string[]]@('Any')
 }
 
-<#
-.SYNOPSIS
-Return the -Scope value for a run request, or $null to let WinGet choose.
-
-.DESCRIPTION
-Upgrades pass '<Scope>OrUnknown': a strict 'System' or 'User' rejects
-manifests that declare no scope (NoApplicableInstallers, 0x8A150010), which
-WinGet's own upgrade accepts. Installs pass the scope the user asked for.
-#>
-function ConvertTo-RunScope {
-    [CmdletBinding()]
-    [OutputType([string])]
-    param(
-        [Parameter(Mandatory)]
-        [string]$Action,
-        [AllowNull()]
-        [string]$Scope
-    )
-    $name = switch ($Scope) {
-        'user' { 'User' }
-        'machine' { 'System' }
-        default { $null }
-    }
-    if ($null -eq $name) { return $null }
-    if ($Action -eq 'upgrade') { return "$($name)OrUnknown" }
-    return $name
-}
 #endregion Functions
 
 #region Classes
@@ -365,48 +338,6 @@ class WinGetSession {
         }
         return $null
     }
-
-    <#
-    .SYNOPSIS
-    Run one user-route item with the module cmdlets and return its result.
-    #>
-    [System.Collections.IDictionary] Run([System.Collections.IDictionary]$request) {
-        $common = @{ Id = [string]$request['package']; MatchOption = 'Equals' }
-        if ($request['source']) { $common.Source = [string]$request['source'] }
-        # WinGet writes its own detailed log for this operation here.
-        if ($request['log']) { $common.Log = [string]$request['log'] }
-        $action = [string]$request['action']
-        if ($action -eq 'uninstall') {
-            $result = Uninstall-WinGetPackage @common -Mode Silent -Force
-            $exitCode = $result.UninstallerErrorCode
-        } else {
-            $options = @{ Mode = 'Silent' }
-            if ($request['version']) { $options.Version = [string]$request['version'] }
-            $scope = ConvertTo-RunScope -Action $action -Scope ([string]$request['scope'])
-            if ($null -ne $scope) { $options.Scope = $scope }
-            if ($action -eq 'install') {
-                $result = Install-WinGetPackage @common @options
-            } elseif ($action -eq 'upgrade') {
-                $result = Update-WinGetPackage @common @options
-            } else {
-                throw "unknown action '$action'"
-            }
-            $exitCode = $result.InstallerErrorCode
-        }
-        $hresult = 0
-        $message = $null
-        if ($null -ne $result.ExtendedErrorCode) {
-            $hresult = $result.ExtendedErrorCode.HResult
-            $message = ConvertTo-BridgeText $result.ExtendedErrorCode.Message
-        }
-        return [ordered]@{
-            status         = "$($result.Status)"
-            exitCode       = [long]$exitCode
-            hresult        = [long]$hresult
-            rebootRequired = [bool]$result.RebootRequired
-            message        = $message
-        }
-    }
 }
 #endregion Classes
 
@@ -456,11 +387,6 @@ function Invoke-Bridge {
                 $result = $session.Search([string]$request.query)
             } elseif ($op -eq 'facts') {
                 $result = $session.Facts([string]$request.action, [string[]]@($request.ids))
-            } elseif ($op -eq 'run') {
-                Write-BridgeLine @{ id = $id; event = 'progress'; status = 'running' }
-                $fields = @{}
-                foreach ($property in $request.PSObject.Properties) { $fields[$property.Name] = $property.Value }
-                $result = $session.Run($fields)
             } else {
                 throw "unknown op '$op'"
             }

@@ -42,6 +42,8 @@ class FileJournal:
         self._folder = self._create(now or datetime.now(tz=UTC).astimezone())
         self._run: TextIO | None = None
         self._items: dict[int, Path] = {}
+        # Items whose output was written line by line as it arrived.
+        self._streamed: set[int] = set()
 
     @property
     def folder(self) -> str | None:
@@ -86,7 +88,8 @@ class FileJournal:
     def line(self, seq: int, text: str) -> None:
         """Add one output line to the item log and the run log."""
         clean = DisplayText.clean(text, limit=4000)
-        self._append(seq, [clean])
+        self._streamed.add(seq)
+        self._append(seq, [f"{self._stamp()} {clean}"])
         self._write_run(f"[{seq}] {clean}")
 
     def winget_log(self, seq: int) -> str | None:
@@ -110,7 +113,7 @@ class FileJournal:
                 lines.append(f"meaning: {meaning}")
         if result.reboot_required:
             lines.append("restart: required to finish")
-        if result.output:
+        if result.output and item.seq not in self._streamed:
             lines += ["", "output:", DisplayText.clean(result.output, limit=64_000)]
         if result.winget_log is not None and Path(result.winget_log).is_file():
             lines += ["", f"WinGet log: {result.winget_log}"]
@@ -160,9 +163,8 @@ class FileJournal:
         """Append one timestamped line to the run log."""
         if self._run is None:
             return
-        stamp = datetime.now(tz=UTC).astimezone().strftime("%H:%M:%S")
         try:
-            self._run.write(f"{stamp} {text}\n")
+            self._run.write(f"{self._stamp()} {text}\n")
             self._run.flush()
         except OSError as err:
             logger.warning("Cannot write the run log: %s", err)
@@ -180,6 +182,11 @@ class FileJournal:
         # The current run always stays, even when the clock went backwards.
         for old in runs[: max(0, len(runs) - (self._keep - 1))]:
             shutil.rmtree(old, ignore_errors=True)
+
+    @staticmethod
+    def _stamp() -> str:
+        """The local time of day, for log lines."""
+        return datetime.now(tz=UTC).astimezone().strftime("%H:%M:%S")
 
     @staticmethod
     def _safe(name: str) -> str:

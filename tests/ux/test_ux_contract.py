@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import math
+import re
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -628,6 +629,9 @@ async def test_ux_16_run_logs_are_visible_during_and_after(tmp_path: Path) -> No
         summary = summary_of(rig.app)
         assert summary.log_dir is not None
         assert "Logs:" in static_text(rig.app, "#summary-hint")
+        assert rig.app.screen.query_one("#summary-log").display, "the run log stays visible"
+        assert summary.transcript, "the summary keeps every line the run showed"
+        assert all(re.match(r"\d\d:\d\d:\d\d \[\d+\]", line) for line in summary.transcript)
 
         await pilot.press("enter")
         await pilot.pause()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING, ClassVar, Final, cast, override
 
 from textual.app import ComposeResult
@@ -47,6 +48,7 @@ class RunScreen(Screen[RunSummary | None]):
         self._finished = 0
         self._started: set[int] = set()
         self._items = {item.seq: item for item in proposal.plan.items}
+        self._transcript: list[str] = []
 
     @property
     def wingbay(self) -> WingbayApp:
@@ -112,15 +114,25 @@ class RunScreen(Screen[RunSummary | None]):
         except AppError as err:  # the executor records item errors; this is a crash guard
             self.app.call_from_thread(self._crashed, str(err))
             return
-        self.app.call_from_thread(self.dismiss, summary)
+        self.app.call_from_thread(self._finish, summary)
 
     # UI-thread callbacks
 
+    def _finish(self, summary: RunSummary) -> None:
+        """Hand the summary, with everything the log showed, to the Summary screen."""
+        summary.transcript = list(self._transcript)
+        self.dismiss(summary)
+
+    def _log(self, text: str) -> None:
+        """Write one timestamped line to the run log and keep it for the summary."""
+        line = f"{datetime.now().astimezone():%H:%M:%S} {text}"
+        self._transcript.append(line)
+        self.query_one("#run-log", RichLog).write(line)
+
     def _progress(self, progress: Progress) -> None:
-        log = self.query_one("#run-log", RichLog)
         if progress.output:
             for line in DisplayText.clean(progress.output).splitlines():
-                log.write(f"[{progress.seq}]   {line}")
+                self._log(f"[{progress.seq}]   {line}")
             return
         table = self.query_one("#run-items", DataTable)
         key = str(progress.seq)
@@ -131,8 +143,8 @@ class RunScreen(Screen[RunSummary | None]):
         if progress.status is ItemStatus.RUNNING and progress.seq not in self._started:
             self._started.add(progress.seq)
             if item is not None:
-                log.write(f"[{progress.seq}] $ {WingetCommand.text(item)}")
-        log.write(f"[{progress.seq}] {progress.status}{': ' + detail if detail else ''}")
+                self._log(f"[{progress.seq}] $ {WingetCommand.text(item)}")
+        self._log(f"[{progress.seq}] {progress.status}{': ' + detail if detail else ''}")
         if progress.status is ItemStatus.RUNNING:
             table.move_cursor(row=table.get_row_index(key))
         if progress.status.is_final:

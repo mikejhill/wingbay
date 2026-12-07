@@ -250,10 +250,45 @@ jobs:
           fail-on-severity: moderate
           comment-summary-in-pr: on-failure
 
+  e2e:
+    name: End to end budgets (real WinGet)
+    # A throwaway runner may install and remove the pinned test package
+    # (ADR-0013). Budgets cover bridge idle CPU, listing, and the winget.exe
+    # relay's CPU during a real install and uninstall (ADR-0012).
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      WINGBAY_E2E_INSTALL: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          save-cache: ${{ github.ref_name == github.event.repository.default_branch }}
+      - run: uv sync
+      - name: Install the pinned Microsoft.WinGet.Client module
+        shell: pwsh
+        run: |
+          Install-Module Microsoft.WinGet.Client -RequiredVersion 1.28.240 -Repository PSGallery `
+            -Scope CurrentUser -Force -AllowClobber
+          winget --version
+      - name: Budgets
+        run: uv run poe e2e
+      - name: Upload measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf
+          path: reports/perf.json
+          if-no-files-found: ignore
+          retention-days: 30
+
   ci-passed:
     name: CI passed
     if: always()
-    needs: [lint, test, powershell, build, audit, workflows, dependency-review]
+    needs: [lint, test, powershell, build, e2e, audit, workflows, dependency-review]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
