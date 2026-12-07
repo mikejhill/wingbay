@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/mikejhill/wingbay/compare/v0.3.0...v0.4.0) (2026-12-07)
+
+
+### Features
+
+* pin and unpin packages ([#15](https://github.com/mikejhill/wingbay/issues/15)) ([df129fa](https://github.com/mikejhill/wingbay/commit/df129fa87b997fdea64a4929a5978b7ee4210ab1))
+
 ## [0.3.0](https://github.com/mikejhill/wingbay/compare/v0.2.0...v0.3.0) (2026-12-07)
 
 
