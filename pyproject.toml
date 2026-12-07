@@ -1,6 +1,6 @@
 [project]
 name = "wingbay"
-version = "0.3.0"
+version = "0.4.0"
 description = "Keyboard-driven terminal app for bulk WinGet installs, upgrades, and uninstalls."
 readme = "README.md"
 license = "MIT"
