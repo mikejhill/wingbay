@@ -135,3 +135,14 @@ ConfirmUninstall, HelpScreen {
     color: $text-muted;
     padding-top: 1;
 }
+
+/* OLED black. Textual tags the app with its theme name, and tints focused
+   widgets with the foreground color, which turns black grey. Keep every
+   background black; focus shows by the cursor and border colors instead. */
+.-theme-wingbay-black DataTable:focus,
+.-theme-wingbay-black DataTable:focus > .datatable--header,
+.-theme-wingbay-black Input:focus,
+.-theme-wingbay-black RichLog:focus,
+.-theme-wingbay-black Button:focus {
+    background-tint: $background 0%;
+}

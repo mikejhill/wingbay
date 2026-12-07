@@ -13,7 +13,6 @@ from textual.screen import Screen
 from textual.widgets import (
     DataTable,
     Footer,
-    Header,
     Input,
     Static,
     TabbedContent,
@@ -31,7 +30,7 @@ from wingbay.tui.model import HINTS, MainState, Tab, TabState
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.summary import SummaryScreen
-from wingbay.tui.widgets import PackageTable
+from wingbay.tui.widgets import PackageTable, TitleBar
 
 if TYPE_CHECKING:
     from wingbay.tui.app import WingbayApp
@@ -78,6 +77,9 @@ class MainScreen(Screen[None]):
         Binding("2", "show_tab('installed')", "Installed", show=False),
         Binding("3", "show_tab('search')", "Search", show=False),
         Binding("escape", "leave_filter", "Back", show=False),
+        # Priority, so Tab switches views from the filter box too, not focus.
+        Binding("tab", "cycle_tab(1)", "Next view", show=False, priority=True),
+        Binding("shift+tab", "cycle_tab(-1)", "Previous view", show=False, priority=True),
     ]
 
     def __init__(self) -> None:
@@ -97,7 +99,7 @@ class MainScreen(Screen[None]):
     @override
     def compose(self) -> ComposeResult:
         """Lay out the tabs, status line, and footer."""
-        yield Header()
+        yield TitleBar()
         with TabbedContent(initial=Tab.UPDATES.value, id="tabs"):
             for tab in Tab:
                 with TabPane(tab.label, id=tab.value), Vertical():
@@ -183,6 +185,11 @@ class MainScreen(Screen[None]):
         self.query_one(TabbedContent).active = tab
         self._table(Tab(tab)).focus()
         self._show_status()
+
+    def action_cycle_tab(self, step: int) -> None:
+        """Show the next (1) or previous (-1) view, wrapping around."""
+        tabs = list(Tab)
+        self.action_show_tab(tabs[(tabs.index(self._tab()) + step) % len(tabs)].value)
 
     def action_review(self) -> None:
         """Build a plan from every tab's selection and open Review."""
