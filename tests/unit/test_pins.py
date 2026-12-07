@@ -238,8 +238,11 @@ def test_fake_pins_failures() -> None:
     pins = FakePins(world)
     broken = next(e.package for e in world.installed.values() if "Broken" in e.package.id)
 
-    assert not pins.add(broken, PinKind.PINNING, None).ok
-    assert not pins.remove(Pin("Contoso.Nothing", PinKind.PINNING)).ok
+    added = pins.add(broken, PinKind.PINNING, None)
+    removed = pins.remove(Pin("Contoso.Nothing", PinKind.PINNING))
+
+    assert not added.ok
+    assert not removed.ok
     pins.fail_read = True
     with pytest.raises(PinError):
         pins.pins()
