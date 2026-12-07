@@ -259,7 +259,6 @@ jobs:
     timeout-minutes: 20
     env:
       WINGBAY_E2E_INSTALL: "1"
-      WINGBAY_E2E_BASELINE: "1" # temporary: before/after numbers for the PR
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
