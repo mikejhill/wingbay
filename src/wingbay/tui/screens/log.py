@@ -8,11 +8,12 @@ from typing import ClassVar, Final, override
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.screen import Screen
-from textual.widgets import Footer, Header, RichLog, Static
+from textual.widgets import Footer, RichLog, Static
 
 from wingbay.core.commands import WingetCommand
 from wingbay.models import DisplayText, ExitCodes, ItemResult, PlanItem
 from wingbay.tui.desktop import Desktop, desktop_of
+from wingbay.tui.widgets import TitleBar
 
 # WinGet logs can be large; show the end, where the failure is.
 MAX_LOG_CHARS: Final = 200_000
@@ -53,7 +54,7 @@ class LogScreen(Screen[None]):
     @override
     def compose(self) -> ComposeResult:
         """Lay out the title, the command, and the log."""
-        yield Header()
+        yield TitleBar()
         yield Static("", id="log-title")
         yield Static("", id="log-command")
         yield RichLog(id="log-text", wrap=True, markup=False, max_lines=20_000)

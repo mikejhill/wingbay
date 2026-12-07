@@ -82,7 +82,7 @@ WinGBay is not on PyPI. Install it from the GitHub repository or from a wheel at
 
 The interactive view opens on three tabs, one per action: **Updates** (upgrade), **Installed** (uninstall), and **Search** (install). The list loads in the background.
 
-1. Switch tabs with `1`, `2`, and `3`. Press `/` to filter the current tab. On **Search**, type a query and press `Enter`.
+1. Switch tabs with `1`, `2`, and `3`, or with `Tab` and `Shift+Tab` for the next and previous tab. Press `/` to filter the current tab. On **Search**, type a query and press `Enter`.
 2. Press `Space` to select or deselect the highlighted package. `A` selects all, `N` selects none, and `I` inverts. Select all and invert skip pinned packages and packages with an unknown installed version (the Status column says `pinned` or `unknown ver`); select those one at a time with `Space`. The Admin column shows whether the action needs administrator rights: `Admin`, `User`, `May prompt` (no elevation data; the installer may ask), or `Unknown`. It fills in shortly after the list appears.
 3. Press `Enter` to open **Review**. Nothing changes before Review. Review lists every item with its action, version, route (user or admin), and the reason for the route, plus the number of UAC prompts to expect.
 4. On Review, adjust routes if needed: `D` moves an admin item to the user route, and `U` or `A` chooses user or admin for items with no elevation data. Review shows the plain `winget` command for the highlighted item; `C` copies it, here and on the package lists, so you can run it yourself.
@@ -92,7 +92,7 @@ The interactive view opens on three tabs, one per action: **Updates** (upgrade),
 
 Every run keeps its logs in `~\.local\state\wingbay\logs\<date-time>\` (`%XDG_STATE_HOME%\wingbay\logs` when that variable is set): `run.log` for the whole run, plus one log per item and WinGet's own log next to it. The newest 30 runs are kept.
 
-Press `?` on any screen for its keys, `T` to switch between the light and dark theme, and `Q` to quit.
+Press `?` on any screen for its keys, `T` to cycle the dark, light, and black themes, and `Q` to quit.
 
 ## CLI Reference
 
@@ -162,7 +162,7 @@ A settings file in the old location, `%APPDATA%\WinGBay\config.toml`, moves to t
 unknown = "user"
 
 [ui]
-# "dark" or "light".
+# "dark", "light", or "black" (pure black for OLED screens).
 theme = "dark"
 
 [broker]

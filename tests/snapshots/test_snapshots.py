@@ -1,4 +1,4 @@
-"""TUI snapshots in both themes at 100x24 and 160x48 (UX-13).
+"""TUI snapshots in every theme at 100x24 and 160x48 (UX-13).
 
 Regenerate after an intended visual change with ``uv run poe snap`` and review
 the SVG diff.
@@ -19,7 +19,7 @@ from wingbay.tui.app import WingbayApp
 
 SnapCompare = Callable[..., bool]
 SIZES = {"small": (100, 24), "large": (160, 48)}
-THEMES = ("dark", "light")
+THEMES = ("dark", "light", "black")
 
 
 def make_app(theme: str) -> WingbayApp:

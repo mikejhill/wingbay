@@ -8,14 +8,14 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.screen import Screen
-from textual.widgets import DataTable, Footer, Header, Static
+from textual.widgets import DataTable, Footer, Static
 
 from wingbay.core.commands import WingetCommand
 from wingbay.core.service import Proposal
 from wingbay.exceptions import PlanError
 from wingbay.models import DisplayText, PlanItem, Route
 from wingbay.tui.screens.confirm import ConfirmUninstall
-from wingbay.tui.widgets import PlanTable
+from wingbay.tui.widgets import PlanTable, TitleBar
 
 if TYPE_CHECKING:
     from wingbay.tui.app import WingbayApp
@@ -48,7 +48,7 @@ class ReviewScreen(Screen[Proposal | None]):
     @override
     def compose(self) -> ComposeResult:
         """Lay out the summary, plan table, and hints."""
-        yield Header()
+        yield TitleBar()
         yield Static("", id="review-summary")
         table = PlanTable(id="plan", cursor_type="row", zebra_stripes=True)
         yield table

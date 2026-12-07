@@ -7,13 +7,14 @@ from typing import TYPE_CHECKING, ClassVar, Final, cast, override
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.screen import Screen
-from textual.widgets import DataTable, Footer, Header, ProgressBar, RichLog, Static
+from textual.widgets import DataTable, Footer, ProgressBar, RichLog, Static
 
 from wingbay.core.commands import WingetCommand
 from wingbay.core.ports import CancelToken, Progress
 from wingbay.core.service import Proposal
 from wingbay.exceptions import AppError
 from wingbay.models import DisplayText, ItemStatus, RunSummary
+from wingbay.tui.widgets import TitleBar
 
 if TYPE_CHECKING:
     from wingbay.tui.app import WingbayApp
@@ -55,7 +56,7 @@ class RunScreen(Screen[RunSummary | None]):
     @override
     def compose(self) -> ComposeResult:
         """Lay out status, progress, items, and the live log."""
-        yield Header()
+        yield TitleBar()
         yield Static("", id="run-status")
         yield ProgressBar(total=len(self.proposal.plan), show_eta=False, id="run-progress")
         table: DataTable[str] = DataTable(id="run-items", cursor_type="row")

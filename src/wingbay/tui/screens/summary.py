@@ -8,13 +8,14 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.screen import Screen
-from textual.widgets import DataTable, Footer, Header, Static
+from textual.widgets import DataTable, Footer, Static
 
 from wingbay.core.commands import WingetCommand
 from wingbay.core.planner import Request
 from wingbay.models import DisplayText, ItemStatus, PlanItem, RunSummary
 from wingbay.tui.desktop import Desktop, desktop_of
 from wingbay.tui.screens.log import LogScreen
+from wingbay.tui.widgets import TitleBar
 
 COLUMNS: Final = (("Package", "package"), ("Action", "action"), ("Result", "result"))
 
@@ -42,7 +43,7 @@ class SummaryScreen(Screen[list[Request] | None]):
     @override
     def compose(self) -> ComposeResult:
         """Lay out the headline, banners, and the item table."""
-        yield Header()
+        yield TitleBar()
         yield Static("", id="summary-headline")
         yield Static("Restart Windows to finish some changes.", id="reboot-banner")
         yield Static("", id="summary-warnings")

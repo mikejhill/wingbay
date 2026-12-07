@@ -14,7 +14,7 @@ from typing import override
 import pytest
 from textual.pilot import Pilot
 from textual.screen import Screen
-from textual.widgets import DataTable, Input, Static
+from textual.widgets import DataTable, Input, Static, TabbedContent
 from textual.worker import WorkerCancelled
 
 from tests.support.builders import package
@@ -44,7 +44,7 @@ from wingbay.tui.screens.main import MainScreen
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.summary import SummaryScreen
-from wingbay.tui.themes import DARK, LIGHT
+from wingbay.tui.themes import BLACK, DARK, LIGHT
 
 pytestmark = pytest.mark.ux
 
@@ -496,8 +496,11 @@ def test_ux_12_scripted_use_is_safe() -> None:
 # UX-13
 
 
-@pytest.mark.parametrize("theme", [DARK.name, LIGHT.name])
-async def test_ux_13_both_themes_legible(theme: str) -> None:
+NEXT_THEME = {DARK.name: LIGHT.name, LIGHT.name: BLACK.name, BLACK.name: DARK.name}
+
+
+@pytest.mark.parametrize("theme", list(NEXT_THEME))
+async def test_ux_13_every_theme_legible(theme: str) -> None:
     rig = Rig()
 
     async with rig.app.run_test(size=SIZE) as pilot:
@@ -507,7 +510,27 @@ async def test_ux_13_both_themes_legible(theme: str) -> None:
         assert Contrast.ratio(variables["foreground"], variables["background"]) >= 4.5
         assert Contrast.ratio(variables["foreground"], variables["surface"]) >= 4.5
         await pilot.press("t")
-        assert rig.app.theme != theme
+        assert rig.app.theme == NEXT_THEME[theme], "T cycles dark, light, black"
+
+
+async def test_ux_13_black_theme_has_no_grey_backgrounds() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        rig.app.theme = BLACK.name
+        await settle(pilot)
+        variables = rig.app.theme_variables
+        containers = [
+            name
+            for name in variables
+            if name.split("-")[0] in {"background", "surface", "panel", "boost"}
+            or name in {"footer-background", "scrollbar-background", "surface-active"}
+        ]
+        grey = {n: variables[n] for n in containers if variables[n][:7].upper() != "#000000"}
+        assert not grey, f"black theme containers that are not black: {grey}"
+        table = main_screen(rig.app).query_one("#table-updates", DataTable)
+        assert table.has_focus
+        assert table.styles.background_tint.a == 0, "focus must not tint the table grey"
 
 
 class Contrast:
@@ -679,3 +702,33 @@ async def test_ux_18_admin_column_loads_in_the_background() -> None:
         assert "User" in cells
         installed = app.screen.query_one("#table-installed", DataTable)
         assert "…" not in {str(installed.get_row_at(r)[6]) for r in range(installed.row_count)}
+
+
+# UX-19
+
+
+async def test_ux_19_tab_and_shift_tab_switch_views() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        screen = main_screen(rig.app)
+
+        seen = []
+        for _ in range(3):
+            await pilot.press("tab")
+            await pilot.pause()
+            seen.append(screen.query_one("#tabs", TabbedContent).active)
+            assert rig.app.focused is screen.query_one(f"#table-{seen[-1]}", DataTable)
+        assert seen == ["installed", "search", "updates"], "Tab wraps after Search"
+
+        await pilot.press("shift+tab")
+        await pilot.pause()
+        assert screen.query_one("#tabs", TabbedContent).active == "search"
+
+        await pilot.press("slash")
+        assert isinstance(rig.app.focused, Input), "/ still focuses the filter"
+        await pilot.press("shift+tab")
+        await pilot.pause()
+        assert screen.query_one("#tabs", TabbedContent).active == "installed"
+        assert rig.app.focused is screen.query_one("#table-installed", DataTable)

@@ -21,6 +21,7 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("/", "filter this tab; on Search, type and press Enter"),
         ("Escape", "leave the filter box"),
         ("1 / 2 / 3", "Updates, Installed, Search"),
+        ("Tab / Shift+Tab", "next or previous view"),
         ("C", "copy the highlighted package's winget command"),
         ("F5", "refresh the package list"),
     ],
@@ -62,7 +63,7 @@ LEGEND: Final[dict[str, list[tuple[str, str]]]] = {
 }
 GLOBAL: Final = [
     ("?", "this help"),
-    ("T", "switch light and dark theme"),
+    ("T", "switch theme: dark, light, black"),
     ("Q", "quit"),
 ]
 

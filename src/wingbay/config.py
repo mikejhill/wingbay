@@ -11,7 +11,7 @@ from wingbay.core.router import UnknownRoutePolicy
 from wingbay.exceptions import ConfigurationError
 from wingbay.paths import AppPaths
 
-THEMES: Final = ("dark", "light")
+THEMES: Final = ("dark", "light", "black")
 KNOWN: Final = {
     "routing": {"unknown"},
     "ui": {"theme"},
@@ -26,7 +26,7 @@ EXAMPLE: Final = """\
 unknown = "user"
 
 [ui]
-# "dark" or "light".
+# "dark", "light", or "black" (pure black for OLED screens).
 theme = "dark"
 
 [broker]
