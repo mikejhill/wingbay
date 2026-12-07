@@ -7,6 +7,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from wingbay.core.executor import Executor
+from wingbay.core.pins import Pin, PinKind, PinOutcome, PinRules
 from wingbay.core.planner import Planner, Request
 from wingbay.core.ports import (
     BrokerGateway,
@@ -14,11 +15,12 @@ from wingbay.core.ports import (
     CancelToken,
     PackageCatalog,
     PackageRunner,
+    PinStore,
     ProgressSink,
     RunJournal,
 )
 from wingbay.core.router import ElevationRouter
-from wingbay.exceptions import CatalogError
+from wingbay.exceptions import CatalogError, PinError
 from wingbay.models import (
     Action,
     InstallerFacts,
@@ -97,6 +99,8 @@ class PackageService:
     router: ElevationRouter = field(default_factory=ElevationRouter)
     # Makes a fresh journal for each run; None keeps no logs.
     journal: Callable[[], RunJournal] | None = None
+    # WinGet's pins; None where pins are not available.
+    pin_store: PinStore | None = None
 
     def installed(self) -> list[Package]:
         """Return installed packages sorted by name."""
@@ -180,6 +184,44 @@ class PackageService:
         if self.broker is None or state is not BrokerState.READY:
             return frozenset()
         return frozenset(i.seq for i in plan.admin_items if self.broker.can_run(i))
+
+    def pins(self) -> list[Pin]:
+        """Return every pin, sorted by package id.
+
+        Raises:
+            PinError: If pins are unavailable or cannot be read.
+        """
+        return sorted(self._pins().pins(), key=lambda pin: pin.package_id.casefold())
+
+    def pin(
+        self, packages: Sequence[Package], kind: PinKind, version: str | None = None
+    ) -> list[PinOutcome]:
+        """Pin each package; every request is validated before any runs.
+
+        Raises:
+            PinError: If pins are unavailable or a request is invalid.
+        """
+        store = self._pins()
+        for package in packages:
+            PinRules.check(package, kind, version)
+        return [store.add(package, kind, version) for package in packages]
+
+    def unpin(self, pins: Sequence[Pin]) -> list[PinOutcome]:
+        """Remove each pin; every request is validated before any runs.
+
+        Raises:
+            PinError: If pins are unavailable or a request is invalid.
+        """
+        store = self._pins()
+        for pin in pins:
+            PinRules.check_package(pin.package_id, pin.source)
+        return [store.remove(pin) for pin in pins]
+
+    def _pins(self) -> PinStore:
+        if self.pin_store is None:
+            msg = "Pins are not available here"
+            raise PinError(msg)
+        return self.pin_store
 
     def run(self, plan: Plan, progress: ProgressSink, cancel: CancelToken) -> RunSummary:
         """Run ``plan`` and return its summary, keeping logs when a journal is set."""

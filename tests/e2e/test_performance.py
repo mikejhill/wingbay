@@ -2,9 +2,10 @@
 
 Run with ``uv run poe e2e``. Without ``WINGBAY_E2E_INSTALL=1`` these tests only
 start the bridge, leave it idle, and list packages. With it they also install
-and then remove one pinned, portable, user-scope package (``jqlang.jq``); CI
-does that on a throwaway runner. ``WINGBAY_E2E_BASELINE=1`` adds the old
-module-cmdlet path for comparison; it records numbers and asserts nothing.
+and then remove one pinned, portable, user-scope package (``jqlang.jq``),
+pinning and unpinning it in between; CI does that on a throwaway runner.
+``WINGBAY_E2E_BASELINE=1`` adds the old module-cmdlet path for comparison; it
+records numbers and asserts nothing.
 
 Every measurement is appended to ``reports/perf.json``.
 """
@@ -23,7 +24,9 @@ import pytest
 
 from tests.support.process_cpu import ProcessCpu
 from wingbay.backend.bridge import BridgeCommand, BridgeProcess, PowerShellCatalog
+from wingbay.backend.pins import WingetPins
 from wingbay.backend.winget import WingetRunner
+from wingbay.core.pins import Pin, PinKind
 from wingbay.core.ports import Progress
 from wingbay.models import (
     Action,
@@ -132,6 +135,8 @@ def test_install_and_uninstall_a_safe_package_stays_in_budget(tmp_path: Path) ->
     assert status is ItemStatus.SUCCEEDED, "\n".join(lines)
     assert any(line.startswith("(downloading took ") for line in lines), "phases are timed"
 
+    pins_round_trip()
+
     status, wall_out, cpu_out, lines = run_measured(Action.UNINSTALL, tmp_path)
     Report.add("winget.exe uninstall jq", wall=round(wall_out, 2), cpu=round(cpu_out, 3))
     assert status is ItemStatus.SUCCEEDED, "\n".join(lines)
@@ -140,6 +145,28 @@ def test_install_and_uninstall_a_safe_package_stays_in_budget(tmp_path: Path) ->
     assert wall_out < RUN_WALL
     assert cpu < RUN_CPU, f"the relay used {cpu:.2f}s CPU while installing"
     assert cpu_out < RUN_CPU, f"the relay used {cpu_out:.2f}s CPU while uninstalling"
+
+
+def pins_round_trip() -> None:
+    """Pin the installed test package with a range, read it back, and unpin it."""
+    store = WingetPins()
+    installed = Package(TEST_PACKAGE.id, TEST_PACKAGE.name, TEST_VERSION, source="winget")
+
+    added = store.add(installed, PinKind.GATING, "1.8.*")
+    assert added.ok, added.message
+    pins = {pin.package_id: pin for pin in store.pins()}
+    assert pins.get(TEST_PACKAGE.id) == Pin(TEST_PACKAGE.id, PinKind.GATING, "winget", "1.8.*")
+
+    removed = store.remove(pins[TEST_PACKAGE.id])
+    assert removed.ok, removed.message
+    assert TEST_PACKAGE.id not in {pin.package_id for pin in store.pins()}
+
+
+def test_the_pin_store_is_readable() -> None:
+    pins = WingetPins().pins()
+
+    Report.add("pins read", pins=len(pins))
+    assert all(pin.package_id for pin in pins)
 
 
 CMDLET_SCRIPT = """

@@ -92,6 +92,10 @@ Every request has a timeout on the Python side (60 s for `hello`).
 
 `WingetRunner` in `backend/winget.py` runs each user-route item with `winget.exe`, unelevated, using the command Review shows plus `--silent`, `--disable-interactivity`, the agreement flags, and `--log` ([ADR-0012](decisions/0012-run-user-route-items-with-winget-exe.md)). A reader thread feeds a queue that the relay waits on with a one-second timeout, so it uses no CPU while WinGet is quiet. The relay streams WinGet's console lines, the errors, warnings, and installer steps from WinGet's diagnostic log, how long each phase took, and a heartbeat after 15 silent seconds that names the installer processes still running.
 
+### Pins
+
+`WingetPins` in `backend/pins.py` reads pins from WinGet's per-user pin store, `pinning.db`, read-only and only when its schema version and columns are the known ones, and changes them with `winget pin add` and `winget pin remove`, unelevated ([ADR-0014](decisions/0014-read-pins-from-the-winget-pin-store.md)). `PinRules` in `core/pins.py` validates every id, source, and range before a command is built. Pins never go through the broker.
+
 ### Broker
 
 The broker never listens. The app creates the pipe, launches the broker with the pipe name and its own process id, and waits for the broker to connect. Both sides verify each other before any plan is sent; [security.md](security.md) lists every check.

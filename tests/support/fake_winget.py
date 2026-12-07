@@ -2,6 +2,7 @@
 
 The mode comes from ``FAKE_WINGET_MODE``: ``ok`` installs, ``fail`` reports an
 installer failure, and ``slow`` stays silent long enough for a heartbeat.
+``winget pin`` succeeds, or reports no matching package in ``fail`` mode.
 """
 
 from __future__ import annotations
@@ -23,6 +24,14 @@ def main() -> int:
         out.write(text.encode("utf-8") + end)
         out.flush()
 
+    if args[:1] == ["pin"]:
+        say("   - ", end=b"\r")
+        if mode == "fail":
+            say("No installed package found matching input criteria.")
+            return 0x8A150014 - 2**32
+        say(f"Found Contoso Widget [{args[args.index('--id') + 1]}]")
+        say("Pin added successfully" if args[1] == "add" else "Pin removed successfully")
+        return 0
     say("Found Contoso Widget [Contoso.Widget] Version 2.0.0")
     say("   - ", end=b"\r")
     say("Downloading https://example.invalid/widget.zip")

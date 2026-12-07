@@ -13,7 +13,13 @@ import pytest
 from textual.pilot import Pilot
 from textual.worker import WorkerCancelled
 
-from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
+from wingbay.backend.fake import (
+    FakeBrokerGateway,
+    FakeCatalog,
+    FakePins,
+    FakeRunner,
+    FakeWorld,
+)
 from wingbay.core.service import PackageService
 from wingbay.tui.app import WingbayApp
 
@@ -24,7 +30,9 @@ THEMES = ("dark", "light", "black")
 
 def make_app(theme: str) -> WingbayApp:
     world = FakeWorld.generate(40)
-    service = PackageService(FakeCatalog(world), FakeRunner(world), FakeBrokerGateway(world))
+    service = PackageService(
+        FakeCatalog(world), FakeRunner(world), FakeBrokerGateway(world), pin_store=FakePins(world)
+    )
     return WingbayApp(service, theme_name=theme, demo=True)
 
 
@@ -76,3 +84,13 @@ def test_uninstall_confirmation(snap_compare: SnapCompare, theme: str) -> None:
 @pytest.mark.parametrize("theme", THEMES)
 def test_help(snap_compare: SnapCompare, theme: str) -> None:
     assert snap(snap_compare, theme, "small", ["question_mark"])
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_pins_tab(snap_compare: SnapCompare, theme: str) -> None:
+    assert snap(snap_compare, theme, "large", ["4"])
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_pin_dialog(snap_compare: SnapCompare, theme: str) -> None:
+    assert snap(snap_compare, theme, "small", ["p", "3"])

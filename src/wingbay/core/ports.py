@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
+from wingbay.core.pins import Pin, PinKind, PinOutcome
 from wingbay.models import (
     Action,
     InstallerFacts,
@@ -59,6 +60,23 @@ class PackageRunner(Protocol):
             progress: Receives status changes and output lines.
             winget_log: Where WinGet should write its own log, if anywhere.
         """
+
+
+class PinStore(Protocol):
+    """Read and change WinGet's pins; pins belong to the user, never the broker."""
+
+    def pins(self) -> list[Pin]:
+        """Return every pin.
+
+        Raises:
+            PinError: If the pins cannot be read.
+        """
+
+    def add(self, package: Package, kind: PinKind, version: str | None) -> PinOutcome:
+        """Pin ``package``, replacing any pin it has."""
+
+    def remove(self, pin: Pin) -> PinOutcome:
+        """Remove ``pin``."""
 
 
 class RunJournal(Protocol):

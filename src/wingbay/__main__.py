@@ -46,6 +46,7 @@ class Backends:
         from wingbay.backend.fake import (  # noqa: PLC0415 - keep startup lean
             FakeBrokerGateway,
             FakeCatalog,
+            FakePins,
             FakeRunner,
             FakeWorld,
         )
@@ -59,6 +60,7 @@ class Backends:
             gateway,
             ElevationRouter(settings.unknown_route),
             journal=lambda: FileJournal(logs_dir / "demo"),
+            pin_store=FakePins(world),
         )
 
         def doctor() -> list[Check]:
@@ -79,6 +81,7 @@ class Backends:
             PowerShellCatalog,
         )
         from wingbay.backend.journal import FileJournal  # noqa: PLC0415
+        from wingbay.backend.pins import WingetPins  # noqa: PLC0415
         from wingbay.backend.winget import WingetRunner  # noqa: PLC0415
         from wingbay.elevation.installation import BrokerInstallation  # noqa: PLC0415
         from wingbay.elevation.launcher import BrokerLauncher, ElevatedStarter  # noqa: PLC0415
@@ -100,6 +103,7 @@ class Backends:
             launcher,
             ElevationRouter(settings.unknown_route),
             journal=lambda: FileJournal(logs_dir),
+            pin_store=WingetPins(),
         )
         admin = BrokerAdmin(installation.state, installation.install, installation.uninstall)
 
