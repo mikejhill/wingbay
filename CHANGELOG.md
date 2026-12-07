@@ -1,0 +1,23 @@
+# Changelog
+
+## [0.2.0](https://github.com/mikejhill/wingbay/compare/v0.1.0...v0.2.0) (2026-12-07)
+
+
+### Features
+
+* add core, broker, backends, and cli ([#1](https://github.com/mikejhill/wingbay/issues/1)) ([aa17a36](https://github.com/mikejhill/wingbay/commit/aa17a36d0e932cec5c08ad4d14d307a9902b4231))
+* add oled theme and tab view switching ([#14](https://github.com/mikejhill/wingbay/issues/14)) ([760ef45](https://github.com/mikejhill/wingbay/commit/760ef4589db5637a3cd784d661f266887b26545e))
+* add the textual interface ([#3](https://github.com/mikejhill/wingbay/issues/3)) ([4af3c4f](https://github.com/mikejhill/wingbay/commit/4af3c4fe730a218a96269e05d639ce9321a297fd))
+* keep settings and logs in xdg folders ([#9](https://github.com/mikejhill/wingbay/issues/9)) ([51fc08c](https://github.com/mikejhill/wingbay/commit/51fc08c8b0c306fc45bd94171226a81a3da6310a))
+* show admin needs and row status as text ([#11](https://github.com/mikejhill/wingbay/issues/11)) ([a080e3a](https://github.com/mikejhill/wingbay/commit/a080e3afc630c8e28f7b931b73987838eb9e6264))
+* show run logs and winget commands ([#10](https://github.com/mikejhill/wingbay/issues/10)) ([cdacaca](https://github.com/mikejhill/wingbay/commit/cdacaca0d87eaed648e45abedae792b673b54182))
+
+
+### Bug Fixes
+
+* match winget installer selection for upgrades ([#8](https://github.com/mikejhill/wingbay/issues/8)) ([1d15361](https://github.com/mikejhill/wingbay/commit/1d15361928d50e9e7bfffd088592b03d5c5f7f72))
+
+
+### Documentation
+
+* add architecture, security, and adrs ([#6](https://github.com/mikejhill/wingbay/issues/6)) ([4e59771](https://github.com/mikejhill/wingbay/commit/4e59771104cd06ed32ca382b2aac44553710502d))
