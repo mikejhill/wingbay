@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import logging
 import sys
@@ -24,38 +23,11 @@ logger = logging.getLogger(__name__)
 HOME_NAME: Final = "WinGBay"
 SCRIPT_NAME: Final = "broker.ps1"
 HASH_NAME: Final = "broker.sha256"
+SETUP_NAME: Final = "install-broker.ps1"
 INSTALL_TIMEOUT_MS: Final = 120_000
-# Run elevated by `wingbay broker install`. {source}, {target}, and {sha} are
-# filled in below; the hash is pinned so a swapped source file is refused.
-INSTALL_SCRIPT: Final = r"""
-$ErrorActionPreference = 'Stop'
-$source = '{source}'
-$root = '{home}'
-$target = [System.IO.Path]::Combine($root, '{script}')
-$staged = $target + '.new'
-[void][System.IO.Directory]::CreateDirectory($root)
-$acl = New-Object System.Security.AccessControl.DirectorySecurity
-$acl.SetSecurityDescriptorSddlForm('D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1200a9;;;BU)')
-[System.IO.Directory]::SetAccessControl($root, $acl)
-[System.IO.File]::Copy($source, $staged, $true)
-$sha = [System.Security.Cryptography.SHA256]::Create()
-$stream = [System.IO.File]::OpenRead($staged)
-try {{ $bytes = $sha.ComputeHash($stream) }}
-finally {{ $stream.Dispose() }}
-$hash = [System.BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
-if ($hash -ne '{sha}') {{ [System.IO.File]::Delete($staged); exit 2 }}
-if ([System.IO.File]::Exists($target)) {{ [System.IO.File]::Delete($target) }}
-[System.IO.File]::Move($staged, $target)
-exit 0
-"""
-UNINSTALL_SCRIPT: Final = r"""
-$ErrorActionPreference = 'Stop'
-$root = '{home}'
-if ([System.IO.Directory]::Exists($root)) {{
-    [System.IO.Directory]::Delete($root, $true)
-}}
-exit 0
-"""
+# install-broker.ps1 exit codes.
+SETUP_HASH_MISMATCH: Final = 2
+SETUP_INVALID: Final = 3
 
 
 class BrokerInstallation:
@@ -111,42 +83,66 @@ class BrokerInstallation:
         Raises:
             BrokerError: If the prompt is declined or the copy fails.
         """
-        with resources.as_file(PackagedBroker.script()) as source:
-            script = INSTALL_SCRIPT.format(
-                source=self._quote(str(source)),
-                home=self._quote(str(self.home)),
-                script=SCRIPT_NAME,
-                sha=self.expected_sha256,
+        with (
+            resources.as_file(PackagedBroker.setup()) as setup,
+            resources.as_file(PackagedBroker.script()) as source,
+        ):
+            self._run_elevated(
+                setup,
+                ["-Action", "Install", "-Source", source, "-Sha256", self.expected_sha256],
+                "install",
             )
-            self._run_elevated(script, "install")
         if self.state() is not BrokerState.READY:
             msg = "The broker was copied but its hash does not match"
             raise BrokerError(msg)
 
     def uninstall(self) -> None:
         """Remove the broker folder (one UAC prompt). The audit log is kept."""
-        script = UNINSTALL_SCRIPT.format(home=self._quote(str(self.home)))
-        self._run_elevated(script, "uninstall")
+        with resources.as_file(PackagedBroker.setup()) as setup:
+            self._run_elevated(setup, ["-Action", "Uninstall"], "uninstall")
 
     # Internals
 
-    def _run_elevated(self, script: str, action: str) -> None:
-        """Run ``script`` in an elevated Windows PowerShell and check its exit code."""
-        encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-        parameters = f"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}"
+    def _run_elevated(self, setup: Path, arguments: list[str | Path], action: str) -> None:
+        """Run ``install-broker.ps1`` in an elevated Windows PowerShell and check its exit code.
+
+        The command line is plain words and quoted paths, so the UAC prompt's
+        details show exactly what runs.
+        """
+        parameters = " ".join(
+            [
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File",
+                self.quote(setup),
+                *(self.quote(a) if isinstance(a, Path) else a for a in arguments),
+            ]
+        )
         process = self._win32.shell_execute_runas(str(self.powershell_path), parameters)
         try:
             code = self._win32.wait_process(process.handle, INSTALL_TIMEOUT_MS)
         finally:
             self._win32.close(process.handle)
+        if code == SETUP_HASH_MISMATCH:
+            msg = f"Broker {action} failed: the copied broker's hash does not match"
+            raise BrokerError(msg)
+        if code == SETUP_INVALID:
+            msg = f"Broker {action} failed: the packaged broker is missing or its hash is malformed"
+            raise BrokerError(msg)
         if code != 0:
             msg = f"Broker {action} failed (exit code {code})"
             raise BrokerError(msg)
 
     @staticmethod
-    def _quote(value: str) -> str:
-        """Escape ``value`` for a single-quoted PowerShell string."""
-        return value.replace("'", "''")
+    def quote(path: Path) -> str:
+        """Double-quote a path for a command line; Windows paths cannot contain quotes.
+
+        Raises:
+            BrokerError: If the path contains a double quote.
+        """
+        text = str(path)
+        if '"' in text:
+            msg = f"Unexpected quote in path: {text}"
+            raise BrokerError(msg)
+        return f'"{text}"'
 
 
 class PackagedBroker:
@@ -156,6 +152,11 @@ class PackagedBroker:
     def script() -> resources.abc.Traversable:
         """The packaged broker script."""
         return resources.files("wingbay.resources") / SCRIPT_NAME
+
+    @staticmethod
+    def setup() -> resources.abc.Traversable:
+        """The packaged script that installs and removes the broker, run elevated."""
+        return resources.files("wingbay.resources") / SETUP_NAME
 
     @staticmethod
     def sha256() -> str:

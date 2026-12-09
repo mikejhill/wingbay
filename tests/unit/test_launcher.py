@@ -273,11 +273,9 @@ def test_packaged_hash_is_the_script_hash() -> None:
     assert hashlib.sha256(PackagedBroker.script().read_bytes()).hexdigest() == SHA
 
 
-def decoded(parameters: str) -> str:
-    return base64.b64decode(parameters.rsplit(" ", 1)[1]).decode("utf-16-le")
-
-
-def test_install_pins_the_hash_and_verifies_the_result(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_install_runs_a_readable_setup_command_and_verifies_the_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     win32 = FakeWin32()
     native = cast("Win32", win32)
     states = iter([BrokerState.READY])
@@ -285,9 +283,12 @@ def test_install_pins_the_hash_and_verifies_the_result(monkeypatch: pytest.Monke
 
     BrokerInstallation(native).install()
 
-    script = decoded(win32.runas[0][1])
-    assert f"if ($hash -ne '{SHA}')" in script
-    assert "D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1200a9;;;BU)" in script
+    file, parameters = win32.runas[0]
+    assert Path(file).name == "powershell.exe"
+    assert parameters.startswith('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "')
+    assert "EncodedCommand" not in parameters
+    assert 'install-broker.ps1" -Action Install -Source "' in parameters
+    assert 'broker.ps1" -Sha256 ' + SHA in parameters
     assert 99 in win32.closed
 
 
@@ -299,27 +300,36 @@ def test_install_refuses_when_the_result_is_not_trusted(monkeypatch: pytest.Monk
         BrokerInstallation(cast("Win32", win32)).install()
 
 
-@pytest.mark.parametrize("code", [2, 1, None])
-def test_failed_elevated_steps_raise(code: int | None) -> None:
+@pytest.mark.parametrize(
+    ("code", "message"),
+    [(2, "hash does not match"), (3, "missing"), (1, "exit code 1"), (None, "exit code None")],
+)
+def test_failed_elevated_steps_raise(code: int | None, message: str) -> None:
     win32 = FakeWin32()
     win32.exit_code = code
 
-    with pytest.raises(BrokerError, match="uninstall failed"):
+    with pytest.raises(BrokerError, match=message):
         BrokerInstallation(cast("Win32", win32)).uninstall()
 
 
-def test_uninstall_removes_only_the_broker_folder() -> None:
+def test_uninstall_names_only_the_action() -> None:
     win32 = FakeWin32()
 
     BrokerInstallation(cast("Win32", win32)).uninstall()
 
-    script = decoded(win32.runas[0][1])
-    assert str(Path("X:/Program Files/WinGBay")) in script
-    assert "ProgramData" not in script
+    parameters = win32.runas[0][1]
+    assert parameters.endswith('install-broker.ps1" -Action Uninstall')
+    assert "ProgramData" not in parameters
 
 
-def test_quotes_are_escaped_for_powershell() -> None:
-    assert BrokerInstallation._quote("C:/it's") == "C:/it''s"
+def test_paths_are_double_quoted_and_quotes_are_refused() -> None:
+    assert BrokerInstallation.quote(Path("C:/it's here")) == '"' + str(Path("C:/it's here")) + '"'
+    with pytest.raises(BrokerError, match="quote"):
+        BrokerInstallation.quote(Path('C:/odd"name'))
+
+
+def test_the_setup_script_ships_with_the_broker() -> None:
+    assert PackagedBroker.setup().is_file()
 
 
 def test_audit_log_location() -> None:
