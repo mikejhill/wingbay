@@ -59,7 +59,7 @@ class BrokerRefusal : System.Exception {
 The broker's fixed rules. Mirrors wingbay.elevation.protocol.
 #>
 class BrokerRules {
-    static [int]$ProtocolVersion = 2
+    static [int]$ProtocolVersion = 3
     # Process exit codes the launcher reads.
     static [int]$ExitOk = 0
     static [int]$ExitRefused = 3
@@ -80,8 +80,10 @@ class BrokerRules {
     static [int]$MaxItems = 500
     static [int]$MaxSeq = 100000
     static [int]$MaxLineChars = 65536
-    # The tail of winget's output sent with each result; JSON escaping stays under MaxLineChars.
-    static [int]$MaxOutputChars = 8000
+    # winget's console bytes are relayed in chunks of at most this many bytes, as base64.
+    static [int]$ChunkBytes = 4096
+    # While winget is silent, a progress note goes to the parent this often.
+    static [int]$TickMilliseconds = 2000
     static [int]$IdleSeconds = 120
     static [int]$ConnectMilliseconds = 10000
     static [int]$ToolTimeoutMilliseconds = 60000
@@ -492,16 +494,24 @@ class WingetHost {
 
     <#
     .SYNOPSIS
-    Run winget with validated tokens and return its exit code and standard output.
+    Start winget with validated tokens and redirected output, without a window.
     #>
-    [hashtable] Invoke([string[]]$tokens, [int]$timeoutMilliseconds) {
+    [System.Diagnostics.Process] Start([string[]]$tokens) {
         $info = [System.Diagnostics.ProcessStartInfo]::new($this.Path, [ArgumentBuilder]::CommandLine($tokens))
         $info.UseShellExecute = $false
         $info.CreateNoWindow = $true
         $info.RedirectStandardOutput = $true
         $info.RedirectStandardError = $true
         $info.StandardOutputEncoding = [System.Text.Encoding]::UTF8
-        $process = [System.Diagnostics.Process]::Start($info)
+        return [System.Diagnostics.Process]::Start($info)
+    }
+
+    <#
+    .SYNOPSIS
+    Run winget with validated tokens and return its exit code and standard output.
+    #>
+    [hashtable] Invoke([string[]]$tokens, [int]$timeoutMilliseconds) {
+        $process = $this.Start($tokens)
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $null = $process.StandardError.ReadToEndAsync()
         if ($timeoutMilliseconds -gt 0 -and -not $process.WaitForExit($timeoutMilliseconds)) {
@@ -733,11 +743,8 @@ class BrokerSession {
         $tokens = [ArgumentBuilder]::Build($this._Frozen[$seq])
         $this._Send([ordered]@{ type = 'progress'; seq = $seq; status = 'running' })
         $exitCode = 0
-        $output = ''
         if (-not $this._DryRun) {
-            $run = $this._Winget.Invoke($tokens, 0)
-            $exitCode = $run.ExitCode
-            $output = [BrokerSession]::Tail([string]$run.Output, [BrokerRules]::MaxOutputChars)
+            $exitCode = $this._Stream($seq, $tokens)
             $this._Audit = if ($null -eq $this._Audit) { [AuditLog]::new() } else { $this._Audit }
             $this._Audit.Append($this._Json, $this._PlanHash, $tokens, "exit $exitCode")
         }
@@ -747,24 +754,43 @@ class BrokerSession {
                 exitCode       = $exitCode
                 hresult        = $exitCode
                 rebootRequired = ([BrokerRules]::RebootCodes -contains $exitCode)
-                output         = $output
             })
     }
 
     <#
     .SYNOPSIS
-    Return the last characters of winget's output, without its progress-bar redraws.
+    Run winget for one seq, relaying its console bytes as they arrive; return its exit code.
+
+    .DESCRIPTION
+    The bytes are sent as base64 data for the parent to show. While winget is
+    silent, a progress note goes out every TickMilliseconds so the parent can
+    follow WinGet's log and report what is still running.
     #>
-    static [string] Tail([string]$text, [int]$limit) {
-        if ([string]::IsNullOrEmpty($text)) { return '' }
-        $lines = foreach ($line in ($text -split "`r?`n")) {
-            # Progress bars redraw with carriage returns; keep only the final state.
-            $last = ($line -split "`r")[-1].TrimEnd()
-            if ($last.Length -gt 0) { $last }
+    hidden [int] _Stream([int]$seq, [string[]]$tokens) {
+        $process = $this._Winget.Start($tokens)
+        $errors = $process.StandardError.ReadToEndAsync()
+        $stream = $process.StandardOutput.BaseStream
+        $buffer = [byte[]]::new([BrokerRules]::ChunkBytes)
+        while ($true) {
+            $read = $stream.ReadAsync($buffer, 0, $buffer.Length)
+            while (-not $read.Wait([BrokerRules]::TickMilliseconds)) {
+                $this._Send([ordered]@{ type = 'progress'; seq = $seq; status = 'running' })
+            }
+            $count = $read.Result
+            if ($count -le 0) { break }
+            $this._SendOutput($seq, $buffer, $count)
         }
-        $joined = ($lines -join "`n")
-        if ($joined.Length -le $limit) { return $joined }
-        return $joined.Substring($joined.Length - $limit)
+        $process.WaitForExit()
+        $rest = [System.Text.UTF8Encoding]::new($false).GetBytes([string]$errors.Result)
+        for ($offset = 0; $offset -lt $rest.Length; $offset += [BrokerRules]::ChunkBytes) {
+            $count = [System.Math]::Min([BrokerRules]::ChunkBytes, $rest.Length - $offset)
+            $this._SendOutput($seq, [byte[]]$rest[$offset..($offset + $count - 1)], $count)
+        }
+        return $process.ExitCode
+    }
+
+    hidden [void] _SendOutput([int]$seq, [byte[]]$data, [int]$count) {
+        $this._Send([ordered]@{ type = 'output'; seq = $seq; data = [System.Convert]::ToBase64String($data, 0, $count) })
     }
 
     hidden [System.Collections.Generic.IDictionary[string, object]] _Message([string]$line, [string[]]$keys, [string]$type) {

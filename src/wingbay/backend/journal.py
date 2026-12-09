@@ -30,8 +30,9 @@ class FileJournal:
     """RunJournal adapter: plain UTF-8 text files under the logs folder.
 
     Each run gets ``<logs>/<YYYYMMDD-HHMMSS>/`` with ``run.log``,
-    ``<seq>-<id>.log`` per item, and ``<seq>-<id>.winget.log`` where WinGet
-    writes its own log. Only the newest runs are kept.
+    ``<seq>-<id>.log`` per item, and ``<seq>-<id>.installer.log`` for
+    installers that take a log path. WinGet's own diagnostic log stays in its
+    DiagOutputDir; the item log names it. Only the newest runs are kept.
     """
 
     def __init__(
@@ -92,10 +93,10 @@ class FileJournal:
         self._append(seq, [f"{self._stamp()} {clean}"])
         self._write_run(f"[{seq}] {clean}")
 
-    def winget_log(self, seq: int) -> str | None:
-        """The path WinGet should write its log to for item ``seq``."""
+    def installer_log(self, seq: int) -> str | None:
+        """The path an installer that takes a log path writes to for item ``seq``."""
         path = self._items.get(seq)
-        return str(path.with_suffix(".winget.log")) if path is not None else None
+        return str(path.with_suffix(".installer.log")) if path is not None else None
 
     def item_log(self, seq: int) -> str | None:
         """The item log path, once the item started."""
@@ -117,6 +118,8 @@ class FileJournal:
             lines += ["", "output:", DisplayText.clean(result.output, limit=64_000)]
         if result.winget_log is not None and Path(result.winget_log).is_file():
             lines += ["", f"WinGet log: {result.winget_log}"]
+        if result.installer_log is not None and Path(result.installer_log).is_file():
+            lines.append(f"installer log: {result.installer_log}")
         self._append(item.seq, lines)
         self._write_run(f"[{item.seq}] {result.status} {DisplayText.cell(result.message)}".rstrip())
 

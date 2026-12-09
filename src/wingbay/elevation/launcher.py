@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 import os
 import secrets
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final, Protocol
 
@@ -13,7 +14,6 @@ from wingbay.core.ports import BrokerState, Progress, ProgressSink
 from wingbay.elevation.installation import BrokerInstallation
 from wingbay.elevation.protocol import (
     MAX_LINE_BYTES,
-    MAX_OUTPUT_CHARS,
     PROTOCOL_VERSION,
     Accepted,
     BrokerMessage,
@@ -21,6 +21,7 @@ from wingbay.elevation.protocol import (
     Hello,
     MessageParser,
     Outcome,
+    OutputChunk,
     PlanEntry,
     PlanRules,
     ProgressNote,
@@ -28,7 +29,15 @@ from wingbay.elevation.protocol import (
 )
 from wingbay.elevation.win32 import StartedProcess, Win32
 from wingbay.exceptions import BrokerError, ProtocolError
-from wingbay.models import DisplayText, ExitCodes, ItemResult, ItemStatus, PlanItem
+from wingbay.models import ItemResult, ItemStatus, PlanItem
+from wingbay.relay import (
+    HEARTBEAT_SECONDS,
+    DiagnosticTail,
+    ItemRelay,
+    ProcessTree,
+    RunOutcome,
+    WingetLogs,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -66,10 +75,13 @@ class ElevatedStarter:
 
 @dataclass(frozen=True, slots=True)
 class LaunchSettings:
-    """Timeouts for one broker launch."""
+    """Timeouts for one broker launch, and how its output is followed."""
 
     connect_ms: int = CONNECT_TIMEOUT_MS
     reply_ms: int = REPLY_TIMEOUT_MS
+    heartbeat: float = HEARTBEAT_SECONDS
+    logs: WingetLogs | None = None
+    processes: Callable[[int], list[tuple[str, int]]] = ProcessTree.descendants
 
 
 class BrokerLauncher:
@@ -118,7 +130,13 @@ class BrokerLauncher:
             if process is not None:
                 self._win32.close(process.handle)
             raise
-        return BrokerPipeSession(self._win32, channel, process, accepted)
+        return BrokerPipeSession(
+            self._win32,
+            channel,
+            process,
+            {entry.seq: entry for entry in entries if entry.seq in accepted},
+            self._settings,
+        )
 
     # Internals
 
@@ -190,45 +208,68 @@ class PipeChannel:
 
 
 class BrokerPipeSession:
-    """BrokerSession over the pipe: run frozen seqs, each once."""
+    """BrokerSession over the pipe: run frozen seqs, each once, relaying their output."""
 
     def __init__(
         self,
         win32: Win32 | None,
         channel: PipeChannel | None,
         process: StartedProcess | None,
-        accepted: frozenset[int],
+        entries: dict[int, PlanEntry],
+        settings: LaunchSettings | None = None,
     ) -> None:
         self._win32 = win32
         self._channel = channel
         self._process = process
-        self._accepted = accepted
+        self._entries = entries
+        self._settings = settings or LaunchSettings()
+        self._logs = self._settings.logs or WingetLogs.default()
         self._done: set[int] = set()
         self._closed = False
 
     @classmethod
     def empty(cls) -> BrokerPipeSession:
         """A session that accepts nothing, so no broker is started."""
-        return cls(None, None, None, frozenset())
+        return cls(None, None, None, {})
 
     def accepts(self, seq: int) -> bool:
         """True when the broker froze ``seq`` and it has not run yet."""
-        return seq in self._accepted and seq not in self._done and not self._closed
+        return seq in self._entries and seq not in self._done and not self._closed
 
     def run(self, seq: int, progress: ProgressSink) -> ItemResult:
-        """Ask the broker to run ``seq`` and wait for its result."""
+        """Ask the broker to run ``seq``, relay its output, and wait for its result."""
         if self._channel is None or not self.accepts(seq):
             msg = f"Seq {seq} is not in the broker's frozen plan"
             raise BrokerError(msg)
         self._done.add(seq)
+        entry = self._entries[seq]
+        progress(Progress(seq, ItemStatus.RUNNING, "elevated"))
+        progress(Progress(seq, ItemStatus.RUNNING, output="running elevated through the broker"))
+        relay = ItemRelay(
+            seq,
+            progress,
+            tail=DiagnosticTail(self._logs, WingetLogs.marker_for(entry.op, entry.id), time.time()),
+            heartbeat=self._settings.heartbeat,
+            processes=self._broker_processes,
+        )
         self._channel.send(MessageParser.run_message(seq))
         while True:
             message = self._channel.receive(NO_TIMEOUT)
             match message:
+                case OutputChunk(seq=got, data=data) if got == seq:
+                    relay.feed(data)
+                    relay.poll()
                 case ProgressNote(seq=got) if got == seq:
-                    progress(Progress(seq, ItemStatus.RUNNING, "elevated"))
+                    relay.poll()
                 case Outcome(seq=got) if got == seq:
-                    return self._result(message)
+                    lines = relay.finish()
+                    return RunOutcome.result(
+                        seq,
+                        message.exit_code,
+                        lines,
+                        winget_log=relay.log_path,
+                        reboot=message.reboot_required,
+                    )
                 case Failure(reason=reason):
                     msg = f"Broker error: {reason}"
                     raise BrokerError(msg)
@@ -248,24 +289,8 @@ class BrokerPipeSession:
             logger.warning("Broker did not exit within %d ms", EXIT_WAIT_MS)
         self._win32.close(self._process.handle)
 
-    @staticmethod
-    def _result(outcome: Outcome) -> ItemResult:
-        """Map a broker outcome to an item result."""
-        code = outcome.exit_code
-        output = DisplayText.clean(outcome.output, limit=MAX_OUTPUT_CHARS)
-        if ExitCodes.is_success(code):
-            return ItemResult(
-                outcome.seq,
-                ItemStatus.SUCCEEDED,
-                exit_code=code,
-                reboot_required=outcome.reboot_required or ExitCodes.needs_reboot(code),
-                output=output,
-            )
-        return ItemResult(
-            outcome.seq,
-            ItemStatus.FAILED,
-            exit_code=code,
-            message=f"winget exited with {ExitCodes.describe(code)}",
-            reboot_required=ExitCodes.unsigned(code) == ExitCodes.REBOOT_FAILED,
-            output=output,
-        )
+    def _broker_processes(self) -> list[tuple[str, int]]:
+        """What the broker is running now, for the heartbeat."""
+        if self._process is None:
+            return []
+        return self._settings.processes(self._process.pid)

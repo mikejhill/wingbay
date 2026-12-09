@@ -8,6 +8,8 @@ against the shared vectors in ``tests/fixtures/protocol_vectors.json``.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -17,7 +19,7 @@ from typing import Final
 from wingbay.exceptions import ProtocolError
 from wingbay.models import Action, PlanItem
 
-PROTOCOL_VERSION: Final = 2
+PROTOCOL_VERSION: Final = 3
 ID_PATTERN: Final = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}\Z")
 VERSION_PATTERN: Final = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}\Z")
 SOURCE_PATTERN: Final = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
@@ -30,7 +32,9 @@ MAX_ITEMS: Final = 500
 MAX_SEQ: Final = 100_000
 MAX_LINE_BYTES: Final = 65_536
 MAX_REASON_CHARS: Final = 500
-MAX_OUTPUT_CHARS: Final = 8000
+# winget's console bytes, relayed as they arrive, at most this many per message.
+MAX_CHUNK_BYTES: Final = 4096
+CHUNK_PATTERN: Final = re.compile(r"\A[A-Za-z0-9+/]{1,5464}={0,2}\Z")
 DEFAULT_SOURCES: Final = frozenset({"winget"})
 INT32_MIN: Final = -(2**31)
 UINT32_MAX: Final = 2**32 - 1  # HRESULTs and exit codes arrive signed or unsigned
@@ -213,7 +217,7 @@ class Rejected:
 
 @dataclass(frozen=True, slots=True)
 class ProgressNote:
-    """The broker started work on a seq."""
+    """The broker started a seq, or is still running it while winget is silent."""
 
     seq: int
     status: str
@@ -227,7 +231,14 @@ class Outcome:
     exit_code: int
     hresult: int
     reboot_required: bool
-    output: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class OutputChunk:
+    """Bytes winget printed for a running seq: data to show, never to act on."""
+
+    seq: int
+    data: bytes
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,14 +248,15 @@ class Failure:
     reason: str
 
 
-type BrokerMessage = Hello | Accepted | Rejected | ProgressNote | Outcome | Failure
+type BrokerMessage = Hello | Accepted | Rejected | ProgressNote | OutputChunk | Outcome | Failure
 
 MESSAGE_KEYS: Final[Mapping[str, frozenset[str]]] = {
     "hello": frozenset({"type", "protocol", "sha256"}),
     "accepted": frozenset({"type", "seqs"}),
     "rejected": frozenset({"type", "reason"}),
     "progress": frozenset({"type", "seq", "status"}),
-    "result": frozenset({"type", "seq", "exitCode", "hresult", "rebootRequired", "output"}),
+    "output": frozenset({"type", "seq", "data"}),
+    "result": frozenset({"type", "seq", "exitCode", "hresult", "rebootRequired"}),
     "error": frozenset({"type", "reason"}),
 }
 PROGRESS_STATUSES: Final = frozenset({"running"})
@@ -310,33 +322,35 @@ class MessageParser:
     # Internals
 
     @classmethod
-    def _build(cls, kind: str, data: Mapping[str, object]) -> BrokerMessage:
+    def _build(cls, kind: str, data: Mapping[str, object]) -> BrokerMessage:  # noqa: PLR0911
         """Construct the typed message for a known shape."""
-        match kind:
-            case "hello":
-                return Hello(
-                    protocol=cls._int(data["protocol"], 1, 1000),
-                    sha256=cls._sha(data["sha256"]),
-                )
-            case "accepted":
-                return Accepted(seqs=cls._seqs(data["seqs"]))
-            case "rejected":
-                return Rejected(reason=cls._reason(data["reason"]))
-            case "progress":
-                return ProgressNote(
-                    seq=cls._int(data["seq"], 1, MAX_SEQ),
-                    status=cls._status(data["status"]),
-                )
-            case "result":
-                return Outcome(
-                    seq=cls._int(data["seq"], 1, MAX_SEQ),
-                    exit_code=cls._int(data["exitCode"], INT32_MIN, UINT32_MAX),
-                    hresult=cls._int(data["hresult"], INT32_MIN, UINT32_MAX),
-                    reboot_required=cls._bool(data["rebootRequired"]),
-                    output=cls._output(data["output"]),
-                )
-            case _:
-                return Failure(reason=cls._reason(data["reason"]))
+        if kind == "hello":
+            return Hello(
+                protocol=cls._int(data["protocol"], 1, 1000),
+                sha256=cls._sha(data["sha256"]),
+            )
+        if kind == "accepted":
+            return Accepted(seqs=cls._seqs(data["seqs"]))
+        if kind == "rejected":
+            return Rejected(reason=cls._reason(data["reason"]))
+        if kind == "progress":
+            return ProgressNote(
+                seq=cls._int(data["seq"], 1, MAX_SEQ),
+                status=cls._status(data["status"]),
+            )
+        if kind == "result":
+            return Outcome(
+                seq=cls._int(data["seq"], 1, MAX_SEQ),
+                exit_code=cls._int(data["exitCode"], INT32_MIN, UINT32_MAX),
+                hresult=cls._int(data["hresult"], INT32_MIN, UINT32_MAX),
+                reboot_required=cls._bool(data["rebootRequired"]),
+            )
+        if kind == "output":
+            return OutputChunk(
+                seq=cls._int(data["seq"], 1, MAX_SEQ),
+                data=cls._chunk(data["data"]),
+            )
+        return Failure(reason=cls._reason(data["reason"]))
 
     @staticmethod
     def _int(value: object, low: int, high: int) -> int:
@@ -374,12 +388,20 @@ class MessageParser:
         return value[:MAX_REASON_CHARS]
 
     @staticmethod
-    def _output(value: object) -> str:
-        """Require winget's output as a string, keeping its last characters."""
-        if not isinstance(value, str):
-            msg = "output must be a string"
+    def _chunk(value: object) -> bytes:
+        """Require base64 of at most one chunk of winget's console bytes."""
+        if not isinstance(value, str) or not CHUNK_PATTERN.match(value):
+            msg = "output data must be base64"
             raise ProtocolError(msg)
-        return value[-MAX_OUTPUT_CHARS:]
+        try:
+            data = base64.b64decode(value, validate=True)
+        except (binascii.Error, ValueError) as err:
+            msg = "output data must be base64"
+            raise ProtocolError(msg) from err
+        if len(data) > MAX_CHUNK_BYTES:
+            msg = "output chunk exceeds the limit"
+            raise ProtocolError(msg)
+        return data
 
     @staticmethod
     def _status(value: object) -> str:

@@ -3,6 +3,10 @@
 The mode comes from ``FAKE_WINGET_MODE``: ``ok`` installs, ``fail`` reports an
 installer failure, and ``slow`` stays silent long enough for a heartbeat.
 ``winget pin`` succeeds, or reports no matching package in ``fail`` mode.
+
+Like winget, it writes its diagnostic log as ``WinGet-<time>.log`` with its
+command line in the header, into ``FAKE_WINGET_DIAG`` when that is set, and
+an installer log to the ``--log`` path.
 """
 
 from __future__ import annotations
@@ -38,10 +42,16 @@ def main() -> int:
     say("  ██████▒▒▒▒  1.00 MB / 2.00 MB", end=b"\r")
     say("  ██████████  2.00 MB / 2.00 MB")
     say("Successfully verified installer hash")
-    if log is not None:
-        with Path(log).open("w", encoding="utf-8") as handle:
+    diag = os.environ.get("FAKE_WINGET_DIAG")
+    if diag is not None:
+        name = f"WinGet-{time.strftime('%Y-%m-%d-%H-%M-%S')}.{os.getpid()}.log"
+        with (Path(diag) / name).open("w", encoding="utf-8") as handle:
+            handle.write("2026-01-01 00:00:00.000 <I> [CORE] Command line Args: winget.exe ")
+            handle.write(" ".join(args) + "\n")
             handle.write("2026-01-01 00:00:00.000 <I> [CORE] Installer type: zip\n")
             handle.write("2026-01-01 00:00:00.001 <V> [CORE] noise\n")
+    if log is not None:
+        Path(log).write_text("installer: copied 3 files\n", encoding="utf-8")
     say("Starting package install...")
     if mode == "slow":
         time.sleep(0.6)

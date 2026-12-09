@@ -352,8 +352,10 @@ class ItemResult:
     reboot_required: bool = False
     # What WinGet or the installer printed, already sanitized; may be empty.
     output: str = ""
-    # WinGet's own log for this item, when it wrote one.
+    # WinGet's diagnostic log for this item's winget run, when it was found.
     winget_log: str | None = None
+    # The installer's own log, for installers that take a log path.
+    installer_log: str | None = None
 
     def __post_init__(self) -> None:
         """Only final states are results."""

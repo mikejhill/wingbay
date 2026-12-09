@@ -1,6 +1,6 @@
 [project]
 name = "wingbay"
-version = "0.4.0"
+version = "0.4.1"
 description = "Keyboard-driven terminal app for bulk WinGet installs, upgrades, and uninstalls."
 readme = "README.md"
 license = "MIT"
@@ -209,6 +209,7 @@ also_copy = [
     "src/wingbay/__init__.py",
     "src/wingbay/exceptions.py",
     "src/wingbay/models.py",
+    "src/wingbay/relay.py",
     "src/wingbay/backend/",
     "src/wingbay/elevation/__init__.py",
 ]
