@@ -75,8 +75,8 @@ CLI_LOG: Final = "Log"
 CLI_RUN_IT: Final = "Run It Yourself"
 CLI_LOGS: Final = "Logs"
 CLI_BROKER: Final = "Broker"
-LIST_COLUMNS: Final = ("Name", "Id", "Installed", "Available", "Source")
-PLAN_COLUMNS: Final = ("#", "Action", "Id", "Version", "Route", "Why")
+LIST_COLUMNS: Final = ("Name", "ID", "Installed", "Available", "Source")
+PLAN_COLUMNS: Final = ("#", "Action", "ID", "Version", "Route", "Why")
 PATH_COLUMNS: Final = ("What", "Path", "Exists")
 
 

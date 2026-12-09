@@ -12,7 +12,7 @@ extensions:
   supersedes: [ADR-0009]
 ---
 
-# ADR-0012: Run User-Route Items With winget.exe
+# ADR-0012: Run User-Route Items with winget.exe
 
 ## Context and Problem Statement
 
