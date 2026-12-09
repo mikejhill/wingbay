@@ -350,7 +350,7 @@ class MessageParser:
                 seq=cls._int(data["seq"], 1, MAX_SEQ),
                 data=cls._chunk(data["data"]),
             )
-            return Failure(reason=cls._reason(data["reason"]))
+        return Failure(reason=cls._reason(data["reason"]))
 
     @staticmethod
     def _int(value: object, low: int, high: int) -> int:
