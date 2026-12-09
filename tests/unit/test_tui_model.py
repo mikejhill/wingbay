@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from tests.support.builders import package
 from wingbay.core.pins import Pin, PinKind
-from wingbay.models import Action, Package, Privilege
+from wingbay.core.queue import PinRequest
+from wingbay.models import Action, Package, Privilege, Step
 from wingbay.tui.model import (
     MARK_NONE,
     MARK_SELECTED,
@@ -24,6 +27,8 @@ GADGET = package("Fabrikam.Gadget", name="Gadget", available=None)
 PINNED = package("Contoso.Pinned", name="Pinned", pinned=True)
 OLD = package("Contoso.Old", name="Old", installed="Unknown")
 FOUND = package("Northwind.Tool", name="Tool", installed=None, available="3.0")
+# WinGet keeps a pin for a package that is not installed.
+STALE = Package("Contoso.Gone", "Contoso.Gone", source="winget", pinned=True)
 
 
 def grid(*installed: Package) -> GridState:
@@ -33,26 +38,28 @@ def grid(*installed: Package) -> GridState:
 
 
 def test_row_state_lets_a_pin_and_an_unknown_version_win_over_an_update() -> None:
-    assert [RowState.of(p) for p in (WIDGET, GADGET, PINNED, OLD, FOUND)] == [
+    assert [RowState.of(p) for p in (WIDGET, GADGET, PINNED, OLD, FOUND, STALE)] == [
         RowState.UPGRADE,
         RowState.INSTALLED,
         RowState.PINNED,
         RowState.UNKNOWN_VERSION,
-        RowState.NOT_INSTALLED,
+        RowState.AVAILABLE,
+        RowState.STALE_PIN,
     ]
 
 
 def test_type_filters_come_in_order_and_pick_their_rows() -> None:
-    rows = [WIDGET, GADGET, PINNED, FOUND]
+    rows = [WIDGET, GADGET, PINNED, FOUND, STALE]
     picked = {kind.label: [p.name for p in rows if kind.includes(p)] for kind in TypeFilter}
 
     assert picked == {
-        "All": ["Widget", "Gadget", "Pinned", "Tool"],
+        "All": ["Widget", "Gadget", "Pinned", "Tool", "Contoso.Gone"],
         "Upgrades": ["Widget", "Pinned"],
         "Installed": ["Widget", "Gadget", "Pinned"],
-        "Pinned": ["Pinned"],
-        "Not Installed": ["Tool"],
+        "Pinned": ["Pinned", "Contoso.Gone"],
+        "Available": ["Tool"],
     }
+    assert [kind.key for kind in TypeFilter] == ["1", "2", "3", "4", "5"]
 
 
 def test_text_filter_matches_name_or_id_ignoring_case() -> None:
@@ -75,7 +82,8 @@ def test_search_results_join_after_installed_rows_without_duplicates() -> None:
     assert state.replace_found("o", [package("Contoso.Widget", installed=None), FOUND])
 
     assert [p.id for p in state.rows()] == [WIDGET.id, FOUND.id]
-    assert state.counts()[TypeFilter.NOT_INSTALLED] == 1
+    assert state.counts()[TypeFilter.AVAILABLE] == 1
+    assert state.counts()[TypeFilter.ALL] == 2, "All includes Available rows"
 
 
 def test_results_of_the_current_search_match_even_without_the_text() -> None:
@@ -145,7 +153,7 @@ def test_privilege_follows_the_rows_main_action() -> None:
         (Action.UNINSTALL, [GADGET]),
         (Action.INSTALL, [FOUND]),
     ]
-    assert state.privilege(Package("Contoso.Gone", "Gone", pinned=True)) == "Unknown"
+    assert state.privilege(STALE) == "", "a stale pin has no action, so no Admin cell"
 
 
 def test_refresh_drops_vanished_selections() -> None:
@@ -158,30 +166,54 @@ def test_refresh_drops_vanished_selections() -> None:
 
 
 @pytest.mark.parametrize(
-    ("action", "chosen", "reasons"),
+    ("step", "chosen", "reasons"),
     [
-        (Action.UPGRADE, ["Widget"], ["up to date", "not installed"]),
-        (Action.INSTALL, ["Tool"], ["already installed", "already installed"]),
-        (Action.UNINSTALL, ["Widget", "Gadget"], ["not installed"]),
+        (Step.UPGRADE, ["Widget"], ["up to date", "not installed"]),
+        (Step.INSTALL, ["Tool"], ["already installed", "already installed"]),
+        (Step.UNINSTALL, ["Widget", "Gadget"], ["not installed"]),
     ],
 )
-def test_split_keeps_rows_the_action_fits(
-    action: Action, chosen: list[str], reasons: list[str]
+def test_queueing_keeps_rows_the_step_fits(
+    step: Step, chosen: list[str], reasons: list[str]
 ) -> None:
     state = grid(WIDGET, GADGET)
 
-    split = state.split(action, [WIDGET, GADGET, FOUND])
+    queued = state.toggle_step(step, [WIDGET, GADGET, FOUND])
 
-    assert [p.name for p in split.chosen] == chosen
-    assert [s.reason for s in split.skipped] == reasons
+    assert [p.name for p in queued.added] == chosen
+    assert [s.reason for s in queued.split.skipped] == reasons
+    assert all(state.queue.has(p.id, step) for p in queued.added)
 
 
-def test_install_needs_a_source_and_skips_orphan_pins() -> None:
+def test_the_same_key_again_dequeues() -> None:
+    state = grid(WIDGET)
+    state.toggle_step(Step.UPGRADE, [WIDGET])
+
+    queued = state.toggle_step(Step.UPGRADE, [WIDGET])
+
+    assert queued.removed == [WIDGET]
+    assert len(state.queue) == 0
+    assert queued.message() == "Dequeued Upgrade for 1 package."
+
+
+def test_a_stale_pin_only_takes_an_unpin() -> None:
+    state = grid()
+    state.replace_pins([Pin(STALE.id, PinKind.BLOCKING, "winget")], None)
+    gone = state.rows()[0]
+
+    for step in (Step.UPGRADE, Step.INSTALL, Step.UNINSTALL, Step.PIN):
+        assert state.toggle_step(step, [gone]).added == [], step
+    assert state.toggle_step(Step.UNPIN, [gone]).added == [gone]
+    assert state.queue.unpins()[0].kind is PinKind.BLOCKING
+    assert "Only P (unpin) applies" in (Hints.of(gone, state.pin_of(gone)) or "")
+
+
+def test_install_needs_a_source() -> None:
     local = package("Contoso.Local", installed=None, source=None)
-    orphan = Package("Contoso.Gone", "Gone", source="winget", pinned=True)
 
-    assert Rules.reason(Action.INSTALL, local, None) == "no source to install from"
-    assert Rules.reason(Action.INSTALL, orphan, None) == "not installed"
+    assert grid().toggle_step(Step.INSTALL, [local]).split.skipped[0].reason == (
+        "no source to install from"
+    )
     assert Rules.primary(local) is None
 
 
@@ -189,47 +221,78 @@ def test_install_needs_a_source_and_skips_orphan_pins() -> None:
     ("kind", "refused"),
     [(PinKind.PINNING, False), (PinKind.BLOCKING, True), (PinKind.GATING, True)],
 )
-def test_only_a_pinning_pin_allows_an_explicit_upgrade(kind: PinKind, refused: bool) -> None:
-    reason = Rules.reason(Action.UPGRADE, PINNED, Pin(PINNED.id, kind))
+def test_only_a_pinning_pin_allows_an_upgrade_without_an_unpin(
+    kind: PinKind, refused: bool
+) -> None:
+    state = grid(PINNED)
+    state.replace_pins([Pin(PINNED.id, kind)], None)
 
-    assert (reason is not None) is refused
+    queued = state.toggle_step(Step.UPGRADE, [PINNED])
+
+    assert (queued.added == []) is refused
     if refused:
-        assert reason == f"{kind.label} pin; press P to unpin it first"
-
-
-def test_enter_upgrades_or_installs_and_never_uninstalls() -> None:
-    state = grid(WIDGET, GADGET)
-
-    requests, split = state.natural([WIDGET, GADGET, FOUND])
-
-    assert [(r.package.name, r.action) for r in requests] == [
-        ("Widget", Action.UPGRADE),
-        ("Tool", Action.INSTALL),
-    ]
-    assert split.note("upgrade or install") == "Skips 1 of 3 selected: Gadget (up to date)."
+        assert queued.split.skipped[0].reason == f"{kind.label} pin; queue an unpin (P) first"
+        state.toggle_step(Step.UNPIN, [PINNED])
+        assert state.toggle_step(Step.UPGRADE, [PINNED]).added == [PINNED], "unpin runs first"
 
 
 def test_note_groups_reasons_and_counts_the_rest() -> None:
     many = [package(f"Contoso.App{i}", name=f"App {i}", available=None) for i in range(5)]
-    split = grid(*many).split(Action.UPGRADE, many)
+    queued = grid(*many).toggle_step(Step.UPGRADE, many)
 
-    assert split.note("upgrade") == (
-        "Nothing to upgrade: App 0, App 1, App 2 and 2 more (up to date)."
-    )
-    assert grid().split(Action.UPGRADE, []).note("upgrade") == ""
+    assert queued.message() == ("Nothing to upgrade: App 0, App 1, App 2 and 2 more (up to date).")
+    assert grid().toggle_step(Step.UPGRADE, []).message() == ""
 
 
-def test_pin_and_unpin_targets() -> None:
+def test_pins_need_a_request_and_are_dequeued_by_x() -> None:
     state = grid(WIDGET, PINNED)
     state.replace_pins([Pin(PINNED.id, PinKind.GATING, "winget", "1.*")], None)
 
-    assert [p.name for p in state.pinnable([WIDGET, FOUND]).chosen] == ["Widget"]
-    pins, split = state.unpinnable([WIDGET, PINNED, package("Contoso.Flag", pinned=True)])
-    assert [(p.package_id, p.kind) for p in pins] == [
-        (PINNED.id, PinKind.GATING),
-        ("Contoso.Flag", PinKind.PINNING),
-    ]
-    assert [s.reason for s in split.skipped] == ["not pinned"]
+    queued, split = state.eligible(Step.PIN, [WIDGET, FOUND])
+    assert (queued, [p.name for p in split.chosen]) == ([], ["Widget"])
+    state.toggle_step(Step.PIN, [WIDGET], PinRequest(WIDGET, PinKind.BLOCKING))
+    assert state.queue.pins()[0].kind is PinKind.BLOCKING
+    assert state.eligible(Step.PIN, [WIDGET])[0] == [WIDGET]
+    assert state.toggle_step(Step.UNPIN, [WIDGET]).split.skipped[0].reason == "not pinned"
+    assert state.dequeue([WIDGET, PINNED]) == 1
+    assert state.queue_summary() == "Nothing Queued"
+
+
+def test_refresh_drops_queued_steps_that_no_longer_apply() -> None:
+    state = grid(WIDGET, GADGET)
+    state.toggle_step(Step.UPGRADE, [WIDGET])
+    state.toggle_step(Step.UNINSTALL, [GADGET])
+
+    state.replace_installed([replace(WIDGET, available_version=None), GADGET])
+    dropped = state.revalidate_queue()
+
+    assert [(p.id, step) for p, step in dropped] == [(WIDGET.id, Step.UPGRADE)]
+    assert state.queued(GADGET) == "Uninstall"
+
+
+def test_search_versions_fill_in_and_stale_ones_drop() -> None:
+    state = grid()
+    state.query = "tool"
+    bare = replace(FOUND, available_version=None)
+    state.replace_found("tool", [bare])
+    state.versions_pending.add(bare.id)
+
+    assert state.available(bare) == "…"
+    assert state.fill_versions("other", {bare.id: "3.0"}) == []
+    changed = state.fill_versions("tool", {bare.id: "3.0"})
+    assert [p.available_version for p in changed] == ["3.0"]
+    assert state.available(state.found[0]) == "3.0"
+
+
+def test_network_results_join_the_current_search_only() -> None:
+    state = grid()
+    state.query = "tool"
+    state.replace_found("tool", [FOUND])
+    remote = package("Fabrikam.ToolStore", installed=None, source="msstore")
+
+    assert state.add_found("other", [remote]) == []
+    assert state.add_found("tool", [remote, FOUND]) == [remote]
+    assert state.visible() == [FOUND, remote]
 
 
 def test_targets_fall_back_to_the_highlighted_row() -> None:

@@ -9,15 +9,15 @@ from textual.widget import Widget
 
 from tests.support.title_case import TitleCase
 from wingbay import labels
-from wingbay.core.pins import PinKind
-from wingbay.models import Action, ItemStatus, Privilege
+from wingbay.core.pins import Pin, PinKind
+from wingbay.models import Action, ItemStatus, Package, Privilege, Step
 from wingbay.tui.app import WingbayApp
-from wingbay.tui.model import LOCAL_SOURCE, RowState, TypeFilter
+from wingbay.tui.model import LOCAL_SOURCE, GridState, RowState, TypeFilter
 from wingbay.tui.screens import main, review, run, summary
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.help import HelpScreen
 from wingbay.tui.screens.log import LogScreen
-from wingbay.tui.screens.pin import ConfirmUnpin, PinDialog
+from wingbay.tui.screens.pin import MEANINGS, PinDialog
 from wingbay.tui.widgets import PackageTable, PlanTable
 
 # LogScreen is left out until its bindings are made Title Case with its other changes.
@@ -30,7 +30,6 @@ WITH_BINDINGS: tuple[type[Widget | App[int]], ...] = (
     LogScreen,
     HelpScreen,
     PinDialog,
-    ConfirmUnpin,
     ConfirmUninstall,
     PackageTable,
     PlanTable,
@@ -117,13 +116,13 @@ def test_column_headers_are_title_case(name: str) -> None:
 
 def test_type_kind_and_action_labels_are_title_case() -> None:
     names = [kind.label for kind in TypeFilter] + [kind.label for kind in PinKind]
-    names += [action.label for action in Action]
+    names += [action.label for action in Action] + [step.label for step in Step]
     assert [n for n in names if TitleCase.problems(n)] == []
 
 
 def test_status_values_in_tui_cells_are_title_case() -> None:
     values = [str(state) for state in RowState] + [str(p) for p in Privilege]
-    values += [*run.STATUS_TEXT.values(), LOCAL_SOURCE]
+    values += [*run.STATUS_TEXT.values(), LOCAL_SOURCE, labels.PIN_ROUTE]
     assert [v for v in values if TitleCase.problems(v)] == []
     assert set(run.STATUS_TEXT) == set(ItemStatus), "every run status has a display value"
 
@@ -144,3 +143,30 @@ def test_sentence_capitalizes_the_first_letter() -> None:
 def test_counted_pluralizes() -> None:
     assert labels.counted(1, "Package") == "1 Package"
     assert labels.counted(3, "Package") == "3 Packages"
+
+
+def test_queue_cells_join_title_case_steps_in_run_order() -> None:
+    state = GridState()
+    pinned = Package("Contoso.Widget", "Widget", "1.0", "2.0", "winget", pinned=True)
+    state.replace_installed([pinned])
+    state.replace_pins([Pin(pinned.id, PinKind.BLOCKING, "winget")], None)
+    state.toggle_step(Step.UPGRADE, [pinned])
+    assert state.queued(pinned) == "", "a Blocking pin refuses the upgrade alone"
+    state.toggle_step(Step.UNPIN, [pinned])
+    state.toggle_step(Step.UPGRADE, [pinned])
+
+    assert state.queued(pinned) == "Unpin, Upgrade"
+    assert TitleCase.problems(state.queued(pinned)) == []
+    assert TitleCase.problems(state.queue_summary()) == []
+
+
+def test_type_bar_items_are_title_case() -> None:
+    items = [labels.TYPE_COUNTED.format(key=k.key, label=k.label, count=3) for k in TypeFilter]
+    assert [i for i in items if TitleCase.problems(i)] == []
+    assert items[-1] == "5 Available (3)"
+
+
+@pytest.mark.parametrize("line", MEANINGS.splitlines())
+def test_pin_kind_meanings_are_sentences(line: str) -> None:
+    assert line[0].isupper()
+    assert line.endswith(".")

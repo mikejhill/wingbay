@@ -1,4 +1,6 @@
-/* WinGBay layout. Colors come from the active theme's variables only. */
+/* WinGBay layout. Colors come from the active theme's variables only, and themes
+   change colors only: every rule that sets a border, padding, margin, height, or
+   dock applies to all three themes, so each widget sits in the same place in each. */
 
 Screen {
     background: $background;
@@ -8,17 +10,38 @@ Screen {
     height: 1fr;
 }
 
-#types {
-    margin: 0 1;
-}
-
 Input {
     margin: 0 1;
 }
 
+/* Every table has a border that turns primary blue on focus, in every theme. */
 DataTable {
     height: 1fr;
     margin: 0 1;
+    border: round $border-blurred;
+}
+
+DataTable:focus {
+    border: round $primary;
+}
+
+#details {
+    height: 2;
+    padding: 0 2;
+    color: $foreground;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+#types {
+    height: 1;
+    padding: 0 1;
+    background: $surface;
+    color: $text-muted;
+    link-style: none;
+    link-color: $text-muted;
+    link-background: $surface 0%;
+    link-style-hover: bold;
 }
 
 .empty {
@@ -80,7 +103,7 @@ DataTable {
     color: $warning;
 }
 
-ConfirmUninstall, HelpScreen, PinDialog, ConfirmUnpin {
+ConfirmUninstall, HelpScreen, PinDialog {
     align: center middle;
     background: $background 60%;
 }
@@ -130,13 +153,18 @@ ConfirmUninstall, HelpScreen, PinDialog, ConfirmUnpin {
     padding-bottom: 1;
 }
 
-#help-keys, #help-legend {
+#help-keys, #help-legend, #help-pins {
     height: auto;
     margin: 0;
+    border: none;
 }
 
-#help-legend-title {
+#help-legend-title, #help-pins-title {
     text-style: bold;
+    padding-top: 1;
+}
+
+#help-order {
     padding-top: 1;
 }
 
@@ -145,17 +173,12 @@ ConfirmUninstall, HelpScreen, PinDialog, ConfirmUnpin {
     padding-top: 1;
 }
 
-/* OLED black. Table bodies stay pure black: Textual's grey focus tint is
-   dropped and rows sit on the background, not the surface. Separation comes
-   from the lifted header row, a border around each table that turns primary
-   blue on focus, and zebra stripes and the cursor drawn in the theme colors. */
+/* OLED black: colors only. Table bodies stay pure black: Textual's grey focus
+   tint is dropped and rows sit on the background, not the surface. Separation
+   comes from the lifted header row, the table borders every theme has, and
+   zebra stripes and the cursor drawn in the theme colors. */
 .-theme-wingbay-black DataTable {
     background: $background;
-    border: round $border-blurred;
-}
-
-.-theme-wingbay-black DataTable:focus {
-    border: round $primary;
 }
 
 .-theme-wingbay-black DataTable:focus,
@@ -167,17 +190,14 @@ ConfirmUninstall, HelpScreen, PinDialog, ConfirmUnpin {
 }
 
 .-theme-wingbay-black #help-keys,
-.-theme-wingbay-black #help-legend {
-    background: $surface;
-    border: none;
-}
-
-.-theme-wingbay-black Tabs {
+.-theme-wingbay-black #help-legend,
+.-theme-wingbay-black #help-pins {
     background: $surface;
 }
 
 #pin-dialog {
-    width: 76;
+    width: 96;
+    max-width: 98%;
     height: auto;
     border: round $primary;
     background: $surface;
@@ -197,17 +217,23 @@ ConfirmUninstall, HelpScreen, PinDialog, ConfirmUnpin {
     color: $warning;
 }
 
-#pin-names, #pin-detail {
+#pin-names {
     padding: 1 2 0 2;
 }
 
-#pin-kind {
+#pin-kinds {
+    height: auto;
     margin: 1 2 0 2;
-    width: 1fr;
 }
 
-#pin-meaning {
-    padding: 0 2;
+#pin-kind {
+    width: 20;
+}
+
+/* One line per kind, level with its button inside the radio set's border. */
+#pin-meanings {
+    width: 1fr;
+    padding: 1 0 0 2;
     color: $text-muted;
 }
 

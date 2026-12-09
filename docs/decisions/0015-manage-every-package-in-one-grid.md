@@ -38,7 +38,7 @@ Chosen option: "one grid with a Type filter and a text filter", because it is th
 
 - **Rows.** Installed packages (with pins marked and hidden updates shown, as [ADR-0014](0014-read-pins-from-the-winget-pin-store.md) reads them), then pins whose package is no longer installed, then search results that are not installed. A package appears once.
 - **State column.** `Pinned` and `Unknown Version` win over `Upgrade Available`, so the reason bulk selection skips a row is always visible; the Available column still shows a pinned package's update. Other rows say `Installed` or `Not Installed`.
-- **Type filter order.** All, Upgrades, Installed, Pinned, Not Installed: from the widest view to the narrowest installed subsets, then the rows that need a search. All is the default. The filter is a row of tabs, each with its row count, picked with `1` to `5` or cycled with Tab and Shift+Tab. Not Installed shows no count until a search has run.
+- **Type filter order.** All, Upgrades, Installed, Pinned, Not Installed (now Available): from the widest view to the narrowest installed subsets, then the rows that need a search. All is the default. The filter is a row of tabs, each with its row count, picked with `1` to `5` or cycled with Tab and Shift+Tab. Not Installed shows no count until a search has run.
 - **Search on the filter.** The text filter narrows rows by name or ID as the user types. When it is not empty, the same text is searched in the sources once typing pauses (0.6 s) or at once on Enter. An empty filter clears the results. Results from the current search are shown even when WinGet matched a moniker or tag, and selected results survive a new search.
 - **Actions by state.** Enter upgrades or installs each selected row as its state allows and never uninstalls; `u` upgrades, `+` (or Insert) installs, `-` (or Delete) uninstalls, `p` pins, `P` unpins. A Pinning pin allows an explicit upgrade; Blocking and Gating pins refuse it and name the unpin key. Each row of a mixed selection runs only the chosen action it fits, Review or the pin dialog names the rows it skips and why, and when no row fits a note says why and nothing opens.
 - **Admin column.** It shows the privilege of the row's main action: upgrade with an update, install when not installed, otherwise uninstall.
@@ -54,6 +54,15 @@ Chosen option: "one grid with a Type filter and a text filter", because it is th
 ### Confirmation
 
 `tests/unit/test_tui_model.py` covers row states, the Type filter order, search merging, and the skip rules. The UX contract tests UX-01, UX-05, UX-19, UX-20, and UX-23 to UX-25 drive the grid through Pilot, and the snapshot tests cover the grid, Upgrades, Pinned, and search results in every theme.
+
+## Later Changes
+
+[ADR-0016](0016-queue-changes-and-run-them-in-a-fixed-order.md) and the round of changes with it revised parts of this decision; the one-grid design stands.
+
+- **Actions queue.** Action keys no longer open Review: `u`, `i`, `r`, `p`, and `P` queue an upgrade, install, uninstall, pin, or unpin for the selected rows (or the highlighted one), a Queue column shows each row's queued steps, and Enter opens Review for the whole queue in the run order of ADR-0016. Enter no longer upgrades or installs by itself. The `+`, `-`, Insert, and Delete keys are gone, and so is invert (`i` now installs); pins change through Review instead of at once, so the unpin confirmation dialog is gone.
+- **Type filter at the bottom.** The filter is a bar under the grid that names each filter's key and count (`1 All (301)  2 Upgrades (39) …`), instead of a row of tabs above it. Not Installed is renamed Available, as a filter and as a State value, and All lists Available rows too.
+- **Stale pins.** A pin whose package is not installed has its own State, `Pin Only`, shows under All and Pinned but not Installed, has a blank Admin cell, and takes only an unpin.
+- **Details and versions.** A detail area under the grid shows the highlighted package's description, publisher, homepage, and license, read in the background once the cursor rests. Search rows appear before their versions; the Available column fills in from a background read, and a slower search of network sources adds its rows after the local ones.
 
 ## More Information
 

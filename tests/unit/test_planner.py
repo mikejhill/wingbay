@@ -24,19 +24,19 @@ def planner(policy: UnknownRoutePolicy = UnknownRoutePolicy.USER) -> Planner:
     return Planner(ElevationRouter(policy))
 
 
-def test_items_are_ordered_upgrade_install_uninstall_with_seqs_from_one() -> None:
+def test_items_are_ordered_uninstall_install_upgrade_with_seqs_from_one() -> None:
     requests = [
-        Request(package("Contoso.Gone"), Action.UNINSTALL),
-        Request(package("Contoso.New", installed=None), Action.INSTALL),
         Request(package("Contoso.Old"), Action.UPGRADE),
+        Request(package("Contoso.New", installed=None), Action.INSTALL),
+        Request(package("Contoso.Gone"), Action.UNINSTALL),
     ]
 
     plan = planner().build(requests, {})
 
     assert [(i.seq, i.action) for i in plan.items] == [
-        (1, Action.UPGRADE),
+        (1, Action.UNINSTALL),
         (2, Action.INSTALL),
-        (3, Action.UNINSTALL),
+        (3, Action.UPGRADE),
     ]
 
 

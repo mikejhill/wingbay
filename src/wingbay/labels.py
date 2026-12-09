@@ -24,7 +24,15 @@ NOTHING_SELECTED: Final = "Nothing Selected"
 SELECTED: Final = "{count} Selected"
 SELECTION: Final = "{count} {action}"
 SHOWN: Final = "{count} Shown"
-TYPE_TAB: Final = "{label} ({count})"
+NOTHING_QUEUED: Final = "Nothing Queued"
+QUEUED: Final = "{count} Queued"
+TYPE_ITEM: Final = "{key} {label}"
+TYPE_COUNTED: Final = "{key} {label} ({count})"
+
+# The detail area under the grid.
+DETAIL_PUBLISHER: Final = "Publisher"
+DETAIL_HOMEPAGE: Final = "Homepage"
+DETAIL_LICENSE: Final = "License"
 
 # Status values in TUI tables. The CLI and --json keep the lowercase enum values.
 ITEM_STATUS: Final = {
@@ -35,6 +43,8 @@ ITEM_STATUS: Final = {
     "skipped": "Skipped",
 }
 ROUTES: Final = {"user": "User", "admin": "Admin", "choose": "Choose"}
+# The Route cell of a pin change, which WinGet makes as the user.
+PIN_ROUTE: Final = "User"
 NOT_RUN: Final = "Not Run"
 RESTART_NEEDED: Final = "Restart Needed"
 
@@ -51,16 +61,14 @@ RUN_LOG: Final = "Run Log"
 
 # Dialogs.
 PIN_TITLE: Final = "Pin {packages}"
-UNPIN_TITLE: Final = "Unpin {packages}?"
 UNINSTALL_TITLE: Final = "Uninstall {packages}?"
 CANCEL: Final = "Cancel"
-PIN: Final = "Pin"
-KEEP_PINS: Final = "No, Keep Pins"
-CONFIRM_UNPIN: Final = "Yes, Unpin (Y)"
+QUEUE_PIN: Final = "Queue Pin"
 KEEP_PACKAGES: Final = "No, Keep Them"
 CONFIRM_UNINSTALL: Final = "Yes, Uninstall (Y)"
 HELP_KEYS: Final = "Keys"
 HELP_COLUMNS: Final = "Columns"
+HELP_PINS: Final = "Pin Kinds"
 
 # Title bar and filter boxes.
 DEMO_SUBTITLE: Final = "Demo · Synthetic Packages, Nothing Changes"

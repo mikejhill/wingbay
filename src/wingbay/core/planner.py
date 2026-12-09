@@ -9,6 +9,7 @@ from typing import Final
 from wingbay.core.router import ElevationRouter
 from wingbay.exceptions import PlanError
 from wingbay.models import (
+    RUN_ORDER,
     Action,
     InstallerFacts,
     InstallerScope,
@@ -19,8 +20,9 @@ from wingbay.models import (
     RouteDecision,
 )
 
-# Execution and review order: one group per action.
-ACTION_ORDER: Final = (Action.UPGRADE, Action.INSTALL, Action.UNINSTALL)
+# Execution and review order: one group per action, as the run order puts them
+# (ADR-0016): uninstalls, then installs, then upgrades.
+ACTION_ORDER: Final = tuple(action for step in RUN_ORDER if (action := step.action) is not None)
 
 
 @dataclass(frozen=True, slots=True)

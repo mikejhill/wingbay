@@ -113,6 +113,7 @@ class FitTable(DataTable[str]):
         *,
         flex: Mapping[str, int] | None = None,
         minimums: Mapping[str, int] | None = None,
+        floor: int = MIN_FLEX,
         cursor_type: CursorType = "row",
         zebra_stripes: bool = False,
         show_header: bool = True,
@@ -128,6 +129,8 @@ class FitTable(DataTable[str]):
         )
         self.flex: dict[str, int] = dict(flex or {})
         self.minimums: dict[str, int] = dict(minimums or {})
+        # Flexible columns never shrink below this many cells.
+        self.floor = floor
         self._fit_pending = False
 
     @override
@@ -200,7 +203,7 @@ class FitTable(DataTable[str]):
         if not columns or self.size.width <= 0:
             return
         weights = [self.flex.get(str(column.key.value), 0) for column in columns]
-        widths = ColumnFit.widths(self.natural_widths(), weights, self.room())
+        widths = ColumnFit.widths(self.natural_widths(), weights, self.room(), floor=self.floor)
         if all(not c.auto_width and c.width == w for c, w in zip(columns, widths, strict=True)):
             return
         for column, width in zip(columns, widths, strict=True):
@@ -238,7 +241,7 @@ class FilterInput(Input):
 
 
 class PackageTable(FitTable):
-    """Package list: Enter opens Review."""
+    """Package list: Enter opens Review for the queue."""
 
     BINDINGS: ClassVar[list[BindingType]] = [Binding("enter", "select_cursor", "Review")]
 
