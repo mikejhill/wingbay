@@ -107,7 +107,7 @@ Describe 'Request loop without a module' {
         $hello = $script:Responses[0]
         $hello.id | Should -Be 1
         $hello.ok | Should -BeTrue
-        $hello.result.protocol | Should -Be 1
+        $hello.result.protocol | Should -Be 2
         $hello.result.module | Should -BeNullOrEmpty
         $hello.result.error | Should -BeLike '*does not exist*'
     }

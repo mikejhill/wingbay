@@ -24,6 +24,7 @@ from wingbay.models import (
     ItemResult,
     ItemStatus,
     Package,
+    PackageDetails,
     PlanItem,
 )
 
@@ -43,6 +44,8 @@ PRODUCTS: Final = (
 SUFFIXES: Final = ("", "CLI", "Studio", "Sync", "Viewer", "Toolkit", "Agent", "Desktop")
 FAILING_MARKER: Final = "Broken"
 REBOOT_MARKER: Final = "Restart"
+# The network source; search_remote answers for it, search for the rest.
+REMOTE_SOURCE: Final = "msstore"
 DEFAULT_SEED: Final = 7
 
 
@@ -98,7 +101,7 @@ class FakeWorld:
                 newer = cls._bump(current, rng)
             if index % 31 == 9:  # noqa: PLR2004 - pinned packages fall behind
                 newer = cls._bump(current, rng)
-            source: str | None = "msstore" if index % 13 == 0 else "winget"
+            source: str | None = REMOTE_SOURCE if index % 13 == 0 else "winget"
             if installed and index % 19 == 7:  # noqa: PLR2004
                 source = None
             catalog_package = Package(package_id, name, None, newer or current, source)
@@ -183,8 +186,16 @@ class FakeCatalog:
         )
 
     def search(self, query: str) -> list[Package]:
-        """Return catalog packages whose id or name contains ``query``."""
+        """Return local-source packages whose id or name contains ``query``."""
         self._pause("search")
+        return [p for p in self._matches(query) if p.source != REMOTE_SOURCE]
+
+    def search_remote(self, query: str) -> list[Package]:
+        """Return msstore packages whose id or name contains ``query``."""
+        self._pause("search")
+        return [p for p in self._matches(query) if p.source == REMOTE_SOURCE]
+
+    def _matches(self, query: str) -> list[Package]:
         text = query.strip().lower()
         if not text:
             return []
@@ -193,6 +204,30 @@ class FakeCatalog:
             for entry in self._world.catalog.values()
             if text in entry.package.id.lower() or text in entry.package.name.lower()
         ]
+
+    def versions(self, packages: Sequence[Package]) -> dict[str, str]:
+        """Return the catalog version of each package the catalog knows."""
+        self._pause("versions")
+        found = {p.id: self._world.catalog.get(p.id) for p in packages}
+        return {
+            package_id: entry.package.available_version
+            for package_id, entry in found.items()
+            if entry is not None and entry.package.available_version is not None
+        }
+
+    def details(self, package: Package) -> PackageDetails:
+        """Return synthetic details; packages outside the catalog have none."""
+        self._pause("details")
+        entry = self._world.catalog.get(package.id)
+        if entry is None:
+            return PackageDetails()
+        publisher = package.id.split(".", 1)[0]
+        return PackageDetails(
+            description=f"{entry.package.name} is a synthetic demo package.",
+            publisher=publisher,
+            homepage=f"https://example.com/{package.id.lower()}",
+            license="MIT",
+        )
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:
         """Return the stored facts for each known package."""

@@ -25,16 +25,18 @@ from wingbay.models import (
     InstallerScope,
     InstallerType,
     Package,
+    PackageDetails,
 )
 
 logger = logging.getLogger(__name__)
 
-BRIDGE_PROTOCOL: Final = 1
+BRIDGE_PROTOCOL: Final = 2
 MIN_MODULE_VERSION: Final = (1, 28, 0)
 HELLO_TIMEOUT: Final = 60.0
 LIST_TIMEOUT: Final = 180.0
 SEARCH_TIMEOUT: Final = 90.0
 FACTS_TIMEOUT: Final = 120.0
+DETAILS_TIMEOUT: Final = 30.0
 QUIT_TIMEOUT: Final = 5.0
 STDERR_LINES: Final = 20
 MAX_QUERY_LENGTH: Final = 200
@@ -355,10 +357,52 @@ class PowerShellCatalog:
         text = query.strip()
         if not text:
             return []
+        return self._search(text, remote=False)
+
+    def search_remote(self, query: str) -> list[Package]:
+        """Return packages matching ``query`` from network sources such as msstore."""
+        text = query.strip()
+        if not text:
+            return []
+        return self._search(text, remote=True)
+
+    def _search(self, text: str, *, remote: bool) -> list[Package]:
         rows = BridgeRows.rows(
-            self._bridge.request("search", SEARCH_TIMEOUT, query=text[:MAX_QUERY_LENGTH])
+            self._bridge.request(
+                "search", SEARCH_TIMEOUT, query=text[:MAX_QUERY_LENGTH], remote=remote
+            )
         )
         return [package for row in rows if (package := BridgeRows.package(row))]
+
+    def versions(self, packages: Sequence[Package]) -> dict[str, str]:
+        """Return the version an install would get, keyed by package id."""
+        if not packages:
+            return {}
+        ids = [package.id for package in packages]
+        rows = BridgeRows.rows(self._bridge.request("versions", FACTS_TIMEOUT, ids=ids))
+        found: dict[str, str] = {}
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            fields = cast("dict[str, object]", row)
+            package_id, version = BridgeRows.text(fields, "id"), BridgeRows.text(fields, "version")
+            if package_id is not None and version is not None:
+                found[package_id] = version
+        return found
+
+    def details(self, package: Package) -> PackageDetails:
+        """Return what ``package`` is, from its catalog manifest."""
+        result = self._bridge.request("details", DETAILS_TIMEOUT, packageId=package.id)
+        if not isinstance(result, dict):
+            msg = "The catalog bridge sent malformed package details"
+            raise BridgeError(msg)
+        fields = cast("dict[str, object]", result)
+        return PackageDetails(
+            description=BridgeRows.text(fields, "description"),
+            publisher=BridgeRows.text(fields, "publisher"),
+            homepage=BridgeRows.text(fields, "homepage"),
+            license=BridgeRows.text(fields, "license"),
+        )
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:
         """Return elevation facts keyed by package id."""

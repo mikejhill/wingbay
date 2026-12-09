@@ -14,6 +14,7 @@ from wingbay.models import (
     ItemResult,
     ItemStatus,
     Package,
+    PackageDetails,
     Plan,
     PlanItem,
     RunSummary,
@@ -41,7 +42,30 @@ class PackageCatalog(Protocol):
         """Return every installed package, with available upgrades filled in."""
 
     def search(self, query: str) -> list[Package]:
-        """Return catalog packages matching ``query``."""
+        """Return packages matching ``query`` from local, pre-indexed sources (winget).
+
+        Must be fast: ``available_version`` may be None, and ``versions`` fills it.
+        """
+
+    def search_remote(self, query: str) -> list[Package]:
+        """Return packages matching ``query`` from network sources (msstore).
+
+        Slower than ``search``; call it after showing the local results.
+        ``available_version`` may be None.
+        """
+
+    def versions(self, packages: Sequence[Package]) -> dict[str, str]:
+        """Return the version an install would get, keyed by package id.
+
+        Packages the catalog cannot resolve are left out.
+        """
+
+    def details(self, package: Package) -> PackageDetails:
+        """Return what ``package`` is, from its catalog manifest.
+
+        Raises:
+            CatalogError: If the catalog cannot be read.
+        """
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:
         """Return elevation facts for ``packages``, keyed by package id."""

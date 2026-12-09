@@ -37,7 +37,7 @@ def send(message: dict[str, object]) -> None:
 
 
 def hello() -> dict[str, object]:
-    result: dict[str, object] = {"protocol": 1, "ps": "5.1", "module": "1.28.240", "error": None}
+    result: dict[str, object] = {"protocol": 2, "ps": "5.1", "module": "1.28.240", "error": None}
     if MODE == "old-module":
         result["module"] = "1.9.0"
     if MODE == "start-error":
@@ -48,17 +48,25 @@ def hello() -> dict[str, object]:
     return result
 
 
-def answer(request: dict[str, object]) -> object:
+def answer(request: dict[str, object]) -> object:  # noqa: PLR0911 - one branch per op
     op = request.get("op")
     if op == "hello":
         return hello()
     if op == "list":
         return INSTALLED
     if op == "search":
-        return [{"id": f"Contoso.{request['query']}", "name": "Found", "available": "1.0",
-                 "source": "winget"}]  # fmt: skip
+        source = "msstore" if request.get("remote") else "winget"
+        return [{"id": f"Contoso.{request['query']}", "name": "Found", "available": None,
+                 "source": source}]  # fmt: skip
     if op == "facts":
         return [FACTS, {"id": None}, 7]
+    if op == "versions":
+        return [{"id": "Contoso.Widget", "version": "2.0"}, {"id": None}, 7]
+    if op == "details":
+        if request.get("packageId") == "Contoso.Malformed":
+            return [1]
+        return {"description": "A widget.", "publisher": "Contoso", "homepage": None,
+                "license": "MIT"}  # fmt: skip
     if op == "error":
         msg = "simulated failure"
         raise RuntimeError(msg)

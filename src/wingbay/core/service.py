@@ -25,6 +25,7 @@ from wingbay.models import (
     Action,
     InstallerFacts,
     Package,
+    PackageDetails,
     Plan,
     PlanItem,
     Privilege,
@@ -119,6 +120,26 @@ class PackageService:
     def search(self, query: str) -> list[Package]:
         """Return catalog packages matching ``query``, sorted by name."""
         return sorted(self.catalog.search(query), key=PackageOrder.key)
+
+    def search_remote(self, query: str) -> list[Package]:
+        """Return network-source packages matching ``query`` (msstore), sorted by name."""
+        return sorted(self.catalog.search_remote(query), key=PackageOrder.key)
+
+    def versions(self, packages: Sequence[Package]) -> dict[str, str]:
+        """Return the version an install would get, keyed by package id; empty on failure."""
+        try:
+            return self.catalog.versions(packages)
+        except CatalogError as err:
+            logger.info("Catalog versions unavailable: %s", err)
+            return {}
+
+    def details(self, package: Package) -> PackageDetails:
+        """Return what ``package`` is.
+
+        Raises:
+            CatalogError: If the catalog cannot be read.
+        """
+        return self.catalog.details(package)
 
     def broker_state(self) -> BrokerState:
         """Return the broker state, or NOT_INSTALLED when there is no gateway."""

@@ -111,6 +111,24 @@ class InstallerType(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class PackageDetails:
+    """What a package is, from its catalog manifest; every field may be missing."""
+
+    description: str | None = None
+    publisher: str | None = None
+    homepage: str | None = None
+    license: str | None = None
+
+    @property
+    def is_empty(self) -> bool:
+        """Whether the catalog had nothing to say, as for local-only packages."""
+        return all(
+            value is None
+            for value in (self.description, self.publisher, self.homepage, self.license)
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class Package:
     """One package as the catalog reports it."""
 
