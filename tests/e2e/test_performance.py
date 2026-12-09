@@ -138,7 +138,13 @@ def test_install_and_uninstall_a_safe_package_stays_in_budget(tmp_path: Path) ->
     assert status is ItemStatus.SUCCEEDED, "\n".join(lines)
     assert any(line.startswith("(downloading took ") for line in lines), "phases are timed"
     assert winget_log is not None, "WinGet's diagnostic log for the install was found"
-    assert any(line.startswith("log <") for line in lines), "log highlights are relayed"
+    log_text = Path(winget_log).read_text(encoding="utf-8", errors="replace")
+    assert any(line.startswith("log <") for line in lines), (
+        "log highlights are relayed\n--- relayed ---\n"
+        + "\n".join(lines)
+        + "\n--- log head ---\n"
+        + "\n".join(log_text.splitlines()[:60])
+    )
 
     pins_round_trip()
 
