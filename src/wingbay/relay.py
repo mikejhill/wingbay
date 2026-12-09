@@ -42,7 +42,7 @@ PHASES: Final = (
     (re.compile(r"^Successfully (?:installed|uninstalled)", re.IGNORECASE), "finished"),
     (re.compile(r"failed", re.IGNORECASE), "failed"),
 )
-# WinGet 1.12 and later write a level such as <I>; earlier versions write none.
+# Recent WinGet versions write a level such as <I>; 1.11 writes none.
 LOG_LINE: Final = re.compile(
     r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} (?:<(?P<level>[A-Z])> )?(?P<text>.*)$"
 )
