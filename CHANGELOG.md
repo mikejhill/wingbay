@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/mikejhill/wingbay/compare/v0.4.4...v0.5.0) (2026-12-09)
+
+
+### Features
+
+* manage every package in one grid ([#28](https://github.com/mikejhill/wingbay/issues/28)) ([8691c58](https://github.com/mikejhill/wingbay/commit/8691c58a9f7803e48f3daf6769d3fd2ae3e5d04e))
+
 ## [0.4.4](https://github.com/mikejhill/wingbay/compare/v0.4.3...v0.4.4) (2026-12-09)
 
 
