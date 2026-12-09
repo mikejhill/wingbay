@@ -79,6 +79,11 @@ def test_output_decoder_falls_back_when_bytes_are_not_utf8() -> None:
             "log <I> [CORE] Installer exit code: 0",
         ),
         ("2026-01-01 00:00:00.000 <I> [CLI ] Opening source", None),
+        (
+            "2026-01-01 00:00:00.000 [CORE] Downloading to path: C:\\Temp\\a.exe",
+            "log <I> [CORE] Downloading to path: C:\\Temp\\a.exe",
+        ),
+        ("2026-01-01 00:00:00.000 [CORE] Default proxy is not set", None),
         ("2026-01-01 00:00:00.000 <I> [CORE] Package: Microsoft.DesktopAppInstaller v1", None),
         ("2026-01-01 00:00:00.000 <I> [CORE] Command line Args: winget install x", None),
         ("2026-01-01 00:00:00.000 <V> [CORE] Installer verbose detail", None),
