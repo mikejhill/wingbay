@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from tests.support.builders import ProgressLog, package
-from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
+from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakePins, FakeRunner, FakeWorld
 from wingbay.core.planner import Request
 from wingbay.core.ports import BrokerState, CancelToken
 from wingbay.core.service import PackageService
@@ -172,3 +172,23 @@ def test_privileges_are_empty_when_facts_fail() -> None:
     service = PackageService(catalog, FakeRunner(world), FakeBrokerGateway(world))
 
     assert service.privileges(Action.UPGRADE, [next(iter(world.installed.values())).package]) == {}
+
+
+def test_installed_shows_updates_winget_hides_for_pins() -> None:
+    world = FakeWorld.generate(40)
+    pinned = next(e.package for e in world.installed.values() if e.package.pinned)
+    service = PackageService(FakeCatalog(world), FakeRunner(world), pin_store=FakePins(world))
+
+    listed = next(p for p in service.installed() if p.id == pinned.id)
+
+    assert listed.pinned
+    assert listed.available_version == pinned.available_version
+
+
+def test_installed_without_readable_pins_keeps_catalog_view() -> None:
+    world = FakeWorld.generate(40)
+    pins = FakePins(world)
+    pins.fail_read = True
+    service = PackageService(FakeCatalog(world), FakeRunner(world), pin_store=pins)
+
+    assert not any(p.pinned for p in service.installed())

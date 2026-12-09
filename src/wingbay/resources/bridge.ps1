@@ -219,6 +219,22 @@ class WinGetSession {
 
     <#
     .SYNOPSIS
+    Return the newest catalog version when it is newer than the installed one,
+    even where WinGet hides the update because the package is pinned.
+    #>
+    [string] NewerOf([object]$com) {
+        try {
+            $default = $com.DefaultInstallVersion
+            if ($null -eq $default -or $null -eq $com.InstalledVersion) { return $null }
+            if ([string]$com.InstalledVersion.CompareToVersion($default.Version) -ne 'Lesser') { return $null }
+            return ConvertTo-BridgeText $default.Version
+        } catch {
+            return $null
+        }
+    }
+
+    <#
+    .SYNOPSIS
     Read every installed package. COM properties are read directly: the module
     wrapper properties are uncached COM round trips.
     #>
@@ -235,6 +251,8 @@ class WinGetSession {
                     name      = [string]$com.Name
                     installed = ConvertTo-BridgeText $com.InstalledVersion.Version
                     available = $(if ($update) { ConvertTo-BridgeText $com.DefaultInstallVersion.Version } else { $null })
+                    # IsUpdateAvailable is false for pinned packages; this keeps their update visible.
+                    newer     = $(if ($update) { $null } else { $this.NewerOf($com) })
                     source    = $this.SourceOf($com)
                 })
         }

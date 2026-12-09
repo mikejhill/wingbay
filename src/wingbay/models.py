@@ -120,6 +120,8 @@ class Package:
     available_version: str | None = None
     source: str | None = None
     pinned: bool = False
+    # The newest catalog version when WinGet hides the update, as it does for pins.
+    newer_version: str | None = None
 
     def __post_init__(self) -> None:
         """Reject packages without an identity."""

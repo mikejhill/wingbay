@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from wingbay.core.executor import Executor
 from wingbay.core.pins import Pin, PinKind, PinOutcome, PinRules
@@ -103,8 +103,18 @@ class PackageService:
     pin_store: PinStore | None = None
 
     def installed(self) -> list[Package]:
-        """Return installed packages sorted by name."""
-        return sorted(self.catalog.installed(), key=PackageOrder.key)
+        """Return installed packages sorted by name, with pins marked.
+
+        WinGet hides updates for pinned packages; a pinned package shows the
+        newest catalog version as its update, so every available update is
+        listed. Without readable pins the list is returned as the catalog
+        reports it.
+        """
+        packages = self.catalog.installed()
+        pinned = self._pinned_ids()
+        if pinned:
+            packages = [self._with_pin(p) if p.id.casefold() in pinned else p for p in packages]
+        return sorted(packages, key=PackageOrder.key)
 
     def search(self, query: str) -> list[Package]:
         """Return catalog packages matching ``query``, sorted by name."""
@@ -216,6 +226,22 @@ class PackageService:
         for pin in pins:
             PinRules.check_package(pin.package_id, pin.source)
         return [store.remove(pin) for pin in pins]
+
+    def _pinned_ids(self) -> frozenset[str]:
+        """Ids of pinned packages, case-folded; empty when pins cannot be read."""
+        if self.pin_store is None:
+            return frozenset()
+        try:
+            return frozenset(pin.package_id.casefold() for pin in self.pin_store.pins())
+        except PinError as err:
+            logger.info("Pins unavailable for the installed list: %s", err)
+            return frozenset()
+
+    @staticmethod
+    def _with_pin(package: Package) -> Package:
+        """Mark ``package`` pinned and show the update WinGet hid."""
+        available = package.available_version or package.newer_version
+        return replace(package, pinned=True, available_version=available)
 
     def _pins(self) -> PinStore:
         if self.pin_store is None:

@@ -311,6 +311,7 @@ class BridgeRows:
             installed_version=cls.text(row, "installed"),
             available_version=cls.text(row, "available"),
             source=cls.text(row, "source"),
+            newer_version=cls.text(row, "newer"),
         )
 
     @classmethod

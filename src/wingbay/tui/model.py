@@ -17,8 +17,8 @@ STATUS_PINNED: Final = "pinned"
 STATUS_UNKNOWN_VERSION: Final = "unknown ver"
 PRIVILEGE_PENDING: Final = "…"
 HINTS: Final = {
-    STATUS_PINNED: "Pinned in WinGet: A and I skip it so bulk changes never touch it; "
-    "Space still selects it.",
+    STATUS_PINNED: "Pinned in WinGet, which hides this update: A and I skip it. Space selects "
+    "it when the pin is Pinning; a Blocking or Gating pin must be removed first (P).",
     STATUS_UNKNOWN_VERSION: "Unknown installed version: WinGet cannot compare versions, "
     "so A and I skip it; Space still selects it.",
 }
