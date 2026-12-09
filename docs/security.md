@@ -53,7 +53,8 @@ Out of scope: an attacker who already has administrator rights, and an attacker 
 
 ### Installation
 
-1. `wingbay broker install` runs an elevated Windows PowerShell (one UAC prompt) that creates `%ProgramFiles%\WinGBay\` with a protected ACL: administrators and SYSTEM full control, users read and execute.
+1. `wingbay broker install` runs the packaged `install-broker.ps1` in an elevated Windows PowerShell (one UAC prompt) with a command line the prompt's details show in plain words: `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<package>\resources\install-broker.ps1" -Action Install -Source "<package>\resources\broker.ps1" -Sha256 <pinned hash>`. No encoded command is used. The script takes the target folder from the system, never from an argument, and creates `%ProgramFiles%\WinGBay\` with a protected ACL: administrators and SYSTEM full control, users read and execute. `wingbay broker uninstall` runs the same script with `-Action Uninstall`.
+   The setup script runs from the installed package, which the same user can change; so can the rest of WinGBay, which starts it. Approving the prompt trusts the WinGBay installation as much as running any program elevated does. The pinned hash protects the installed broker after that, not the install step.
 2. It copies the packaged `broker.ps1` to a staging file, hashes it, and refuses to install unless the hash equals the pinned `broker.sha256` shipped in the wheel.
 3. The app reports the broker as `ready` only when the installed file's SHA-256 matches the pinned hash; otherwise `hash mismatch`, and no broker starts.
 

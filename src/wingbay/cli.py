@@ -253,7 +253,7 @@ class Cli:
     def _check(self) -> ExitCode:
         checks = self._doctor() if self._doctor is not None else []
         for check in checks:
-            mark = "ok  " if check.ok else "FAIL"
+            mark = "OK  " if check.ok else "FAIL"
             self._say(f"{mark}  {check.name}: {DisplayText.clean(check.detail)}")
         return ExitCode.OK if all(c.ok for c in checks) else ExitCode.ERROR
 
