@@ -16,7 +16,7 @@ from wingbay.core.ports import CancelToken, Progress
 from wingbay.core.service import Proposal
 from wingbay.exceptions import AppError
 from wingbay.models import DisplayText, ItemStatus, PinStepResult, RunSummary, Step
-from wingbay.tui.screens.review import ReviewRow
+from wingbay.tui.steps import ReviewRow
 from wingbay.tui.widgets import FitTable, TitleBar
 
 if TYPE_CHECKING:

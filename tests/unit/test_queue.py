@@ -67,9 +67,11 @@ def test_contradictions_are_refused(first: Step, then: Step, subject: Package, r
     queue = ActionQueue()
     request = PinRequest(subject, PinKind.PINNING)
     pin = BLOCKING if subject.pinned else None
-    assert queue.add(first, subject, pin, request) is None
+    result = queue.add(first, subject, pin, request)
+    assert result is None
 
-    assert queue.add(then, subject, pin, request) == reason
+    result = queue.add(then, subject, pin, request)
+    assert result == reason
 
 
 @pytest.mark.parametrize(
@@ -93,7 +95,8 @@ def test_a_pin_may_follow_a_queued_install() -> None:
     queue = ActionQueue()
     queue.add(Step.INSTALL, NEW, None)
 
-    assert queue.add(Step.PIN, NEW, None, PinRequest(NEW, PinKind.BLOCKING)) is None
+    result = queue.add(Step.PIN, NEW, None, PinRequest(NEW, PinKind.BLOCKING))
+    assert result is None
     assert queue.steps(NEW.id) == (Step.INSTALL, Step.PIN)
     assert len(queue) == 2
 
@@ -103,9 +106,11 @@ def test_removing_an_unpin_takes_the_upgrade_it_allowed() -> None:
     queue.add(Step.UNPIN, PINNED, BLOCKING)
     queue.add(Step.UPGRADE, PINNED, BLOCKING)
 
-    assert queue.remove(PINNED.id, Step.UNPIN, BLOCKING) == [Step.UNPIN, Step.UPGRADE]
+    result = queue.remove(PINNED.id, Step.UNPIN, BLOCKING)
+    assert result == [Step.UNPIN, Step.UPGRADE]
     assert PINNED.id not in queue
-    assert queue.remove(PINNED.id, Step.UNPIN) == []
+    result = queue.remove(PINNED.id, Step.UNPIN)
+    assert result == []
 
 
 def test_a_pinning_pin_keeps_the_upgrade_when_its_unpin_goes() -> None:
@@ -114,7 +119,8 @@ def test_a_pinning_pin_keeps_the_upgrade_when_its_unpin_goes() -> None:
     queue.add(Step.UNPIN, PINNED, soft)
     queue.add(Step.UPGRADE, PINNED, soft)
 
-    assert queue.remove(PINNED.id, Step.UNPIN, soft) == [Step.UNPIN]
+    result = queue.remove(PINNED.id, Step.UNPIN, soft)
+    assert result == [Step.UNPIN]
     assert queue.steps(PINNED.id) == (Step.UPGRADE,)
 
 

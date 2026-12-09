@@ -254,7 +254,8 @@ def test_pins_need_a_request_and_are_dequeued_by_x() -> None:
     assert state.queue.pins()[0].kind is PinKind.BLOCKING
     assert state.eligible(Step.PIN, [WIDGET])[0] == [WIDGET]
     assert state.toggle_step(Step.UNPIN, [WIDGET]).split.skipped[0].reason == "not pinned"
-    assert state.dequeue([WIDGET, PINNED]) == 1
+    result = state.dequeue([WIDGET, PINNED])
+    assert result == 1
     assert state.queue_summary() == "Nothing Queued"
 
 
