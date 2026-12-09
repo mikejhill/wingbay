@@ -25,7 +25,7 @@ Releases are automated with Release Please from Conventional Commits on `main`. 
 ## Repository Setup
 
 - **Release tags**: version tags `v*` cannot be moved or deleted ([tags.json](../.github/rulesets/tags.json)), and only the release App may create them. A tag run loads `release.yml` from the tagged commit, so the creation rule is what keeps tag runs to commits the App released.
-- **Recovery**: to rerun a release, dispatch the workflow on its tag: `gh workflow run release.yml --ref vX.Y.Z`. It rebuilds the tagged commit, keeps files already attached, and stops if a rebuilt file differs. This works only for tags whose `release.yml` has the `tags: ['v*']` trigger; a dispatch on an older tag runs that tag's legacy workflow, so ship a new patch release instead.
+- **Recovery**: to rerun a release, dispatch the workflow on its tag: `gh workflow run release.yml --ref vX.Y.Z`. It rebuilds the tagged commit, keeps files already attached, and stops if a rebuilt file differs. A dispatch runs the `release.yml` stored at the tag. Tags with the `tags: ['v*']` trigger, and earlier tags (`v0.2.0` through `v0.5.1`, whose workflow also builds a dispatched tag), all support it. Only tags pushed with this trigger start a run on their own. If the tagged source or build is at fault, fix it on `main` and ship a new patch release instead.
 - **Auto-merge**: before setting the repository variable `RELEASE_AUTO_MERGE` to `true`, add a **Release branch writer** ruleset that lets only the release App create or update `release-please--branches--*`. Auto-merge checks the release pull request's head only when it is armed; without the ruleset, a later push by any writer can merge.
 
 ## Version Rules
