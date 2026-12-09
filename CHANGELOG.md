@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/mikejhill/wingbay/compare/v0.5.0...v0.5.1) (2026-12-09)
+
+
+### Performance
+
+* search local sources first, without versions ([#30](https://github.com/mikejhill/wingbay/issues/30)) ([fc0ed2e](https://github.com/mikejhill/wingbay/commit/fc0ed2ef1eb23d2fa4f8090cfa72e416feffc1eb))
+
 ## [0.5.0](https://github.com/mikejhill/wingbay/compare/v0.4.4...v0.5.0) (2026-12-09)
 
 
