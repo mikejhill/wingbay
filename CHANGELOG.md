@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.3](https://github.com/mikejhill/wingbay/compare/v0.4.2...v0.4.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* list updates for pinned packages ([#22](https://github.com/mikejhill/wingbay/issues/22)) ([2316a29](https://github.com/mikejhill/wingbay/commit/2316a292e96f49d5748f7f100d853cb70ed22cc9))
+* readable broker install command ([#24](https://github.com/mikejhill/wingbay/issues/24)) ([7306562](https://github.com/mikejhill/wingbay/commit/7306562e235d938014064b2920b3451385310aa7))
+
 ## [0.4.2](https://github.com/mikejhill/wingbay/compare/v0.4.1...v0.4.2) (2026-12-09)
 
 
