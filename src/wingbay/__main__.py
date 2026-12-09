@@ -135,16 +135,16 @@ class Backends:
     def broker_check(state: BrokerState) -> Check:
         """The doctor line for the broker, with a hint that fits its state."""
         details = {
-            BrokerState.READY: "Ready - one UAC prompt per run.",
+            BrokerState.READY: "Ready (one UAC prompt per run)",
             BrokerState.NOT_INSTALLED: (
-                "Not Installed - optional; admin items prompt one by one. "
-                "Run 'wingbay broker install' for one prompt per run."
+                "Not Installed (optional; admin items prompt one by one; "
+                "run 'wingbay broker install' to install)"
             ),
             BrokerState.HASH_MISMATCH: (
-                "Outdated - the installed copy does not match this version. "
-                "Run 'wingbay broker install' to replace it."
+                "Outdated (the installed copy does not match this version; "
+                "run 'wingbay broker install' to replace it)"
             ),
-            BrokerState.UNSUPPORTED: "Unavailable - the broker needs Windows.",
+            BrokerState.UNSUPPORTED: "Unavailable (the broker needs Windows)",
         }
         ok = state in {BrokerState.READY, BrokerState.NOT_INSTALLED, BrokerState.UNSUPPORTED}
         return Check("Broker", ok=ok, detail=details[state])

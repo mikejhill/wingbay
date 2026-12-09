@@ -258,7 +258,7 @@ def test_doctor() -> None:
     cli = Harness()
 
     assert cli.run("doctor") is ExitCode.OK
-    assert "ok    module: 1.28.240" in cli.out.getvalue()
+    assert "OK    module: 1.28.240" in cli.out.getvalue()
 
 
 def test_doctor_failure_exits_one() -> None:
