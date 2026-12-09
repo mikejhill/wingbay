@@ -34,11 +34,14 @@ LIGHT: Final = Theme(
     panel="#E8ECF1",
     dark=False,
 )
-# OLED black: every container color and its lighter and darker shades is pure
-# black, so no grey panel ever lights a pixel. Accents match the dark theme.
-_PURE_BLACK: Final = "#000000"
-_CONTAINERS: Final = ("background", "surface", "panel", "boost")
-_SHADES: Final = range(1, 4)
+# OLED black: the screen and table bodies stay pure black, so most pixels are
+# off, while the chrome is lifted just enough to separate: inputs and dialogs on
+# a near-black surface, and the title bar, table headers, status line, and footer
+# on a dark grey panel. Borders and the blurred cursor stay visible on black.
+# Accents match the dark theme.
+BLACK_BACKGROUND: Final = "#000000"
+BLACK_SURFACE: Final = "#0D0D0D"
+BLACK_PANEL: Final = "#161616"
 BLACK: Final = Theme(
     name="wingbay-black",
     primary="#4FA3E0",
@@ -48,26 +51,19 @@ BLACK: Final = Theme(
     error="#F0716A",
     success="#6CC490",
     foreground="#FFFFFF",
-    background=_PURE_BLACK,
-    surface=_PURE_BLACK,
-    panel=_PURE_BLACK,
-    boost=_PURE_BLACK,
+    background=BLACK_BACKGROUND,
+    surface=BLACK_SURFACE,
+    panel=BLACK_PANEL,
     dark=True,
     variables={
-        **{
-            f"{name}-{way}-{shade}": _PURE_BLACK
-            for name in _CONTAINERS
-            for way in ("lighten", "darken")
-            for shade in _SHADES
-        },
-        "surface-active": _PURE_BLACK,
-        "footer-background": _PURE_BLACK,
-        "scrollbar-background": _PURE_BLACK,
-        "scrollbar-background-hover": _PURE_BLACK,
-        "scrollbar-background-active": _PURE_BLACK,
-        "scrollbar-corner-color": _PURE_BLACK,
-        # A thin outline keeps unfocused inputs findable on black.
+        "footer-background": BLACK_PANEL,
+        "scrollbar-background": BLACK_BACKGROUND,
+        "scrollbar-background-hover": BLACK_BACKGROUND,
+        "scrollbar-background-active": BLACK_BACKGROUND,
+        "scrollbar-corner-color": BLACK_BACKGROUND,
+        # Unfocused borders and the cursor of an unfocused table stay findable.
         "border-blurred": "#5A6573",
+        "block-cursor-blurred-background": "#2A4A66",
     },
 )
 THEMES: Final = (DARK, LIGHT, BLACK)

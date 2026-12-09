@@ -10,12 +10,13 @@ from textual.binding import Binding, BindingType
 from textual.screen import Screen
 from textual.widgets import DataTable, Footer, RichLog, Static
 
+from wingbay import labels
 from wingbay.core.commands import WingetCommand
 from wingbay.core.planner import Request
 from wingbay.models import DisplayText, ItemStatus, PlanItem, RunSummary
 from wingbay.tui.desktop import Desktop, desktop_of
 from wingbay.tui.screens.log import LogScreen
-from wingbay.tui.widgets import TitleBar
+from wingbay.tui.widgets import FitTable, TitleBar
 
 COLUMNS: Final = (("Package", "package"), ("Action", "action"), ("Result", "result"))
 
@@ -25,9 +26,9 @@ class SummaryScreen(Screen[list[Request] | None]):
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("enter", "show_log", "Log"),
-        Binding("c", "copy_command", "Copy command"),
-        Binding("o", "open_folder", "Log folder"),
-        Binding("r", "retry", "Retry failed"),
+        Binding("c", "copy_command", "Copy Command"),
+        Binding("o", "open_folder", "Log Folder"),
+        Binding("r", "retry", "Retry Failed"),
         Binding("escape", "done", "Done"),
     ]
 
@@ -47,7 +48,7 @@ class SummaryScreen(Screen[list[Request] | None]):
         yield Static("", id="summary-headline")
         yield Static("Restart Windows to finish some changes.", id="reboot-banner")
         yield Static("", id="summary-warnings")
-        table: DataTable[str] = DataTable(id="summary-items", cursor_type="row")
+        table = FitTable(id="summary-items", flex={"package": 1, "result": 2})
         yield table
         yield RichLog(id="summary-log", wrap=True, markup=False, max_lines=5000)
         yield Static("", id="summary-hint")
@@ -60,11 +61,11 @@ class SummaryScreen(Screen[list[Request] | None]):
         failed = summary.count(ItemStatus.FAILED)
         skipped = summary.count(ItemStatus.SKIPPED)
         if summary.all_succeeded:
-            headline = f"All {done} items succeeded."
+            headline = labels.SUMMARY_ALL.format(items=labels.counted(done, "Item"))
         else:
-            headline = f"{done} succeeded · {failed} failed · {skipped} skipped"
+            headline = labels.SUMMARY_COUNTS.format(done=done, failed=failed, skipped=skipped)
             if summary.cancelled:
-                headline += "  (stopped early)"
+                headline += f"  {labels.SUMMARY_STOPPED}"
         self.query_one("#summary-headline", Static).update(headline)
         self.query_one("#reboot-banner", Static).display = summary.reboot_required
         warnings = self.query_one("#summary-warnings", Static)
@@ -96,7 +97,7 @@ class SummaryScreen(Screen[list[Request] | None]):
         """Show the whole run log, as the Run screen showed it, and the hint below it."""
         summary = self.summary
         log = self.query_one("#summary-log", RichLog)
-        log.border_title = "Run log"
+        log.border_title = labels.RUN_LOG
         for line in summary.transcript:
             log.write(line)
         log.display = bool(summary.transcript)

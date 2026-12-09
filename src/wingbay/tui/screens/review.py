@@ -10,6 +10,7 @@ from textual.binding import Binding, BindingType
 from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Static
 
+from wingbay import labels
 from wingbay.core.commands import WingetCommand
 from wingbay.core.service import Proposal
 from wingbay.exceptions import PlanError
@@ -29,10 +30,10 @@ class ReviewScreen(Screen[Proposal | None]):
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("enter", "run", "Run", show=False),
-        Binding("d", "demote", "Run as user"),
-        Binding("u", "choose('user')", "Choose user"),
-        Binding("a", "choose('admin')", "Choose admin"),
-        Binding("c", "copy_command", "Copy winget command", show=False),
+        Binding("d", "demote", "Run as User"),
+        Binding("u", "choose('user')", "Choose User"),
+        Binding("a", "choose('admin')", "Choose Admin"),
+        Binding("c", "copy_command", "Copy Command", show=False),
         Binding("escape", "back", "Back"),
     ]
 
@@ -50,7 +51,7 @@ class ReviewScreen(Screen[Proposal | None]):
         """Lay out the summary, plan table, and hints."""
         yield TitleBar()
         yield Static("", id="review-summary")
-        table = PlanTable(id="plan", cursor_type="row", zebra_stripes=True)
+        table = PlanTable(id="plan", zebra_stripes=True, flex={"package": 1, "why": 2})
         yield table
         yield Static("", id="review-notes")
         yield Static("", id="review-command")
@@ -116,7 +117,9 @@ class ReviewScreen(Screen[Proposal | None]):
 
     def _show_command(self) -> None:
         item = self._highlighted()
-        text = "" if item is None else f"winget command (C copies): {WingetCommand.text(item)}"
+        text = (
+            "" if item is None else labels.REVIEW_COMMAND.format(command=WingetCommand.text(item))
+        )
         self.query_one("#review-command", Static).update(text)
 
     def action_choose(self, route: str) -> None:
@@ -157,11 +160,18 @@ class ReviewScreen(Screen[Proposal | None]):
             table.add_row(*self._cells(item), key=str(item.seq))
         if plan.items:
             table.move_cursor(row=min(row, len(plan.items) - 1))
-        counts = " · ".join(f"{len(items)} {action}" for action, items in plan.by_action().items())
-        prompts = self.proposal.expected_prompts
-        broker = "broker ready" if self.proposal.broker_ready else "no broker"
+        counts = " · ".join(
+            labels.SELECTION.format(count=len(items), action=action.label)
+            for action, items in plan.by_action().items()
+        )
+        ready = self.proposal.broker_ready
         self.query_one("#review-summary", Static).update(
-            f"{len(plan)} items: {counts}   ·   UAC prompts: {prompts} ({broker})"
+            labels.REVIEW_SUMMARY.format(
+                items=labels.counted(len(plan), "Item"),
+                counts=counts,
+                prompts=self.proposal.expected_prompts,
+                broker=labels.REVIEW_BROKER_READY if ready else labels.REVIEW_NO_BROKER,
+            )
         )
         notes = list(self.proposal.warnings)
         notes.extend(

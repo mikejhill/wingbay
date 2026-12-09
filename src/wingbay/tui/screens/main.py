@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, ClassVar, Final, cast, override
 
-from textual import events, on
+from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Vertical
@@ -21,6 +21,7 @@ from textual.widgets import (
 )
 from textual.worker import get_current_worker
 
+from wingbay import labels
 from wingbay.core.commands import WingetCommand
 from wingbay.core.pins import Pin, PinKind, PinOutcome
 from wingbay.core.planner import Request
@@ -28,7 +29,14 @@ from wingbay.core.ports import BrokerState
 from wingbay.core.service import Proposal
 from wingbay.exceptions import AppError, PinError
 from wingbay.models import DisplayText, Package, Privilege, RunSummary
-from wingbay.tui.model import HINTS, MainState, Tab, TabState
+from wingbay.tui.model import (
+    HINTS,
+    STATUS_UNKNOWN_VERSION,
+    Load,
+    MainState,
+    Tab,
+    TabState,
+)
 from wingbay.tui.screens.pin import ConfirmUnpin, PinChoice, PinDialog
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
@@ -45,16 +53,16 @@ COLUMNS: Final = (("", "mark"), ("Name", "name"), ("Id", "id"), ("Installed", "i
                   ("Status", "status"))  # fmt: skip
 # Facts are read in small batches so a plan request never waits long behind them.
 PRIVILEGE_BATCH: Final = 20
-# Below this width, Name and Id share what the fixed-width columns leave.
-WIDE: Final = 140
-FIXED_WIDTHS: Final = {"mark": 1, "installed": 9, "available": 9, "source": 7, "admin": 10,
-                       "status": 11}  # fmt: skip
-# Admin and Status fill in after the rows, so they never size to their content.
-ALWAYS_FIXED: Final = ("mark", "admin", "status")
-MIN_TEXT_WIDTH: Final = 12
+# Name and Id share the room the other columns leave, about 11 to 9.
+FLEX: Final = {"name": 11, "id": 9}
+# Admin and Status fill in after the rows, so they keep room for their widest word.
+MINIMUMS: Final = {
+    "admin": max(len(str(p)) for p in Privilege),
+    "status": len(STATUS_UNKNOWN_VERSION),
+}
 PLACEHOLDERS: Final = {
-    Tab.UPDATES: "Filter updates  (/)",
-    Tab.INSTALLED: "Filter installed packages  (/)",
+    Tab.UPDATES: labels.FILTER_UPDATES,
+    Tab.INSTALLED: labels.FILTER_INSTALLED,
     Tab.SEARCH: "Search the sources, then press Enter",
 }
 PINS: Final = "pins"
@@ -66,6 +74,19 @@ EMPTY: Final = {
     Tab.UPDATES: "Everything is up to date.",
     Tab.INSTALLED: "No installed packages found.",
     Tab.SEARCH: "Type a search and press Enter.",
+}
+# Shown in place of the empty text until a tab's list has loaded.
+LOADING: Final = {
+    Tab.UPDATES: "Loading updates…",
+    Tab.INSTALLED: "Loading installed packages…",
+    Tab.SEARCH: "Searching the sources…",
+}
+LOADING_PINS: Final = "Loading pins…"
+BROKER: Final = {
+    BrokerState.READY: labels.BROKER_READY,
+    BrokerState.NOT_INSTALLED: labels.BROKER_MISSING,
+    BrokerState.HASH_MISMATCH: labels.BROKER_OUTDATED,
+    BrokerState.UNSUPPORTED: labels.BROKER_UNSUPPORTED,
 }
 
 
@@ -82,15 +103,15 @@ class MainScreen(Screen[None]):
         Binding("f5,ctrl+r", "refresh", "Refresh"),
         Binding("p", "pin", "Pin"),
         Binding("P", "unpin", "Unpin", show=False),
-        Binding("c", "copy_command", "Copy winget command", show=False),
+        Binding("c", "copy_command", "Copy Command", show=False),
         Binding("1", "show_tab('updates')", "Updates", show=False),
         Binding("2", "show_tab('installed')", "Installed", show=False),
         Binding("3", "show_tab('search')", "Search", show=False),
         Binding("4", "show_tab('pins')", "Pins", show=False),
         Binding("escape", "leave_filter", "Back", show=False),
         # Priority, so Tab switches views from the filter box too, not focus.
-        Binding("tab", "cycle_tab(1)", "Next view", show=False, priority=True),
-        Binding("shift+tab", "cycle_tab(-1)", "Previous view", show=False, priority=True),
+        Binding("tab", "cycle_tab(1)", "Next View", show=False, priority=True),
+        Binding("shift+tab", "cycle_tab(-1)", "Previous View", show=False, priority=True),
     ]
 
     def __init__(self) -> None:
@@ -100,10 +121,10 @@ class MainScreen(Screen[None]):
         self._loading = False
         # Row keys shown in each table, in order, with the mark each shows.
         self._shown: dict[Tab, dict[str, str]] = {tab: {} for tab in Tab}
-        self._widths: dict[str, int | None] | None = None
         self.pins: list[Pin] = []
         self.pin_selection: set[str] = set()
         self._pin_error: str | None = None
+        self._pins_load = Load.LOADING
 
     @property
     def wingbay(self) -> WingbayApp:
@@ -118,20 +139,22 @@ class MainScreen(Screen[None]):
             for tab in Tab:
                 with TabPane(tab.label, id=tab.value), Vertical():
                     yield Input(placeholder=PLACEHOLDERS[tab], id=f"filter-{tab.value}")
-                    table = PackageTable(
-                        id=f"table-{tab.value}", cursor_type="row", zebra_stripes=True
+                    yield PackageTable(
+                        id=f"table-{tab.value}", zebra_stripes=True, flex=FLEX, minimums=MINIMUMS
                     )
-                    yield table
-                    yield Static(EMPTY[tab], id=f"empty-{tab.value}", classes="empty")
+                    yield Static(self._empty_text(tab), id=f"empty-{tab.value}", classes="empty")
             with TabPane("Pins", id=PINS), Vertical():
-                yield PackageTable(id="table-pins", cursor_type="row", zebra_stripes=True)
-                yield Static(NO_PINS, id="empty-pins", classes="empty")
+                yield PackageTable(id="table-pins", zebra_stripes=True, flex=FLEX)
+                yield Static(LOADING_PINS, id="empty-pins", classes="empty")
         yield Static("", id="status")
         yield Footer()
 
     def on_mount(self) -> None:
         """Set up columns, then load packages in the background."""
-        self._fit_columns(self.app.size.width)
+        for tab in Tab:
+            table = self._table(tab)
+            for label, key in COLUMNS:
+                table.add_column(label, key=key)
         pins = self._pin_table()
         for label, key in PIN_COLUMNS:
             pins.add_column(label, key=key)
@@ -146,7 +169,9 @@ class MainScreen(Screen[None]):
             return
         self._loading = True
         for tab in (Tab.UPDATES, Tab.INSTALLED):
+            self.state[tab].start_loading()
             self._table(tab).loading = True
+            self._render_empty(tab)
         self._show_status("Loading packages…")
         self.run_worker(self._load, thread=True, exclusive=True, group="load")
 
@@ -323,7 +348,9 @@ class MainScreen(Screen[None]):
         """Run a search, or move from the filter to the table."""
         tab = self._tab_of(event.input)
         if tab is Tab.SEARCH and event.value.strip():
+            self.state[tab].start_loading()
             self._table(tab).loading = True
+            self._render_empty(tab)
             self._show_status(f"Searching for {event.value.strip()}…")
             self.run_worker(
                 lambda: self._search(event.value),
@@ -336,12 +363,6 @@ class MainScreen(Screen[None]):
     @on(TabbedContent.TabActivated)
     def _tab_changed(self, _event: TabbedContent.TabActivated) -> None:
         self._show_status()
-
-    def on_resize(self, event: events.Resize) -> None:
-        """Refit the columns so Admin and Status stay visible on narrow terminals."""
-        if self._fit_columns(event.size.width):
-            for tab in Tab:
-                self._render_tab(tab, rebuild=True)
 
     @on(DataTable.RowHighlighted)
     def _row_highlighted(self, _event: DataTable.RowHighlighted) -> None:
@@ -418,6 +439,7 @@ class MainScreen(Screen[None]):
     def _pins_loaded(self, pins: list[Pin], error: str | None) -> None:
         self.pins = pins
         self._pin_error = error
+        self._pins_load = Load.LOADED if error is None else Load.FAILED
         keys = {self.pin_key(pin) for pin in pins}
         self.pin_selection &= keys
         self._render_pins()
@@ -461,9 +483,14 @@ class MainScreen(Screen[None]):
 
     def _load_failed(self, message: str) -> None:
         self._loading = False
+        error = f"Cannot read packages: {DisplayText.clean(message, limit=300)}"
         for tab in (Tab.UPDATES, Tab.INSTALLED):
+            self.state[tab].failed(f"{error}. Press F5 to try again.")
             self._table(tab).loading = False
-        self._error(f"Cannot read packages: {message}")
+            self._render_empty(tab)
+        if self._pins_load is not Load.LOADED:
+            self._pins_loaded([], "the package list did not load")
+        self._error(error)
         self._show_status("Press F5 to try again.")
 
     def _searched(self, packages: list[Package]) -> None:
@@ -474,8 +501,11 @@ class MainScreen(Screen[None]):
         self._load_privileges(Tab.SEARCH)
 
     def _search_failed(self, message: str) -> None:
+        error = f"Search failed: {DisplayText.clean(message, limit=300)}"
+        self.state[Tab.SEARCH].failed(error)
         self._table(Tab.SEARCH).loading = False
-        self._error(f"Search failed: {message}")
+        self._render_empty(Tab.SEARCH)
+        self._error(error)
 
     def _load_privileges(self, *tabs: Tab) -> None:
         """Start reading the Admin column for ``tabs`` in the background."""
@@ -551,13 +581,25 @@ class MainScreen(Screen[None]):
                 shown[package.id] = state.mark(package)
             if current is not None and current.id in shown:
                 table.move_cursor(row=table.get_row_index(current.id))
-        empty = self.query_one(f"#empty-{tab.value}", Static)
-        empty.display = not visible and not table.loading
-        if state.query and not visible:
-            empty.update(f"No packages match “{DisplayText.clean(state.query, limit=40)}”.")
-        else:
-            empty.update(EMPTY[tab])
+        self._render_empty(tab)
         self._show_status()
+
+    def _empty_text(self, tab: Tab) -> str:
+        """What a tab says with no rows: loading, its error, no match, or empty."""
+        state = self.state[tab]
+        if state.load is Load.FAILED:
+            return state.error
+        if state.load is Load.LOADING or (state.load is Load.IDLE and tab is not Tab.SEARCH):
+            return LOADING[tab]
+        if state.query and tab is not Tab.SEARCH:
+            return f"No packages match “{DisplayText.clean(state.query, limit=40)}”."
+        return EMPTY[tab]
+
+    def _render_empty(self, tab: Tab) -> None:
+        """Show the tab's empty text when it shows no rows."""
+        empty = self.query_one(f"#empty-{tab.value}", Static)
+        empty.update(self._empty_text(tab))
+        empty.display = self._table(tab).row_count == 0
 
     def _render_pins(self) -> None:
         """Show the pins, with names and versions from the installed list."""
@@ -580,9 +622,10 @@ class MainScreen(Screen[None]):
         if current is not None and self.pin_key(current) in {self.pin_key(p) for p in self.pins}:
             table.move_cursor(row=table.get_row_index(self.pin_key(current)))
         empty = self.query_one("#empty-pins", Static)
-        empty.update(
-            f"Pins are unavailable: {self._pin_error}" if self._pin_error is not None else NO_PINS
-        )
+        if self._pin_error is not None:
+            empty.update(f"Pins are unavailable: {self._pin_error}")
+        else:
+            empty.update(LOADING_PINS if self._pins_load is Load.LOADING else NO_PINS)
         empty.display = not self.pins
         self._show_status()
 
@@ -607,48 +650,16 @@ class MainScreen(Screen[None]):
         if message is None and self._loading:
             message = "Loading packages…"
         if message is None and self._on_pins():
-            count = len(self.pins)
-            message = (
-                f"{count} pin{'s' if count != 1 else ''}  ·  {len(self.pin_selection)} selected"
-                "  ·  P unpins  ·  p or Enter changes the pin"
+            message = labels.PINS_STATUS.format(
+                pins=labels.counted(len(self.pins), "Pin"), selected=len(self.pin_selection)
             )
         if message is None:
-            broker = {
-                BrokerState.READY: "broker ready: one UAC prompt per run",
-                BrokerState.NOT_INSTALLED: "no broker: admin items prompt one by one",
-                BrokerState.HASH_MISMATCH: "broker outdated: run 'wingbay broker install'",
-                BrokerState.UNSUPPORTED: "broker unsupported here",
-            }[self._broker]
             tab = self._tab()
             highlighted = self._highlighted(tab)
             hint = HINTS.get(self.state[tab].status(highlighted)) if highlighted else None
-            shown = len(self.state[tab].visible())
-            message = hint or f"{self.state.summary()}  ·  {shown} shown  ·  {broker}"
+            shown = labels.SHOWN.format(count=len(self.state[tab].visible()))
+            message = hint or f"{self.state.summary()}  ·  {shown}  ·  {BROKER[self._broker]}"
         self.query_one("#status", Static).update(message)
-
-    @staticmethod
-    def column_widths(width: int) -> dict[str, int | None]:
-        """Column widths for a terminal ``width``; None sizes a column to its content."""
-        if width >= WIDE:
-            return {key: FIXED_WIDTHS[key] if key in ALWAYS_FIXED else None for _, key in COLUMNS}
-        padding = 2 * len(COLUMNS) + 2  # cell padding plus the scrollbar
-        room = max(2 * MIN_TEXT_WIDTH, width - sum(FIXED_WIDTHS.values()) - padding)
-        name = max(MIN_TEXT_WIDTH, room * 11 // 20)
-        return {**FIXED_WIDTHS, "name": name, "id": max(MIN_TEXT_WIDTH, room - name)}
-
-    def _fit_columns(self, width: int) -> bool:
-        """Set the columns for ``width``; return True when they changed."""
-        widths = self.column_widths(width)
-        if widths == self._widths:
-            return False
-        self._widths = widths
-        for tab in Tab:
-            table = self._table(tab)
-            table.clear(columns=True)
-            self._shown[tab].clear()
-            for label, key in COLUMNS:
-                table.add_column(label, key=key, width=widths[key])
-        return True
 
     # Lookups
 

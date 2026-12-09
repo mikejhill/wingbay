@@ -7,6 +7,7 @@ from typing import ClassVar
 from textual.app import App
 from textual.binding import Binding, BindingType
 
+from wingbay import labels
 from wingbay.core.service import PackageService
 from wingbay.tui.desktop import Desktop
 from wingbay.tui.screens.help import HelpScreen
@@ -46,7 +47,7 @@ class WingbayApp(App[int]):
         """Apply the configured theme and show the main screen."""
         self.theme = BY_SETTING.get(self._theme_setting, DARK.name)
         if self.demo:
-            self.sub_title = "demo · synthetic packages, nothing changes"
+            self.sub_title = labels.DEMO_SUBTITLE
         self.push_screen(MainScreen())
 
     def action_help(self) -> None:

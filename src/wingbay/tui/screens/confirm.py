@@ -11,6 +11,7 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
+from wingbay import labels
 from wingbay.models import DisplayText
 
 SHOWN_NAMES: Final = 8
@@ -25,9 +26,9 @@ class ConfirmUninstall(ModalScreen[bool]):
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "answer(False)", "Keep them"),
+        Binding("escape", "answer(False)", "Keep Them"),
         Binding("n", "answer(False)", "No", show=False),
-        Binding("y", "answer(True)", "Yes, uninstall"),
+        Binding("y", "answer(True)", "Yes, Uninstall"),
     ]
 
     def __init__(self, names: list[str]) -> None:
@@ -43,14 +44,14 @@ class ConfirmUninstall(ModalScreen[bool]):
             shown.append(f"  … and {count - SHOWN_NAMES} more")
         with Vertical(id="confirm-dialog"):
             yield Static(
-                f"Uninstall {count} package{'s' if count != 1 else ''}?",
+                labels.UNINSTALL_TITLE.format(packages=labels.counted(count, "Package")),
                 id="confirm-banner",
             )
             yield Static("\n".join(shown), id="confirm-names")
             yield Static("This removes the programs from this PC.", id="confirm-detail")
             with Horizontal(id="confirm-buttons"):
-                yield Button("No, keep them", id="no", variant="primary")
-                yes = Button("Yes, uninstall (Y)", id="yes", variant="error")
+                yield Button(labels.KEEP_PACKAGES, id="no", variant="primary")
+                yes = Button(labels.CONFIRM_UNINSTALL, id="yes", variant="error")
                 yes.can_focus = False
                 yield yes
 
