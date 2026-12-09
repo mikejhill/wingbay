@@ -9,17 +9,23 @@ import re
 import threading
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import override
 
 import pytest
+from rich.cells import cell_len
 from textual.pilot import Pilot
 from textual.screen import Screen
-from textual.widgets import DataTable, Input, Static, TabbedContent
+from textual.widget import Widget
+from textual.widgets import Button, DataTable, Input, RadioButton, Static, TabbedContent
+from textual.widgets._tabbed_content import ContentTab
+from textual.widgets.data_table import ColumnKey
 from textual.worker import WorkerCancelled
 
 from tests.support.builders import package
 from tests.support.desktop import RecordingDesktop
+from tests.support.title_case import TitleCase
 from wingbay.__main__ import Application
 from wingbay.backend.fake import (
     FakeBrokerGateway,
@@ -34,6 +40,7 @@ from wingbay.cli import Cli, ExitCode, Parser
 from wingbay.core.pins import PinKind
 from wingbay.core.ports import BrokerState, ProgressSink
 from wingbay.core.service import PackageService
+from wingbay.exceptions import AppError
 from wingbay.models import (
     Action,
     DisplayText,
@@ -55,6 +62,7 @@ from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.summary import SummaryScreen
 from wingbay.tui.themes import BLACK, DARK, LIGHT
+from wingbay.tui.widgets import FitTable
 
 pytestmark = pytest.mark.ux
 
@@ -185,6 +193,85 @@ async def test_ux_01_first_frame_and_background_load() -> None:
         assert table.row_count > 0
 
 
+class NoUpdatesCatalog(GatedCatalog):
+    """A gated catalog whose installed packages are all up to date."""
+
+    @override
+    def installed(self) -> list[Package]:
+        return [replace(p, available_version=None) for p in super().installed()]
+
+
+class BrokenCatalog(FakeCatalog):
+    """A catalog that cannot read the installed packages."""
+
+    @override
+    def installed(self) -> list[Package]:
+        msg = "the WinGet module did not answer"
+        raise AppError(msg)
+
+
+def empty_text(app: WingbayApp, view: str) -> str | None:
+    """The empty-state text a view shows, or None when it is hidden."""
+    empty = main_screen(app).query_one(f"#empty-{view}", Static)
+    return str(empty.render()) if empty.display else None
+
+
+async def test_ux_01_lists_say_loading_until_they_load() -> None:
+    rig = Rig()
+    catalog = NoUpdatesCatalog(rig.world)
+    rig.app = WingbayApp(PackageService(catalog, rig.runner, rig.gateway), demo=True)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        try:
+            await pilot.pause()
+            table = main_screen(rig.app).query_one("#table-updates", DataTable)
+            await wait_for(pilot, lambda: table.loading, then_settle=False)
+            assert empty_text(rig.app, "updates") == "Loading updates…"
+            assert empty_text(rig.app, "installed") == "Loading installed packages…"
+            assert empty_text(rig.app, "pins") == "Loading pins…"
+            assert empty_text(rig.app, "search") == "Type a search and press Enter."
+        finally:
+            catalog.gate.set()
+        await settle(pilot)
+        assert empty_text(rig.app, "updates") == "Everything is up to date."
+        assert empty_text(rig.app, "installed") is None, "installed rows are shown"
+        assert empty_text(rig.app, "pins") is not None
+        assert "Loading" not in (empty_text(rig.app, "pins") or "")
+
+
+async def test_ux_01_a_failed_load_keeps_its_error() -> None:
+    world = FakeWorld.generate(10)
+    service = PackageService(BrokenCatalog(world), FakeRunner(world), FakeBrokerGateway(world))
+    app = WingbayApp(service, demo=True)
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        for view in ("updates", "installed"):
+            text = empty_text(app, view) or ""
+            assert text.startswith("Cannot read packages: the WinGet module did not answer")
+            assert "F5" in text
+        assert "unavailable" in (empty_text(app, "pins") or "")
+
+
+async def test_ux_01_a_failed_search_keeps_its_error() -> None:
+    world = FakeWorld.generate(10)
+
+    class BrokenSearch(FakeCatalog):
+        @override
+        def search(self, query: str) -> list[Package]:
+            msg = "no source answered"
+            raise AppError(msg)
+
+    service = PackageService(BrokenSearch(world), FakeRunner(world), FakeBrokerGateway(world))
+    app = WingbayApp(service, demo=True)
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("3", "slash", *"contoso", "enter")
+        await settle(pilot)
+        assert empty_text(app, "search") == "Search failed: no source answered"
+
+
 # UX-02
 
 
@@ -266,7 +353,7 @@ async def test_ux_04_one_prompt_and_review_count() -> None:
         brokered = [i for i in plan.admin_items if i.package.source == "winget"]
         assert brokered, "the synthetic world has admin items for the broker"
         expected = review.proposal.expected_prompts
-        assert f"UAC prompts: {expected}" in static_text(rig.app, "#review-summary")
+        assert f"UAC Prompts: {expected}" in static_text(rig.app, "#review-summary")
         await pilot.press("enter")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         alone = len(plan.admin_items) - len(brokered)
@@ -524,24 +611,27 @@ async def test_ux_13_every_theme_legible(theme: str) -> None:
         assert rig.app.theme == NEXT_THEME[theme], "T cycles dark, light, black"
 
 
-async def test_ux_13_black_theme_has_no_grey_backgrounds() -> None:
+async def test_ux_13_black_theme_keeps_black_and_separates_its_parts() -> None:
     rig = Rig()
 
     async with rig.app.run_test(size=SIZE) as pilot:
         rig.app.theme = BLACK.name
         await settle(pilot)
         variables = rig.app.theme_variables
-        containers = [
-            name
-            for name in variables
-            if name.split("-")[0] in {"background", "surface", "panel", "boost"}
-            or name in {"footer-background", "scrollbar-background", "surface-active"}
-        ]
-        grey = {n: variables[n] for n in containers if variables[n][:7].upper() != "#000000"}
-        assert not grey, f"black theme containers that are not black: {grey}"
+        assert variables["background"].upper() == "#000000"
+        lifted = {n: variables[n].upper() for n in ("surface", "panel", "footer-background")}
+        for name, color in lifted.items():
+            assert "#0D0D0D" <= color[:7] <= "#161616", f"{name} is {color}, not near-black"
+        assert Contrast.ratio(variables["border-blurred"], "#000000") >= 3, "borders show"
+        for cursor in ("block-cursor-background", "block-cursor-blurred-background"):
+            assert Contrast.ratio(variables[cursor][:7], "#000000") >= 2, f"{cursor} shows"
         table = main_screen(rig.app).query_one("#table-updates", DataTable)
         assert table.has_focus
+        assert table.styles.background.hex == "#000000", "table rows stay pure black"
         assert table.styles.background_tint.a == 0, "focus must not tint the table grey"
+        assert table.styles.border_top[1].hex == variables["primary"].upper(), "focus shows"
+        await pilot.press("slash")
+        assert table.styles.border_top[1].hex == variables["border-blurred"].upper()
 
 
 class Contrast:
@@ -586,9 +676,9 @@ async def test_ux_14_missing_broker_is_announced_before_the_run() -> None:
 
     async with rig.app.run_test(size=SIZE) as pilot:
         await settle(pilot)
-        assert "admin items prompt one by one" in static_text(rig.app, "#status")
+        assert "Admin Items Prompt One by One" in static_text(rig.app, "#status")
         await open_review(pilot, "a")
-        assert "(no broker)" in static_text(rig.app, "#review-summary")
+        assert "(No Broker)" in static_text(rig.app, "#review-summary")
 
 
 # UX-15
@@ -613,7 +703,7 @@ async def test_ux_15_demo_is_labelled() -> None:
 
     async with rig.app.run_test(size=SIZE) as pilot:
         await settle(pilot)
-        assert "nothing changes" in rig.app.sub_title
+        assert "Nothing Changes" in rig.app.sub_title
 
 
 # UX-16
@@ -676,7 +766,7 @@ async def test_ux_17_winget_command_can_be_copied_everywhere() -> None:
         assert rig.desktop.copied[-1].startswith("winget upgrade --exact --id ")
 
         review = await open_review(pilot, "space")
-        assert static_text(rig.app, "#review-command").startswith("winget command (C copies):")
+        assert static_text(rig.app, "#review-command").startswith("WinGet Command (C Copies):")
         await pilot.press("c")
         item = review.proposal.plan.items[0]
         assert rig.desktop.copied[-1].startswith(f"winget upgrade --exact --id {item.package.id}")
@@ -830,7 +920,7 @@ async def test_ux_20_bulk_pin_reports_each_failure() -> None:
         await pilot.pause()
         dialog = rig.app.screen
         assert isinstance(dialog, PinDialog)
-        assert "Pin 2 packages" in static_text(rig.app, "#pin-banner")
+        assert "Pin 2 Packages" in static_text(rig.app, "#pin-banner")
         await pilot.press("2", "enter")  # Blocking
         await settle(pilot)
 
@@ -853,3 +943,124 @@ async def test_ux_20_escape_pins_nothing() -> None:
         await settle(pilot)
 
         assert rig.pins.pins() == before
+
+
+# UX-21
+
+
+def assert_columns_fit(table: FitTable, keys: Sequence[str]) -> None:
+    """Every value in ``keys`` fits its column, and the columns span the table."""
+    for key in keys:
+        column = table.columns[ColumnKey(key)]
+        widest = max((cell_len(str(v)) for v in table.get_column(key)), default=0)
+        assert not column.auto_width
+        assert column.width >= widest, f"{key} is {column.width} wide, needs {widest}"
+    used = sum(column.get_render_width(table) for column in table.columns.values())
+    scrollbar = table.styles.scrollbar_size_vertical
+    assert table.size.width - scrollbar <= used <= table.size.width, "the table spans its width"
+
+
+@pytest.mark.parametrize("width", [120, 200])
+async def test_ux_21_run_columns_fit_status_and_detail(width: int) -> None:
+    world = FakeWorld.generate(40)
+    runner = GatedRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner)
+
+    async with rig.app.run_test(size=(width, 36)) as pilot:
+        await open_review(pilot, "a")
+        await pilot.press("enter")
+        await wait_for(pilot, runner.started.is_set, then_settle=False)
+        await pilot.pause()
+        table = rig.app.screen.query_one("#run-items", FitTable)
+        assert "running…" in [str(v) for v in table.get_column("status")]
+        assert_columns_fit(table, ["seq", "action", "route", "status", "detail"])
+        runner.release.set()
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        summary = rig.app.screen.query_one("#summary-items", FitTable)
+        assert_columns_fit(summary, ["package", "action", "result"])
+
+
+async def test_ux_21_list_columns_fit_and_refit_on_resize() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=(120, 36)) as pilot:
+        await settle(pilot)
+        table = main_screen(rig.app).query_one("#table-updates", FitTable)
+        short = ["mark", "installed", "available", "source", "admin", "status"]
+        assert_columns_fit(table, short)
+        name_at_120 = table.columns[ColumnKey("name")].width
+        await pilot.resize_terminal(200, 36)
+        await settle(pilot)
+        assert_columns_fit(table, [*short, "name", "id"])
+        assert table.columns[ColumnKey("name")].width > name_at_120, "Name takes the new room"
+        review = await open_review(pilot, "a")
+        assert_columns_fit(review.query_one("#plan", FitTable), ["seq", "action", "route"])
+
+
+# UX-22
+
+
+HEADINGS = ("#help-title", "#help-legend-title", "#pin-banner", "#confirm-banner",
+            "#review-summary", "#summary-headline", "#run-status")  # fmt: skip
+
+
+def widget_labels(widget: Widget) -> dict[str, str]:
+    """The labels one widget shows: tab, button, column header, and border title."""
+    where = f"{type(widget).__name__}#{widget.id}"
+    found: dict[str, str] = {}
+    if isinstance(widget, (ContentTab, Button, RadioButton)):
+        found[where] = str(widget.label)
+    elif isinstance(widget, DataTable) and widget.show_header:
+        for key, column in widget.columns.items():
+            found[f"{where} column {key.value}"] = column.label.plain
+    if widget.border_title is not None:
+        found[f"{where} border"] = str(widget.border_title)
+    return found
+
+
+def label_problems(app: WingbayApp) -> dict[str, list[str]]:
+    """Labels on the current screen that are not Title Case, by where they are."""
+    screen = app.screen
+    found: dict[str, str] = {"sub-title": app.sub_title}
+    for name, active in screen.active_bindings.items():
+        # Only keys WinGBay's classes declare; Textual's built-in keys keep its wording.
+        owner = type(active.node)
+        ours = owner.__module__.startswith("wingbay")
+        if ours and active.binding in vars(owner).get("BINDINGS", []):
+            found[f"key {name}"] = active.binding.description
+    for widget in screen.query("*"):
+        found.update(widget_labels(widget))
+    for selector in HEADINGS:
+        for heading in screen.query(selector):
+            if heading.display and isinstance(heading, Static):
+                found[selector] = str(heading.render())
+    return {where: p for where, text in found.items() if (p := TitleCase.problems(text))}
+
+
+async def test_ux_22_labels_are_title_case_on_every_screen() -> None:
+    rig = Rig(broker=BrokerState.NOT_INSTALLED)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        seen: list[str] = []
+
+        async def check(*keys: str) -> None:
+            await pilot.press(*keys)
+            await settle(pilot)
+            seen.append(type(rig.app.screen).__name__)
+            assert label_problems(rig.app) == {}, f"after {keys} on {seen[-1]}"
+
+        for view in "1234":
+            await check(view)
+        await check("question_mark")
+        await check("escape", "1", "p")
+        await check("escape")
+        await check("4", "P")
+        await check("escape", "2", "space", "enter")
+        await check("enter")
+        await check("escape", "escape", "n", "1", "a", "enter")
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        await check()
+        assert {"HelpScreen", "PinDialog", "ConfirmUnpin", "ReviewScreen"} <= set(seen)
+        assert {"ConfirmUninstall", "SummaryScreen"} <= set(seen)

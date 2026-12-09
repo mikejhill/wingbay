@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
-from typing import ClassVar
+from collections.abc import Mapping, Sequence
+from typing import ClassVar, Final, Self, override
 
+from rich.cells import cell_len
+from rich.text import Text, TextType
+from textual import events
 from textual.binding import Binding, BindingType
 from textual.content import Content
+from textual.geometry import Size
 from textual.widgets import DataTable, Static
+from textual.widgets.data_table import ColumnKey, CursorType, RowKey
+
+# A flexible column never shrinks below this, so a name stays recognizable.
+MIN_FLEX: Final = 12
 
 
 class TitleBar(Static):
@@ -42,13 +51,178 @@ class TitleBar(Static):
         return content
 
 
-class PackageTable(DataTable[str]):
+class ColumnFit:
+    """Column widths from content: short columns fit their text, flexible ones fill the rest."""
+
+    @staticmethod
+    def widths(
+        natural: Sequence[int], weights: Sequence[int], room: int, *, floor: int = MIN_FLEX
+    ) -> list[int]:
+        """Text widths for columns that want ``natural`` cells, within ``room`` cells.
+
+        Columns with weight 0 always get their natural width. Columns with a
+        positive weight share what is left: extra room is split by weight, and
+        when room is short they shrink, the widest first, never below ``floor``
+        (or their natural width, when that is smaller).
+        """
+        widths = list(natural)
+        flex = [i for i, weight in enumerate(weights) if weight > 0]
+        if not flex:
+            return widths
+        left = room - sum(n for n, weight in zip(natural, weights, strict=True) if weight <= 0)
+        wanted = sum(natural[i] for i in flex)
+        if left >= wanted:
+            ColumnFit._share(widths, flex, weights, left - wanted)
+            return widths
+        floors = {i: min(natural[i], floor) for i in flex}
+        left = max(left, sum(floors.values()))
+        pending = sorted(flex, key=lambda i: natural[i])
+        # The narrowest columns keep their text while it fits a fair share.
+        while pending and natural[pending[0]] <= left // len(pending):
+            index = pending.pop(0)
+            left -= natural[index]
+        for index in pending:
+            widths[index] = floors[index]
+        ColumnFit._share(widths, pending, weights, left - sum(floors[i] for i in pending))
+        return widths
+
+    @staticmethod
+    def _share(widths: list[int], columns: list[int], weights: Sequence[int], extra: int) -> None:
+        """Add ``extra`` cells to ``columns`` by weight; the last takes the remainder."""
+        if not columns or extra <= 0:
+            return
+        total = sum(weights[i] for i in columns)
+        given = 0
+        for index in columns:
+            share = extra * weights[index] // total
+            widths[index] += share
+            given += share
+        widths[columns[-1]] += extra - given
+
+
+class FitTable(DataTable[str]):
+    """A table whose columns fit their content and whose flexible columns fill the width.
+
+    It refits after rows are added or cells change, and when it is resized,
+    so a status that grows from ``queued`` to ``running…`` is never cut.
+    """
+
+    def __init__(  # noqa: PLR0913 - mirrors the DataTable options the screens use
+        self,
+        *,
+        flex: Mapping[str, int] | None = None,
+        minimums: Mapping[str, int] | None = None,
+        cursor_type: CursorType = "row",
+        zebra_stripes: bool = False,
+        show_header: bool = True,
+        id: str | None = None,  # noqa: A002 - Textual's name for it
+        classes: str | None = None,
+    ) -> None:
+        super().__init__(
+            cursor_type=cursor_type,
+            zebra_stripes=zebra_stripes,
+            show_header=show_header,
+            id=id,
+            classes=classes,
+        )
+        self.flex: dict[str, int] = dict(flex or {})
+        self.minimums: dict[str, int] = dict(minimums or {})
+        self._fit_pending = False
+
+    @override
+    def add_row(
+        self,
+        *cells: str,
+        height: int | None = 1,
+        key: str | None = None,
+        label: TextType | None = None,
+    ) -> RowKey:
+        row = super().add_row(*cells, height=height, key=key, label=label)
+        self.refit()
+        return row
+
+    @override
+    def update_cell(
+        self,
+        row_key: RowKey | str,
+        column_key: ColumnKey | str,
+        value: str,
+        *,
+        update_width: bool = False,
+    ) -> None:
+        super().update_cell(row_key, column_key, value, update_width=update_width)
+        self.refit()
+
+    @override
+    def clear(self, columns: bool = False) -> Self:
+        super().clear(columns)
+        self.refit()
+        return self
+
+    def on_resize(self, _event: events.Resize) -> None:
+        """Refit to the new width."""
+        self.fit()
+
+    def on_show(self) -> None:
+        """Refit when a hidden tab comes back on screen."""
+        self.refit()
+
+    def refit(self) -> None:
+        """Fit the columns once the current batch of changes is done."""
+        if not self._fit_pending and self.is_mounted:
+            self._fit_pending = True
+            self.call_later(self.fit)
+
+    def natural_widths(self) -> list[int]:
+        """The cells each column needs to show its label and every value in full."""
+        widths: list[int] = []
+        for column in self.ordered_columns:
+            values = (self._width_of(value) for value in self.get_column(column.key))
+            key = str(column.key.value)
+            widths.append(max(self.minimums.get(key, 0), column.label.cell_len, *values, 0))
+        return widths
+
+    def room(self) -> int:
+        """Cells available for column text, after padding and a needed scrollbar."""
+        columns = len(self.columns)
+        header = self.header_height if self.show_header else 0
+        scrollbar = (
+            self.styles.scrollbar_size_vertical if self.row_count + header > self.size.height else 0
+        )
+        padding = 2 * self.cell_padding * columns
+        return self.size.width - scrollbar - padding
+
+    def fit(self) -> None:
+        """Set every column's width from its content and the table's width now."""
+        self._fit_pending = False
+        columns = self.ordered_columns
+        if not columns or self.size.width <= 0:
+            return
+        weights = [self.flex.get(str(column.key.value), 0) for column in columns]
+        widths = ColumnFit.widths(self.natural_widths(), weights, self.room())
+        if all(not c.auto_width and c.width == w for c, w in zip(columns, widths, strict=True)):
+            return
+        for column, width in zip(columns, widths, strict=True):
+            column.width = width
+            column.auto_width = False
+        # DataTable caches rendered rows by width; drop them so the new widths show.
+        self._clear_caches()
+        total = sum(column.get_render_width(self) for column in columns)
+        self.virtual_size = Size(total, self.virtual_size.height)
+        self.refresh()
+
+    @staticmethod
+    def _width_of(value: object) -> int:
+        return value.cell_len if isinstance(value, Text) else cell_len(str(value))
+
+
+class PackageTable(FitTable):
     """Package list: Enter opens Review."""
 
     BINDINGS: ClassVar[list[BindingType]] = [Binding("enter", "select_cursor", "Review")]
 
 
-class PlanTable(DataTable[str]):
+class PlanTable(FitTable):
     """Plan list on Review: Enter runs the plan."""
 
     BINDINGS: ClassVar[list[BindingType]] = [Binding("enter", "select_cursor", "Run")]

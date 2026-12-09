@@ -10,12 +10,13 @@ from textual.binding import Binding, BindingType
 from textual.screen import Screen
 from textual.widgets import DataTable, Footer, ProgressBar, RichLog, Static
 
+from wingbay import labels
 from wingbay.core.commands import WingetCommand
 from wingbay.core.ports import CancelToken, Progress
 from wingbay.core.service import Proposal
 from wingbay.exceptions import AppError
 from wingbay.models import DisplayText, ItemStatus, RunSummary
-from wingbay.tui.widgets import TitleBar
+from wingbay.tui.widgets import FitTable, TitleBar
 
 if TYPE_CHECKING:
     from wingbay.tui.app import WingbayApp
@@ -35,7 +36,7 @@ class RunScreen(Screen[RunSummary | None]):
     """Run the plan in a worker thread and show progress."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("c", "cancel", "Cancel after current"),
+        Binding("c", "cancel", "Cancel After Current"),
         Binding("l", "toggle_log", "Log"),
         Binding("q", "hold", "Quit", show=False, priority=True),
         Binding("escape", "hold", "Back", show=False),
@@ -61,7 +62,11 @@ class RunScreen(Screen[RunSummary | None]):
         yield TitleBar()
         yield Static("", id="run-status")
         yield ProgressBar(total=len(self.proposal.plan), show_eta=False, id="run-progress")
-        table: DataTable[str] = DataTable(id="run-items", cursor_type="row")
+        table = FitTable(
+            id="run-items",
+            flex={"package": 1, "detail": 2},
+            minimums={"status": max(len(text) for text in STATUS_TEXT.values())},
+        )
         yield table
         yield RichLog(id="run-log", wrap=True, markup=False, max_lines=2000)
         yield Footer()
@@ -82,8 +87,11 @@ class RunScreen(Screen[RunSummary | None]):
                 key=str(item.seq),
             )
         prompts = self.proposal.expected_prompts
-        hint = f"  ·  expect {prompts} UAC prompt{'s' if prompts != 1 else ''}" if prompts else ""
-        self._status(f"Running {len(self.proposal.plan)} items{hint}")
+        heading = labels.RUN_HEADING.format(items=labels.counted(len(self.proposal.plan), "Item"))
+        if prompts:
+            expect = labels.counted(prompts, "UAC Prompt")
+            heading += "  ·  " + labels.RUN_PROMPTS.format(prompts=expect)
+        self._status(heading)
         self.run_worker(self._run, thread=True, exclusive=True, group="run")
 
     # Actions
@@ -151,7 +159,9 @@ class RunScreen(Screen[RunSummary | None]):
             self._finished += 1
             self.query_one("#run-progress", ProgressBar).advance(1)
             if not self.cancel.is_cancelled:
-                self._status(f"{self._finished} of {len(self.proposal.plan)} finished")
+                self._status(
+                    labels.RUN_FINISHED.format(done=self._finished, total=len(self.proposal.plan))
+                )
 
     def _crashed(self, message: str) -> None:
         self.notify(DisplayText.clean(message), severity="error", timeout=10)

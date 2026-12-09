@@ -10,6 +10,8 @@ from textual.containers import VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
+from wingbay import labels
+
 KEYS: Final[dict[str, list[tuple[str, str]]]] = {
     "MainScreen": [
         ("Space", "select or deselect the highlighted package"),
@@ -88,13 +90,13 @@ class HelpScreen(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         """Lay out the key table."""
         with VerticalScroll(id="help-dialog"):
-            yield Static("Keys", id="help-title")
+            yield Static(labels.HELP_KEYS, id="help-title")
             table: DataTable[str] = DataTable(id="help-keys", cursor_type="none", show_header=False)
             # The dialog scrolls, not the tables, so arrow keys reach it.
             table.can_focus = False
             yield table
             if self.screen_name in LEGEND:
-                yield Static("Columns", id="help-legend-title")
+                yield Static(labels.HELP_COLUMNS, id="help-legend-title")
                 legend: DataTable[str] = DataTable(
                     id="help-legend", cursor_type="none", show_header=False
                 )

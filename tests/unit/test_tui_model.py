@@ -100,6 +100,6 @@ def test_requests_and_summary_across_tabs() -> None:
         (WIDGET.id, Action.UPGRADE),
         (GADGET.id, Action.UNINSTALL),
     ]
-    assert state.summary() == "1 upgrade · 1 uninstall"
+    assert state.summary() == "1 Upgrade · 1 Uninstall"
     state.clear_selections()
-    assert state.summary() == "nothing selected"
+    assert state.summary() == "Nothing Selected"

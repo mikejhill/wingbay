@@ -12,6 +12,7 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, RadioButton, RadioSet, Static
 
+from wingbay import labels
 from wingbay.core.pins import RANGE_PATTERN, PinKind
 from wingbay.models import DisplayText
 
@@ -62,9 +63,9 @@ class PinDialog(ModalScreen[PinChoice | None]):
     @override
     def compose(self) -> ComposeResult:
         """Lay out the packages, the three kinds, the range, and the buttons."""
-        count = len(self.names)
+        packages = labels.counted(len(self.names), "Package")
         with Vertical(id="pin-dialog"):
-            yield Static(f"Pin {count} package{'s' if count != 1 else ''}", id="pin-banner")
+            yield Static(labels.PIN_TITLE.format(packages=packages), id="pin-banner")
             yield Static(NameList.text(self.names), id="pin-names")
             with RadioSet(id="pin-kind"):
                 for number, kind in enumerate(KINDS, start=1):
@@ -77,8 +78,8 @@ class PinDialog(ModalScreen[PinChoice | None]):
             )
             yield Static("", id="pin-error")
             with Horizontal(id="pin-buttons"):
-                yield Button("Cancel", id="cancel")
-                yield Button("Pin", id="pin", variant="primary")
+                yield Button(labels.CANCEL, id="cancel")
+                yield Button(labels.PIN, id="pin", variant="primary")
 
     def on_mount(self) -> None:
         """Start on the kinds, with the range shown only for Gating."""
@@ -151,9 +152,9 @@ class ConfirmUnpin(ModalScreen[bool]):
     """Ask before removing pins; Enter or Y removes, Escape or N keeps them."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "answer(False)", "Keep pins"),
+        Binding("escape", "answer(False)", "Keep Pins"),
         Binding("n", "answer(False)", "No", show=False),
-        Binding("y", "answer(True)", "Yes, unpin"),
+        Binding("y", "answer(True)", "Yes, Unpin"),
     ]
 
     def __init__(self, names: list[str]) -> None:
@@ -163,14 +164,14 @@ class ConfirmUnpin(ModalScreen[bool]):
     @override
     def compose(self) -> ComposeResult:
         """Lay out the question, the names, and the two answers."""
-        count = len(self.names)
+        packages = labels.counted(len(self.names), "Package")
         with Vertical(id="pin-dialog"):
-            yield Static(f"Unpin {count} package{'s' if count != 1 else ''}?", id="pin-banner")
+            yield Static(labels.UNPIN_TITLE.format(packages=packages), id="pin-banner")
             yield Static(NameList.text(self.names), id="pin-names")
             yield Static("WinGet may then upgrade them with 'upgrade all'.", id="pin-detail")
             with Horizontal(id="pin-buttons"):
-                yield Button("No, keep pins", id="no")
-                yield Button("Yes, unpin (Y)", id="yes", variant="primary")
+                yield Button(labels.KEEP_PINS, id="no")
+                yield Button(labels.CONFIRM_UNPIN, id="yes", variant="primary")
 
     def on_mount(self) -> None:
         """Start on Yes: removing a pin is easy to undo."""
