@@ -12,7 +12,7 @@ extensions:
   supersedes: []
 ---
 
-# ADR-0014: Read Pins From the WinGet Pin Store
+# ADR-0014: Read Pins from the WinGet Pin Store
 
 ## Context and Problem Statement
 

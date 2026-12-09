@@ -12,7 +12,7 @@ extensions:
   supersedes: []
 ---
 
-# ADR-0006: Test in Layers With a 90% Coverage Floor
+# ADR-0006: Test in Layers with a 90% Coverage Floor
 
 ## Context and Problem Statement
 
