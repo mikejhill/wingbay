@@ -172,7 +172,7 @@ A settings file in the old location, `%APPDATA%\WinGBay\config.toml`, moves to t
 unknown = "user"
 
 [ui]
-# "dark", "light", or "black" (pure black for OLED screens).
+# "dark", "light", or "black" (black background for OLED screens).
 theme = "dark"
 
 [broker]

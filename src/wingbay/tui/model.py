@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Final
 
+from wingbay import labels
 from wingbay.core.planner import Request
 from wingbay.core.selection import Selection
 from wingbay.models import Action, Package, Privilege
@@ -21,6 +22,15 @@ HINTS: Final = {
     STATUS_UNKNOWN_VERSION: "Unknown installed version: WinGet cannot compare versions, "
     "so A and I skip it; Space still selects it.",
 }
+
+
+class Load(StrEnum):
+    """Where a list is in loading: never asked, on its way, shown, or failed."""
+
+    IDLE = "idle"
+    LOADING = "loading"
+    LOADED = "loaded"
+    FAILED = "failed"
 
 
 class Tab(StrEnum):
@@ -57,6 +67,18 @@ class TabState:
     packages: list[Package] = field(default_factory=list[Package])
     query: str = ""
     selection: Selection = field(default_factory=Selection)
+    load: Load = Load.IDLE
+    error: str = ""
+
+    def start_loading(self) -> None:
+        """Mark the list as on its way."""
+        self.load = Load.LOADING
+        self.error = ""
+
+    def failed(self, message: str) -> None:
+        """Mark the list as failed with ``message``; its old rows stay."""
+        self.load = Load.FAILED
+        self.error = message
 
     def visible(self) -> list[Package]:
         """Packages matching the filter, in list order."""
@@ -71,6 +93,8 @@ class TabState:
         """Swap in fresh rows and drop selections that no longer exist."""
         self.packages = packages
         self.selection.retain(p.id for p in packages)
+        self.load = Load.LOADED
+        self.error = ""
 
     def mark(self, package: Package) -> str:
         """The selection column text for ``package``."""
@@ -134,10 +158,10 @@ class MainState:
             state.selection.clear()
 
     def summary(self) -> str:
-        """Short text such as ``2 upgrade · 1 uninstall``."""
+        """Short text such as ``2 Upgrade · 1 Uninstall``."""
         parts = [
-            f"{len(state.selection)} {tab.action}"
+            labels.SELECTION.format(count=len(state.selection), action=tab.action.label)
             for tab, state in self.tabs.items()
             if len(state.selection)
         ]
-        return " · ".join(parts) if parts else "nothing selected"
+        return " · ".join(parts) if parts else labels.NOTHING_SELECTED

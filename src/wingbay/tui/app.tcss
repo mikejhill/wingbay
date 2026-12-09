@@ -148,15 +148,35 @@ ConfirmUninstall, HelpScreen, PinDialog, ConfirmUnpin {
     padding-top: 1;
 }
 
-/* OLED black. Textual tags the app with its theme name, and tints focused
-   widgets with the foreground color, which turns black grey. Keep every
-   background black; focus shows by the cursor and border colors instead. */
+/* OLED black. Table bodies stay pure black: Textual's grey focus tint is
+   dropped and rows sit on the background, not the surface. Separation comes
+   from the lifted header row, a border around each table that turns primary
+   blue on focus, and zebra stripes and the cursor drawn in the theme colors. */
+.-theme-wingbay-black DataTable {
+    background: $background;
+    border: round $border-blurred;
+}
+
+.-theme-wingbay-black DataTable:focus {
+    border: round $primary;
+}
+
 .-theme-wingbay-black DataTable:focus,
 .-theme-wingbay-black DataTable:focus > .datatable--header,
 .-theme-wingbay-black Input:focus,
 .-theme-wingbay-black RichLog:focus,
 .-theme-wingbay-black Button:focus {
     background-tint: $background 0%;
+}
+
+.-theme-wingbay-black #help-keys,
+.-theme-wingbay-black #help-legend {
+    background: $surface;
+    border: none;
+}
+
+.-theme-wingbay-black Tabs {
+    background: $surface;
 }
 
 #pin-dialog {

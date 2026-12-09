@@ -12,7 +12,7 @@ from enum import IntEnum
 from pathlib import Path
 from typing import TextIO
 
-from wingbay import VERSION
+from wingbay import VERSION, labels
 from wingbay.core.commands import WingetCommand
 from wingbay.core.planner import Request
 from wingbay.core.ports import BrokerState, CancelToken, Progress
@@ -247,7 +247,7 @@ class Cli:
         elif action == "uninstall":
             self._say("Removing the broker; Windows will ask for administrator approval.")
             self._broker_admin.uninstall()
-        self._say(f"Broker: {self._broker_admin.state()}")
+        self._say(f"{labels.CLI_BROKER}: {self._broker_admin.state()}")
         return ExitCode.OK
 
     def _check(self) -> ExitCode:
@@ -268,7 +268,7 @@ class Cli:
             return ExitCode.OK
         TableWriter.write(
             self._out,
-            ("What", "Path", "Exists"),
+            labels.PATH_COLUMNS,
             [(loc.name, str(loc.path), "yes" if loc.path.exists() else "no") for loc in locations],
         )
         return ExitCode.OK
@@ -368,7 +368,7 @@ class Cli:
             )
             for p in packages
         ]
-        TableWriter.write(self._out, ("Name", "Id", "Installed", "Available", "Source"), rows_text)
+        TableWriter.write(self._out, labels.LIST_COLUMNS, rows_text)
 
     def _show_plan(self, proposal: Proposal, *, as_json: bool, to_err: bool = False) -> None:
         """Print the plan with routes and the UAC prompt estimate."""
@@ -395,17 +395,17 @@ class Cli:
             for i in plan.items
         ]  # fmt: skip
         out = self._err if to_err else self._out
-        TableWriter.write(out, ("#", "Action", "Id", "Version", "Route", "Why"), rows_text)
+        TableWriter.write(out, labels.PLAN_COLUMNS, rows_text)
         for warning in proposal.warnings:
             self._say(f"Warning: {warning}", error=to_err)
         for note in (proposal.blocked_note, proposal.broker_note):
             if note is not None:
                 self._say(f"Note: {note}", error=to_err)
-        self._say(f"UAC prompts expected: {proposal.expected_prompts}", error=to_err)
+        self._say(labels.CLI_PROMPTS.format(prompts=proposal.expected_prompts), error=to_err)
 
     def _show_commands(self, proposal: Proposal, *, to_err: bool) -> None:
         """Print the plain winget command for each item."""
-        self._say("WinGet commands (run them yourself in a terminal):", error=to_err)
+        self._say(labels.CLI_COMMANDS, error=to_err)
         for item in proposal.plan.items:
             if item.route is Route.ADMIN:
                 self._say("  # needs a terminal opened as administrator", error=to_err)
@@ -437,7 +437,7 @@ class Cli:
         done = summary.count(ItemStatus.SUCCEEDED)
         failed = summary.count(ItemStatus.FAILED)
         skipped = summary.count(ItemStatus.SKIPPED)
-        self._say(f"Done: {done} succeeded, {failed} failed, {skipped} skipped.")
+        self._say(labels.CLI_DONE.format(done=done, failed=failed, skipped=skipped))
         for result in summary.results.values():
             if result.status is not ItemStatus.SUCCEEDED:
                 self._show_problem(items[result.seq], result, summary.item_logs.get(result.seq))
@@ -446,17 +446,17 @@ class Cli:
         if summary.reboot_required:
             self._say("Restart Windows to finish some changes.")
         if summary.log_dir is not None:
-            self._say(f"Logs: {summary.log_dir}")
+            self._say(f"{labels.CLI_LOGS}: {summary.log_dir}")
 
     def _show_problem(self, item: PlanItem, result: ItemResult, log: str | None) -> None:
         """Print why one item failed or was skipped, and how to retry it by hand."""
         self._say(f"{result.status}: {item.package.id}: {DisplayText.clean(result.message)}")
         meaning = None if result.exit_code is None else ExitCodes.explain(result.exit_code)
         if meaning is not None:
-            self._say(f"  meaning: {meaning}")
+            self._say(f"  {labels.CLI_MEANING}: {meaning}")
         if log is not None:
-            self._say(f"  log: {log}")
-        self._say(f"  run it yourself: {WingetCommand.text(item)}")
+            self._say(f"  {labels.CLI_LOG}: {log}")
+        self._say(f"  {labels.CLI_RUN_IT}: {WingetCommand.text(item)}")
 
     def _say(self, text: str, *, error: bool = False) -> None:
         """Write one line to stdout or stderr."""

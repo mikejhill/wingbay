@@ -41,6 +41,11 @@ class Action(StrEnum):
     UPGRADE = "upgrade"
     UNINSTALL = "uninstall"
 
+    @property
+    def label(self) -> str:
+        """The action as a Title Case label, such as ``Upgrade``."""
+        return self.value.capitalize()
+
 
 class Route(StrEnum):
     """Which identity runs a plan item."""

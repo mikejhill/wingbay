@@ -106,7 +106,7 @@ def test_upgrade_dry_run_changes_nothing() -> None:
 
     assert cli.run("upgrade", target, "--dry-run") is ExitCode.OK
     assert cli.world.installed[target].package.is_upgradable
-    assert "UAC prompts expected" in cli.out.getvalue()
+    assert "UAC Prompts Expected" in cli.out.getvalue()
 
 
 def test_upgrade_dry_run_json_plan() -> None:
@@ -132,7 +132,7 @@ def test_yes_runs_the_plan() -> None:
 
     assert cli.run("upgrade", target, "--yes") is ExitCode.OK
     assert not cli.world.installed[target].package.is_upgradable
-    assert "Done: 1 succeeded" in cli.out.getvalue()
+    assert "Done: 1 Succeeded" in cli.out.getvalue()
 
 
 def test_terminal_prompt_accepts_y() -> None:
@@ -365,7 +365,7 @@ def test_print_winget_commands_with_dry_run() -> None:
     cli.run("upgrade", target, "--dry-run", "--print-winget-commands")
 
     out = cli.out.getvalue()
-    assert "WinGet commands (run them yourself in a terminal):" in out
+    assert "WinGet Commands (Run Them Yourself in a Terminal):" in out
     assert f"winget upgrade --exact --id {target} --version" in out
 
 
@@ -392,8 +392,8 @@ def test_failures_show_reason_meaning_and_command() -> None:
     out = cli.out.getvalue()
     assert code == ExitCode.ITEMS_FAILED
     assert f"failed: {broken}: installer exit 1603" in out
-    assert "meaning: The installer hit a fatal error" in out
-    assert f"run it yourself: winget upgrade --exact --id {broken}" in out
+    assert "Meaning: The installer hit a fatal error" in out
+    assert f"Run It Yourself: winget upgrade --exact --id {broken}" in out
 
 
 def test_json_summary_carries_logs_and_meaning() -> None:
