@@ -12,7 +12,7 @@ extensions:
   supersedes: []
 ---
 
-# ADR-0004: Route Each Item to User or Admin From Installer Facts
+# ADR-0004: Route Each Item to User or Admin from Installer Facts
 
 ## Context and Problem Statement
 

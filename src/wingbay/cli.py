@@ -6,11 +6,11 @@ import argparse
 import json
 import logging
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
-from typing import TextIO
+from typing import TextIO, override
 
 from wingbay import VERSION, labels
 from wingbay.core.commands import WingetCommand
@@ -76,82 +76,178 @@ class Location:
     path: Path
 
 
+class CliText:
+    """Casing for values the CLI shows people; JSON output keeps the raw values."""
+
+    MINOR: frozenset[str] = frozenset(
+        {
+            "a",
+            "an",
+            "and",
+            "as",
+            "at",
+            "but",
+            "by",
+            "for",
+            "from",
+            "in",
+            "into",
+            "nor",
+            "of",
+            "on",
+            "or",
+            "per",
+            "the",
+            "to",
+            "via",
+            "with",
+        }
+    )
+
+    @classmethod
+    def value(cls, text: object) -> str:
+        """A product-defined value in Title Case: ``not installed`` becomes ``Not Installed``."""
+        words = str(text).split(" ")
+        last = len(words) - 1
+        return " ".join(
+            word if (0 < i < last and word in cls.MINOR) else word[:1].upper() + word[1:]
+            for i, word in enumerate(words)
+        )
+
+    @staticmethod
+    def sentence(text: object) -> str:
+        """A hint or reason in sentence case: the first letter capitalized."""
+        value = str(text)
+        return value[:1].upper() + value[1:]
+
+
+class HelpFormatter(argparse.HelpFormatter):
+    """Argparse help with Title Case headings and a capitalized usage label."""
+
+    @override
+    def add_usage(
+        self,
+        usage: str | None,
+        actions: Iterable[argparse.Action],
+        groups: Iterable[argparse._MutuallyExclusiveGroup],
+        prefix: str | None = None,
+    ) -> None:
+        super().add_usage(usage, actions, groups, "Usage: " if prefix is None else prefix)
+
+
 class Parser:
     """Build the argument parser."""
 
     @staticmethod
     def build() -> argparse.ArgumentParser:
         """Return the parser for ``wingbay`` and ``wgb``."""
-        parser = argparse.ArgumentParser(
+        parser = Parser._parser(
             prog="wingbay",
             description="Bulk WinGet install, upgrade, and uninstall. "
             "Run without a command for the interactive view.",
         )
-        parser.add_argument("--version", action="version", version=f"wingbay {VERSION}")
+        parser.add_argument(
+            "--version",
+            action="version",
+            version=f"wingbay {VERSION}",
+            help="Show the version and exit.",
+        )
         parser.add_argument(
             "--demo",
             action="store_true",
-            help="use synthetic packages; nothing on this PC changes",
+            help="Use synthetic packages; nothing on this PC changes.",
         )
-        parser.add_argument("--config", metavar="PATH", help="settings file to use")
+        parser.add_argument("--config", metavar="PATH", help="Settings file to use.")
         parser.add_argument(
             "--log-level",
             choices=["debug", "info", "warning", "error"],
             default="warning",
-            help="diagnostics on stderr (default: warning)",
+            help="Diagnostics on stderr (default: warning).",
         )
-        commands = parser.add_subparsers(dest="command", metavar="COMMAND")
+        commands = parser.add_subparsers(dest="command", metavar="COMMAND", title="Commands")
 
-        listing = commands.add_parser("list", help="list installed packages")
-        listing.add_argument("--upgradable", action="store_true", help="only packages with updates")
-        listing.add_argument("--json", action="store_true", help="print JSON")
+        def command(name: str, text: str) -> argparse.ArgumentParser:
+            return commands.add_parser(
+                name,
+                help=text,
+                description=text,
+                formatter_class=HelpFormatter,
+                add_help=False,
+            )
 
-        search = commands.add_parser("search", help="search the configured sources")
-        search.add_argument("query")
-        search.add_argument("--json", action="store_true", help="print JSON")
+        listing = Parser._titled(command("list", "List installed packages."))
+        listing.add_argument(
+            "--upgradable", action="store_true", help="Only packages with updates."
+        )
+        listing.add_argument("--json", action="store_true", help="Print JSON.")
 
-        for name, verb in (("upgrade", "upgrade"), ("install", "install")):
-            command = commands.add_parser(name, help=f"{verb} packages by exact id")
-            command.add_argument("ids", nargs="*", metavar="ID")
+        search = Parser._titled(command("search", "Search the configured sources."))
+        search.add_argument("query", help="Text to match against names and IDs.")
+        search.add_argument("--json", action="store_true", help="Print JSON.")
+
+        for name, verb in (("upgrade", "Upgrade"), ("install", "Install")):
+            run = Parser._titled(command(name, f"{verb} packages by exact ID."))
+            run.add_argument("ids", nargs="*", metavar="ID", help="Exact package IDs.")
             if name == "upgrade":
-                command.add_argument(
+                run.add_argument(
                     "--all",
                     action="store_true",
-                    help="every upgradable, unpinned package",
+                    help="Every upgradable, unpinned package.",
                 )
-            Parser._run_options(command)
+            Parser._run_options(run)
 
-        uninstall = commands.add_parser("uninstall", help="uninstall packages by exact id")
-        uninstall.add_argument("ids", nargs="+", metavar="ID")
+        uninstall = Parser._titled(command("uninstall", "Uninstall packages by exact ID."))
+        uninstall.add_argument("ids", nargs="+", metavar="ID", help="Exact package IDs.")
         uninstall.add_argument(
             "--confirm-uninstall",
             action="store_true",
-            help="required: confirm that these packages will be removed",
+            help="Required: confirm that these packages will be removed.",
         )
         Parser._run_options(uninstall)
 
-        broker = commands.add_parser("broker", help="manage the optional elevated broker")
-        broker.add_argument("action", choices=["status", "install", "uninstall"])
+        broker = Parser._titled(command("broker", "Manage the optional elevated broker."))
+        broker.add_argument(
+            "action",
+            choices=["status", "install", "uninstall"],
+            help="Show its status, install it, or uninstall it.",
+        )
 
-        commands.add_parser("doctor", help="check WinGet, the module, and the broker")
+        Parser._titled(command("doctor", "Check WinGet, the module, and the broker."))
 
-        config = commands.add_parser("config", help="show where WinGBay keeps its files")
-        config.add_argument("action", choices=["path"])
-        config.add_argument("--json", action="store_true", help="print JSON")
+        config = Parser._titled(command("config", "Show where WinGBay keeps its files."))
+        config.add_argument("action", choices=["path"], help="Print the file locations.")
+        config.add_argument("--json", action="store_true", help="Print JSON.")
+        return parser
+
+    @staticmethod
+    def _parser(prog: str, description: str) -> argparse.ArgumentParser:
+        """A parser with Title Case section headings and a sentence-case help option."""
+        return Parser._titled(
+            argparse.ArgumentParser(
+                prog=prog, description=description, formatter_class=HelpFormatter, add_help=False
+            )
+        )
+
+    @staticmethod
+    def _titled(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
+        """Give ``parser`` Title Case section headings and its help option."""
+        parser._positionals.title = "Arguments"
+        parser._optionals.title = "Options"
+        parser.add_argument("-h", "--help", action="help", help="Show this help and exit.")
         return parser
 
     @staticmethod
     def _run_options(command: argparse.ArgumentParser) -> None:
         """Options shared by commands that change packages."""
-        command.add_argument("--yes", "-y", action="store_true", help="do not ask to confirm")
+        command.add_argument("--yes", "-y", action="store_true", help="Do not ask to confirm.")
         command.add_argument(
-            "--dry-run", action="store_true", help="show the plan and change nothing"
+            "--dry-run", action="store_true", help="Show the plan and change nothing."
         )
-        command.add_argument("--json", action="store_true", help="print JSON")
+        command.add_argument("--json", action="store_true", help="Print JSON.")
         command.add_argument(
             "--print-winget-commands",
             action="store_true",
-            help="print the plain winget command for each item, to run it yourself",
+            help="Print the plain 'winget' command for each item, to run it yourself.",
         )
 
 
@@ -247,7 +343,7 @@ class Cli:
         elif action == "uninstall":
             self._say("Removing the broker; Windows will ask for administrator approval.")
             self._broker_admin.uninstall()
-        self._say(f"{labels.CLI_BROKER}: {self._broker_admin.state()}")
+        self._say(f"{labels.CLI_BROKER}: {CliText.value(self._broker_admin.state())}")
         return ExitCode.OK
 
     def _check(self) -> ExitCode:
@@ -269,7 +365,10 @@ class Cli:
         TableWriter.write(
             self._out,
             labels.PATH_COLUMNS,
-            [(loc.name, str(loc.path), "yes" if loc.path.exists() else "no") for loc in locations],
+            [
+                (CliText.value(loc.name), str(loc.path), "Yes" if loc.path.exists() else "No")
+                for loc in locations
+            ],
         )
         return ExitCode.OK
 
@@ -335,7 +434,7 @@ class Cli:
             if quiet or not progress.status.is_final:
                 return
             detail = f" - {DisplayText.clean(progress.detail)}" if progress.detail else ""
-            self._say(f"[{progress.seq}] {progress.status}{detail}")
+            self._say(f"[{progress.seq}] {CliText.value(progress.status)}{detail}")
 
         return show
 
@@ -390,8 +489,8 @@ class Cli:
             self._out.write(json.dumps(body, indent=2) + "\n")
             return
         rows_text = [
-            (str(i.seq), str(i.action), i.package.id, i.target_version or "",
-             str(i.route), str(i.decision.reason))
+            (str(i.seq), CliText.value(i.action), i.package.id, i.target_version or "",
+             CliText.value(i.route), CliText.sentence(i.decision.reason))
             for i in plan.items
         ]  # fmt: skip
         out = self._err if to_err else self._out
@@ -451,7 +550,8 @@ class Cli:
 
     def _show_problem(self, item: PlanItem, result: ItemResult, log: str | None) -> None:
         """Print why one item failed or was skipped, and how to retry it by hand."""
-        self._say(f"{result.status}: {item.package.id}: {DisplayText.clean(result.message)}")
+        status = CliText.value(result.status)
+        self._say(f"{status}: {item.package.id}: {DisplayText.clean(result.message)}")
         meaning = None if result.exit_code is None else ExitCodes.explain(result.exit_code)
         if meaning is not None:
             self._say(f"  {labels.CLI_MEANING}: {meaning}")

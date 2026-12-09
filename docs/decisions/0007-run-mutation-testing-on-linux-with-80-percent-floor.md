@@ -12,7 +12,7 @@ extensions:
   supersedes: []
 ---
 
-# ADR-0007: Run Mutation Testing on Linux With a PR Diff Run and an 80% Floor
+# ADR-0007: Run Mutation Testing on Linux with a PR Diff Run and an 80% Floor
 
 ## Context and Problem Statement
 

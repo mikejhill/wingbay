@@ -70,7 +70,7 @@ def test_list_prints_a_table() -> None:
 
     assert cli.run("list") is ExitCode.OK
     header = cli.out.getvalue().splitlines()[0]
-    assert header.split() == ["Name", "Id", "Installed", "Available", "Source"]
+    assert header.split() == ["Name", "ID", "Installed", "Available", "Source"]
 
 
 def test_list_upgradable_json() -> None:
@@ -244,7 +244,7 @@ def test_broker_commands(action: str, calls: list[str]) -> None:
 
     assert cli.run("broker", action) is ExitCode.OK
     assert cli.admin_calls == calls
-    assert "Broker: ready" in cli.out.getvalue()
+    assert "Broker: Ready" in cli.out.getvalue()
 
 
 def test_broker_unavailable() -> None:
@@ -327,7 +327,7 @@ def test_config_path_prints_a_table(capsys: pytest.CaptureFixture[str]) -> None:
 
     out = capsys.readouterr().out
     assert out.startswith("What")
-    assert "settings file" in out
+    assert "Settings File" in out
 
 
 def test_startup_moves_old_settings_and_says_so(
@@ -391,7 +391,7 @@ def test_failures_show_reason_meaning_and_command() -> None:
 
     out = cli.out.getvalue()
     assert code == ExitCode.ITEMS_FAILED
-    assert f"failed: {broken}: installer exit 1603" in out
+    assert f"Failed: {broken}: installer exit 1603" in out
     assert "Meaning: The installer hit a fatal error" in out
     assert f"Run It Yourself: winget upgrade --exact --id {broken}" in out
 
