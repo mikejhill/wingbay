@@ -15,6 +15,7 @@ from wingbay.models import (
     ElevationRequirement,
     InstallerFacts,
     Package,
+    PackageDetails,
     Privilege,
     Route,
     RouteReason,
@@ -60,6 +61,12 @@ class AdminFactsCatalog:
 
     def search(self, query: str) -> list[Package]:  # noqa: ARG002
         return []
+
+    def versions(self, packages: Sequence[Package]) -> dict[str, str]:  # noqa: ARG002
+        return {}
+
+    def details(self, package: Package) -> PackageDetails:  # noqa: ARG002
+        return PackageDetails()
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:  # noqa: ARG002
         return {p.id: InstallerFacts(ElevationRequirement.ELEVATION_REQUIRED) for p in packages}
@@ -111,6 +118,12 @@ class BrokenFactsCatalog:
 
     def search(self, query: str) -> list[Package]:  # noqa: ARG002
         return []
+
+    def versions(self, packages: Sequence[Package]) -> dict[str, str]:  # noqa: ARG002
+        return {}
+
+    def details(self, package: Package) -> PackageDetails:  # noqa: ARG002
+        return PackageDetails()
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:  # noqa: ARG002
         msg = "bridge exited"

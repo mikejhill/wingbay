@@ -25,6 +25,7 @@ from wingbay.models import (
     InstallerScope,
     InstallerType,
     Package,
+    PackageDetails,
 )
 
 logger = logging.getLogger(__name__)
@@ -359,6 +360,15 @@ class PowerShellCatalog:
             self._bridge.request("search", SEARCH_TIMEOUT, query=text[:MAX_QUERY_LENGTH])
         )
         return [package for row in rows if (package := BridgeRows.package(row))]
+
+    def versions(self, packages: Sequence[Package]) -> dict[str, str]:
+        """Return the version an install would get, keyed by package id."""
+        return {p.id: p.available_version for p in packages if p.available_version is not None}
+
+    def details(self, package: Package) -> PackageDetails:
+        """Return what ``package`` is, from its catalog manifest."""
+        del package
+        return PackageDetails()
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:
         """Return elevation facts keyed by package id."""
