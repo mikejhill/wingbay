@@ -46,7 +46,7 @@ def test_says_when_no_winget_log_was_found_and_skips_a_missing_installer_log(
 
     lines = lines_for(result)
 
-    assert "detail: boom" in lines
+    assert "Detail: boom" in lines
     assert lines[-1] == "(No WinGet log was found for this item.)"
     assert "--- Installer Log ---" not in lines
 

@@ -80,25 +80,30 @@ WinGBay is not on PyPI. Install it from the GitHub repository or from a wheel at
 
 ## Main Flow
 
-The interactive view opens on three tabs, one per action: **Updates** (upgrade), **Installed** (uninstall), and **Search** (install), plus **Pins**. The list loads in the background.
+The interactive view is one grid of packages: everything installed, the updates available for it, your pins, and packages found in the sources. It loads in the background. Each row's **State** says what it is: `Upgrade Available`, `Installed`, `Pinned`, `Unknown Version`, or `Not Installed`.
 
-1. Switch tabs with `1` to `4`, or with `Tab` and `Shift+Tab` for the next and previous tab. Press `/` to filter the current tab. On **Search**, type a query and press `Enter`.
-2. Press `Space` to select or deselect the highlighted package. `A` selects all, `N` selects none, and `I` inverts. Select all and invert skip pinned packages and packages with an unknown installed version (the Status column says `pinned` or `unknown ver`); select those one at a time with `Space`. Updates lists pinned packages too, even though WinGet hides their updates; a package with a Blocking or Gating pin cannot be selected for upgrade until you unpin it (`P` on the Pins tab). The Admin column shows whether the action needs administrator rights: `Admin`, `User`, `May prompt` (no elevation data; the installer may ask), or `Unknown`. It fills in shortly after the list appears.
-3. Press `Enter` to open **Review**. Nothing changes before Review. Review lists every item with its action, version, route (user or admin), and the reason for the route, plus the number of UAC prompts to expect.
-4. On Review, adjust routes if needed: `D` moves an admin item to the user route, and `U` or `A` chooses user or admin for items with no elevation data. Review shows the plain `winget` command for the highlighted item; `C` copies it, here and on the package lists, so you can run it yourself.
-5. Press `Enter` to run. If the plan uninstalls anything, a confirmation names the packages. Focus starts on **No**; `Enter` and `Escape` keep the packages. Only `Y`, or a click on **Yes, uninstall**, proceeds.
+1. Narrow the grid with the **Type** filter: **All**, **Upgrades**, **Installed**, **Pinned**, or **Not Installed**. Press `1` to `5` to pick one, or `Tab` and `Shift+Tab` for the next and previous type. Press `/` to filter by name or ID as you type; `Up` and `Down` move from the filter straight into the grid. When the filter has text, WinGBay also searches the sources for it once you pause typing, or at once when you press `Enter`. The results appear as `Not Installed` rows; WinGBay never lists the whole catalog.
+2. Press `Space` to select or deselect the highlighted package. `A` selects all, `N` selects none, and `I` inverts, among the rows shown. Select all and invert skip pinned packages and packages with an unknown installed version (the State column says `Pinned` or `Unknown Version`); select those one at a time with `Space`. Pinned packages still show their update in the Available column, even though WinGet hides it. The Admin column shows whether the row's main action (upgrade, install, or uninstall) needs administrator rights: `Admin`, `User`, `May Prompt` (no elevation data; the installer may ask), or `Unknown`. It fills in shortly after the grid appears.
+3. Choose an action. Each one applies to the selected rows its state allows, or to the highlighted row when nothing is selected:
+   - `Enter` upgrades rows with an update and installs rows that are not installed. It never uninstalls.
+   - `U` upgrades. A package with a Pinning pin can still be upgraded this way; a Blocking or Gating pin refuses until you unpin it with `P`.
+   - `+` (or `Insert`) installs, and `-` (or `Delete`) uninstalls.
+
+   With a mixed selection, each row runs only the action it fits, and **Review** names the rows it skips and why. Nothing changes before Review. Review lists every item with its action, version, route (user or admin), and the reason for the route, plus the number of UAC prompts to expect.
+4. On Review, adjust routes if needed: `D` moves an admin item to the user route, and `U` or `A` chooses user or admin for items with no elevation data. Review shows the plain `winget` command for the highlighted item; `C` copies it, here and on the grid, so you can run it yourself.
+5. Press `Enter` to run. If the plan uninstalls anything, a confirmation names the packages. Focus starts on **No**; `Enter` and `Escape` keep the packages. Only `Y`, or a click on **Yes, Uninstall**, proceeds.
 6. While the run is in progress, press `C` to stop after the current item. A running installer is never killed; the remaining items are marked skipped. The log below the items shows each command and WinGet's own output as it runs, with the time on every line, how long each phase took, and a heartbeat naming the installer process while an install is quiet. `L` hides or shows it.
 7. **Summary** lists failures with reasons and keeps the whole run log below them; `Tab` moves into it to scroll. Press `Enter` on an item to see its full log: the command, WinGet's output, the exit code and what it means, and WinGet's own log. `O` opens the run's log folder, `C` copies the item's `winget` command, and `R` retries the failed items. A banner says when Windows needs a restart to finish.
 
 ### Pins
 
-A pin keeps WinGet from upgrading a package. On **Updates** or **Installed**, press `p` to pin the selected packages, or the highlighted one, and choose:
+A pin keeps WinGet from upgrading a package. Press `p` to pin the selected packages, or the highlighted one, and choose:
 
 - **Pinning**: left out of `upgrade --all`; an explicit upgrade still works.
 - **Blocking**: never upgraded, not even explicitly, until unpinned.
 - **Gating**: upgraded only within a version range, such as `1.2.*`.
 
-`P` removes the pins of the selected packages after a confirmation. The **Pins** tab lists every pin with its kind and range; there, `Space` selects, `p` or `Enter` changes a pin, `P` unpins, and `C` copies the `winget pin remove` command. Pins are yours: they run `winget pin` without elevation and never go through the broker.
+On a package that is already pinned, `p` starts from its current pin, so you can change it. `P` removes the pins of the selected packages after a confirmation. The **Pinned** type lists every pin, including pins whose package is no longer installed; the status line shows the highlighted pin's kind and range. Pins are yours: they run `winget pin` without elevation and never go through the broker.
 
 Every run keeps its logs in `~\.local\state\wingbay\logs\<date-time>\` (`%XDG_STATE_HOME%\wingbay\logs` when that variable is set): `run.log` for the whole run, plus one log per item and WinGet's own log next to it. The newest 30 runs are kept.
 

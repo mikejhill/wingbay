@@ -78,16 +78,18 @@ class SummaryScreen(Screen[list[Request] | None]):
         first_problem: int | None = None
         for row, item in enumerate(summary.plan.items):
             result = summary.results.get(item.seq)
-            if result is None or (result.status is ItemStatus.SUCCEEDED and not result.message):
-                text = "done" if result is not None else "not run"
+            if result is None:
+                text = labels.NOT_RUN
             else:
-                text = f"{result.status}: {DisplayText.cell(result.message, limit=100)}"
+                text = labels.ITEM_STATUS[result.status.value]
+                if result.message:
+                    text += f": {DisplayText.cell(result.message, limit=100)}"
             if result is not None and result.status is not ItemStatus.SUCCEEDED:
                 first_problem = row if first_problem is None else first_problem
             if result is not None and result.reboot_required:
-                text += " · restart needed"
+                text += f" · {labels.RESTART_NEEDED}"
             table.add_row(
-                DisplayText.cell(item.package.name), str(item.action), text, key=str(item.seq)
+                DisplayText.cell(item.package.name), item.action.label, text, key=str(item.seq)
             )
         if first_problem is not None:
             table.move_cursor(row=first_problem)
@@ -101,7 +103,7 @@ class SummaryScreen(Screen[list[Request] | None]):
         for line in summary.transcript:
             log.write(line)
         log.display = bool(summary.transcript)
-        hint = "Enter shows the highlighted item's full log · C copies its winget command"
+        hint = "Enter shows the highlighted item's full log · C copies its WinGet command"
         if summary.transcript:
             hint += " · Tab moves to the run log"
         if summary.log_dir is not None:
@@ -149,7 +151,7 @@ class SummaryScreen(Screen[list[Request] | None]):
         self.dismiss([Request(item.package, item.action) for item in failed])
 
     def action_done(self) -> None:
-        """Back to the lists."""
+        """Back to the grid."""
         self.dismiss(None)
 
     @on(DataTable.RowSelected)

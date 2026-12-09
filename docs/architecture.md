@@ -129,8 +129,8 @@ The sequence shows one run with the broker ready: one UAC prompt, a mutual check
 
 ## Main Flow
 
-1. `PackageService.installed()` or `search()` reads packages through the `PackageCatalog` port.
-2. The user selects packages. `Selection` applies the bulk rules: select all and invert skip pinned and unknown-version packages.
+1. `PackageService.installed()` and `pins()` read the installed packages and pins; `search()` reads packages for the TUI's text filter. All go through core ports.
+2. The user selects packages. In the TUI, one grid holds every package ([ADR-0015](decisions/0015-manage-every-package-in-one-grid.md)): `tui.model.GridState` merges installed packages, orphan pins, and search results, applies the Type filter and the text filter, and decides which rows each action applies to; the main screen debounces the source search and drops results for stale queries. `Selection` applies the bulk rules: select all and invert skip pinned and unknown-version packages.
 3. `PackageService.propose()` reads elevation facts for the selection, then `Planner` validates the requests, orders them (upgrades, then installs, then uninstalls), routes each with `ElevationRouter` ([ADR-0004](decisions/0004-route-items-by-installer-facts.md)), and freezes the `Plan`. Missing facts never block a plan; those items route as unknown.
 4. The interface shows Review: each item with its route, the reason, and the expected UAC prompt count. Route overrides go through `PackageService.revise()`.
 5. After confirmation, `Executor` runs items one at a time. When the broker is ready and the plan has admin items, it opens one broker session at the start. If the broker cannot start or fails, the remaining admin items run through `WingetRunner`, each with its installer's own prompt, and the summary carries a warning.

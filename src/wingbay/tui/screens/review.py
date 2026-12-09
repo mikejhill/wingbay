@@ -37,9 +37,11 @@ class ReviewScreen(Screen[Proposal | None]):
         Binding("escape", "back", "Back"),
     ]
 
-    def __init__(self, proposal: Proposal) -> None:
+    def __init__(self, proposal: Proposal, *, skipped: str = "") -> None:
         super().__init__()
         self.proposal = proposal
+        # Which selected packages the chosen action leaves out, and why.
+        self.skipped = skipped
 
     @property
     def wingbay(self) -> WingbayApp:
@@ -68,7 +70,7 @@ class ReviewScreen(Screen[Proposal | None]):
     # Actions
 
     def action_back(self) -> None:
-        """Return to the lists; nothing ran."""
+        """Return to the grid; nothing ran."""
         self.dismiss(None)
 
     def action_run(self) -> None:
@@ -173,7 +175,8 @@ class ReviewScreen(Screen[Proposal | None]):
                 broker=labels.REVIEW_BROKER_READY if ready else labels.REVIEW_NO_BROKER,
             )
         )
-        notes = list(self.proposal.warnings)
+        notes = [self.skipped] if self.skipped else []
+        notes.extend(self.proposal.warnings)
         notes.extend(
             note
             for note in (self.proposal.blocked_note, self.proposal.broker_note)
@@ -195,11 +198,11 @@ class ReviewScreen(Screen[Proposal | None]):
         route = "choose" if item.decision.needs_choice else str(item.route)
         return (
             str(item.seq),
-            str(item.action),
+            item.action.label,
             DisplayText.cell(item.package.name),
             DisplayText.cell(item.target_version),
-            route,
-            str(item.decision.reason),
+            labels.ROUTES[route],
+            labels.sentence(str(item.decision.reason)),
         )
 
     def _highlighted(self) -> PlanItem | None:

@@ -10,6 +10,7 @@ from textual.binding import Binding, BindingType
 from textual.screen import Screen
 from textual.widgets import Footer, RichLog, Static
 
+from wingbay import labels
 from wingbay.core.commands import WingetCommand
 from wingbay.models import DisplayText, ExitCodes, ItemResult, ItemStatus, PlanItem
 from wingbay.tui.desktop import Desktop, desktop_of
@@ -64,7 +65,7 @@ class LogScreen(Screen[None]):
         """Fill in the log."""
         item = self.item
         self.query_one("#log-title", Static).update(
-            f"{item.action} {DisplayText.cell(item.package.name)} ({item.package.id})"
+            f"{item.action.label} {DisplayText.cell(item.package.name)} ({item.package.id})"
         )
         self.query_one("#log-command", Static).update(f"$ {self.command}")
         text = self.query_one("#log-text", RichLog)
@@ -109,15 +110,15 @@ class LogScreen(Screen[None]):
         result = self.result
         if result is None:
             return ["Not run."]
-        lines = [f"result: {result.status}"]
+        lines = [f"Result: {labels.ITEM_STATUS[result.status.value]}"]
         if result.message:
-            lines.append(f"detail: {DisplayText.clean(result.message)}")
+            lines.append(f"Detail: {DisplayText.clean(result.message)}")
         if result.exit_code is not None:
-            lines.append(f"code: {ExitCodes.describe(result.exit_code)}")
+            lines.append(f"Code: {ExitCodes.describe(result.exit_code)}")
             if (meaning := ExitCodes.explain(result.exit_code)) is not None:
-                lines.append(f"meaning: {meaning}")
+                lines.append(f"Meaning: {meaning}")
         if result.output:
-            lines += ["", "output:", *DisplayText.clean(result.output).splitlines()]
+            lines += ["", "Output:", *DisplayText.clean(result.output).splitlines()]
         return lines
 
     @staticmethod

@@ -53,12 +53,19 @@ class PinDialog(ModalScreen[PinChoice | None]):
     ]
 
     def __init__(
-        self, names: list[str], *, current: PinKind = PinKind.PINNING, version: str = ""
+        self,
+        names: list[str],
+        *,
+        current: PinKind = PinKind.PINNING,
+        version: str = "",
+        note: str = "",
     ) -> None:
         super().__init__()
         self.names = names
         self.current = current
         self.version = version
+        # Which selected packages cannot be pinned, and why.
+        self.note = note
 
     @override
     def compose(self) -> ComposeResult:
@@ -67,6 +74,8 @@ class PinDialog(ModalScreen[PinChoice | None]):
         with Vertical(id="pin-dialog"):
             yield Static(labels.PIN_TITLE.format(packages=packages), id="pin-banner")
             yield Static(NameList.text(self.names), id="pin-names")
+            if self.note:
+                yield Static(self.note, id="pin-note", classes="note")
             with RadioSet(id="pin-kind"):
                 for number, kind in enumerate(KINDS, start=1):
                     yield RadioButton(f"{number} {kind.label}", value=kind is self.current)
@@ -157,9 +166,11 @@ class ConfirmUnpin(ModalScreen[bool]):
         Binding("y", "answer(True)", "Yes, Unpin"),
     ]
 
-    def __init__(self, names: list[str]) -> None:
+    def __init__(self, names: list[str], *, note: str = "") -> None:
         super().__init__()
         self.names = names
+        # Which selected packages have no pin, and so are left out.
+        self.note = note
 
     @override
     def compose(self) -> ComposeResult:
@@ -168,6 +179,8 @@ class ConfirmUnpin(ModalScreen[bool]):
         with Vertical(id="pin-dialog"):
             yield Static(labels.UNPIN_TITLE.format(packages=packages), id="pin-banner")
             yield Static(NameList.text(self.names), id="pin-names")
+            if self.note:
+                yield Static(self.note, id="pin-note", classes="note")
             yield Static("WinGet may then upgrade them with 'upgrade all'.", id="pin-detail")
             with Horizontal(id="pin-buttons"):
                 yield Button(labels.KEEP_PINS, id="no")
