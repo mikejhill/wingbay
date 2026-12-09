@@ -64,7 +64,7 @@ class Backends:
         )
 
         def doctor() -> list[Check]:
-            return [Check("mode", ok=True, detail="demo: synthetic packages only")]
+            return [Check("Mode", ok=True, detail="Demo - synthetic packages only.")]
 
         return Backend(service, None, doctor, demo=True)
 
@@ -109,9 +109,9 @@ class Backends:
 
         def doctor() -> list[Check]:
             checks = [
-                Check("windows", ok=True, detail=platform.platform()),
+                Check("Windows", ok=True, detail=platform.platform()),
                 Check(
-                    "powershell 5.1",
+                    "PowerShell 5.1",
                     ok=BridgeCommand.powershell().exists(),
                     detail=str(BridgeCommand.powershell()),
                 ),
@@ -122,14 +122,7 @@ class Backends:
                 checks.append(Check("Microsoft.WinGet.Client", ok=True, detail=str(module)))
             except AppError as err:
                 checks.append(Check("Microsoft.WinGet.Client", ok=False, detail=str(err)))
-            state = installation.state()
-            checks.append(
-                Check(
-                    "broker",
-                    ok=state in {BrokerState.READY, BrokerState.NOT_INSTALLED},
-                    detail=f"{state} (optional; 'wingbay broker install' adds it)",
-                )
-            )
+            checks.append(Backends.broker_check(installation.state()))
             return checks
 
         broker_files = [
@@ -137,6 +130,24 @@ class Backends:
             Location("broker audit log", installation.audit_log),
         ]
         return Backend(service, admin, doctor, [bridge.close], locations=broker_files)
+
+    @staticmethod
+    def broker_check(state: BrokerState) -> Check:
+        """The doctor line for the broker, with a hint that fits its state."""
+        details = {
+            BrokerState.READY: "Ready - one UAC prompt per run.",
+            BrokerState.NOT_INSTALLED: (
+                "Not Installed - optional; admin items prompt one by one. "
+                "Run 'wingbay broker install' for one prompt per run."
+            ),
+            BrokerState.HASH_MISMATCH: (
+                "Outdated - the installed copy does not match this version. "
+                "Run 'wingbay broker install' to replace it."
+            ),
+            BrokerState.UNSUPPORTED: "Unavailable - the broker needs Windows.",
+        }
+        ok = state in {BrokerState.READY, BrokerState.NOT_INSTALLED, BrokerState.UNSUPPORTED}
+        return Check("Broker", ok=ok, detail=details[state])
 
 
 class Application:

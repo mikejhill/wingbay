@@ -413,3 +413,23 @@ def test_json_summary_carries_logs_and_meaning() -> None:
     assert row["meaning"].startswith("The installer hit a fatal error")
     assert row["wingetCommand"].startswith("winget upgrade")
     assert "logFolder" in body
+
+
+@pytest.mark.parametrize(
+    ("state", "ok", "hint"),
+    [
+        (BrokerState.READY, True, None),
+        (BrokerState.NOT_INSTALLED, True, "'wingbay broker install'"),
+        (BrokerState.HASH_MISMATCH, False, "'wingbay broker install'"),
+        (BrokerState.UNSUPPORTED, True, None),
+    ],
+)
+def test_doctor_broker_hint_fits_its_state(state: BrokerState, ok: bool, hint: str | None) -> None:
+    check = Backends.broker_check(state)
+
+    assert check.name == "Broker"
+    assert check.ok is ok
+    if hint is None:
+        assert "broker install" not in check.detail
+    else:
+        assert hint in check.detail
