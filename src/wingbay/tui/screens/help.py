@@ -11,18 +11,20 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
 from wingbay import labels
+from wingbay.core.pins import PinKind
 
 KEYS: Final[dict[str, list[tuple[str, str]]]] = {
     "MainScreen": [
         ("Space", "Select or deselect the highlighted package"),
-        ("A / N / I", "Select all, none, or invert; pinned and unknown versions stay out"),
-        ("Enter", "Upgrade or install each selected row, as its state allows"),
-        ("U", "Upgrade the selection; Review names the rows it skips"),
-        ("+ / Insert", "Install the selection (rows that are not installed)"),
-        ("- / Delete", "Uninstall the selection (installed rows; asks first)"),
-        ("p", "Pin the selection, or change its pins"),
-        ("P", "Unpin the selection"),
-        ("1 / 2 / 3 / 4 / 5", "Type: All, Upgrades, Installed, Pinned, Not Installed"),
+        ("A / N", "Select all or none; pinned and unknown versions stay out of A"),
+        ("U", "Queue an upgrade for the selection, or the highlighted row"),
+        ("I", "Queue an install (rows that are available, not installed)"),
+        ("R", "Queue an uninstall (installed rows; Review asks first)"),
+        ("p", "Queue a pin; a dialog asks for its kind"),
+        ("P", "Queue an unpin"),
+        ("X / Backspace", "Dequeue everything queued for the selection or row"),
+        ("Enter", "Review the queue in run order, then run it"),
+        ("1 / 2 / 3 / 4 / 5", "Type: All, Upgrades, Installed, Pinned, Available"),
         ("Tab / Shift+Tab", "Next or previous type"),
         ("/", "Filter by name or ID; a pause or Enter also searches the sources"),
         ("Up / Down", "From the filter, move into the grid one row"),
@@ -31,11 +33,11 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("F5", "Refresh the package list"),
     ],
     "ReviewScreen": [
-        ("Enter", "Run the plan (uninstalls ask first)"),
+        ("Enter", "Run every step in order (uninstalls ask first)"),
         ("D", "Move an admin item to the user route, or back"),
         ("U / A", "Choose user or admin for items without elevation data"),
-        ("C", "Copy the highlighted item's WinGet command"),
-        ("Escape", "Back to the grid; nothing ran"),
+        ("C", "Copy the highlighted step's WinGet command"),
+        ("Escape", "Back to the grid; nothing ran and the queue is kept"),
     ],
     "RunScreen": [
         ("C", "Stop after the current item; installers are never killed"),
@@ -59,19 +61,21 @@ LEGEND: Final[dict[str, list[tuple[str, str]]]] = {
         ("■", "Selected"),
         ("Upgrade Available", "State: installed, and a newer version is available"),
         ("Installed", "State: installed and up to date"),
-        ("Pinned", "State: pinned in WinGet; A and I skip it; Available shows any update"),
-        ("Unknown Version", "State: WinGet cannot read the installed version; A and I skip it"),
-        ("Not Installed", "State: found in the sources by the text filter's search"),
+        ("Pinned", "State: pinned in WinGet; A skips it; Available shows any update"),
+        ("Unknown Version", "State: WinGet cannot read the installed version; A skips it"),
+        ("Available", "State: found in the sources by the text filter's search"),
+        ("Pin Only", "State: WinGet keeps a pin for a package that is not installed; unpin it"),
+        ("Queue", "Changes queued for the row, in run order, such as Unpin, Upgrade"),
         ("Admin", "The row's main action needs administrator rights"),
         ("User", "The row's main action runs without administrator rights"),
         ("May Prompt", "No elevation data; the installer may show its own UAC prompt"),
         ("Unknown", "WinGet gave no installer details for this package"),
-        ("…", "Still reading installer details"),
-        ("Pinning", "Pin: left out of 'upgrade all'; an explicit upgrade still works"),
-        ("Blocking", "Pin: never upgraded, not even explicitly, until unpinned"),
-        ("Gating", "Pin: upgraded only within the version range"),
+        ("…", "Still reading installer details or the version"),
     ],
 }
+# Shown on the main screen's help, under the columns.
+PIN_KINDS: Final = [(kind.label, kind.meaning) for kind in PinKind]
+RUN_ORDER_NOTE: Final = "Queued steps run as unpins, uninstalls, installs, upgrades, then pins."
 GLOBAL: Final = [
     ("?", "This help"),
     ("T", "Switch theme: dark, light, black"),
@@ -106,6 +110,13 @@ class HelpScreen(ModalScreen[None]):
                 )
                 legend.can_focus = False
                 yield legend
+                yield Static(labels.HELP_PINS, id="help-pins-title")
+                kinds: DataTable[str] = DataTable(
+                    id="help-pins", cursor_type="none", show_header=False
+                )
+                kinds.can_focus = False
+                yield kinds
+                yield Static(RUN_ORDER_NOTE, id="help-order")
             yield Static("Up and Down scroll; Escape closes this help.", id="help-hint")
 
     def on_mount(self) -> None:
@@ -119,6 +130,10 @@ class HelpScreen(ModalScreen[None]):
             legend.add_columns("Text", "Means")
             for text, means in LEGEND[self.screen_name]:
                 legend.add_row(text, means)
+            kinds = self.query_one("#help-pins", DataTable)
+            kinds.add_columns("Kind", "Means")
+            for kind, means in PIN_KINDS:
+                kinds.add_row(kind, means)
 
     def action_close(self) -> None:
         """Close the help."""

@@ -47,6 +47,41 @@ class Action(StrEnum):
         return self.value.capitalize()
 
 
+class Step(StrEnum):
+    """One kind of queued change: an action on a package, or a pin change."""
+
+    UNPIN = "unpin"
+    UNINSTALL = "uninstall"
+    INSTALL = "install"
+    UPGRADE = "upgrade"
+    PIN = "pin"
+
+    @property
+    def label(self) -> str:
+        """The step as a Title Case label, such as ``Unpin``."""
+        return self.value.capitalize()
+
+    @property
+    def action(self) -> Action | None:
+        """The package action this step runs, or None for a pin change."""
+        return {
+            Step.UNINSTALL: Action.UNINSTALL,
+            Step.INSTALL: Action.INSTALL,
+            Step.UPGRADE: Action.UPGRADE,
+        }.get(self)
+
+    @classmethod
+    def of(cls, action: Action) -> Step:
+        """The step that runs ``action``."""
+        return cls(action.value)
+
+
+# The order every run follows (ADR-0016): unpins first, so a queued upgrade is
+# not refused by a Blocking or Gating pin; uninstalls before installs; installs
+# before upgrades; pins last, so a pin applies to the version the run leaves.
+RUN_ORDER: Final = (Step.UNPIN, Step.UNINSTALL, Step.INSTALL, Step.UPGRADE, Step.PIN)
+
+
 class Route(StrEnum):
     """Which identity runs a plan item."""
 
@@ -382,6 +417,24 @@ class ItemResult:
             raise ValueError(msg)
 
 
+@dataclass(frozen=True, slots=True)
+class PinStepResult:
+    """How one pin or unpin went, or that it is running.
+
+    Pin changes run outside the plan: unpins before its first item and pins
+    after its last, through WinGet's pin store and never the broker.
+    """
+
+    step: Step
+    package: Package
+    status: ItemStatus
+    message: str = ""
+    # What the pin is: its kind, and its range for a gating pin.
+    detail: str = ""
+    # The plain ``winget pin`` command for this change.
+    command: str = ""
+
+
 @dataclass(slots=True)
 class RunSummary:
     """Accumulated results of one run."""
@@ -395,6 +448,8 @@ class RunSummary:
     item_logs: dict[int, str] = field(default_factory=dict)
     # Every line the Run screen showed, timestamped, for the Summary screen.
     transcript: list[str] = field(default_factory=list)
+    # Unpins that ran before the plan and pins that ran after it, in run order.
+    pin_results: list[PinStepResult] = field(default_factory=list[PinStepResult])
 
     def record(self, result: ItemResult) -> None:
         """Store the result for an item of the plan."""
@@ -404,8 +459,9 @@ class RunSummary:
         self.results[result.seq] = result
 
     def count(self, status: ItemStatus) -> int:
-        """Number of results with ``status``."""
-        return sum(1 for result in self.results.values() if result.status is status)
+        """Number of results with ``status``, pin changes included."""
+        items = sum(1 for result in self.results.values() if result.status is status)
+        return items + sum(1 for result in self.pin_results if result.status is status)
 
     @property
     def failed(self) -> tuple[PlanItem, ...]:
@@ -424,10 +480,11 @@ class RunSummary:
 
     @property
     def all_succeeded(self) -> bool:
-        """True when every item of the plan succeeded."""
-        return len(self.results) == len(self.plan) and all(
+        """True when every item of the plan and every pin change succeeded."""
+        items = len(self.results) == len(self.plan) and all(
             result.status is ItemStatus.SUCCEEDED for result in self.results.values()
         )
+        return items and all(r.status is ItemStatus.SUCCEEDED for r in self.pin_results)
 
 
 class DisplayText:

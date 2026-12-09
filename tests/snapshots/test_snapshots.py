@@ -36,7 +36,17 @@ def make_app(theme: str) -> WingbayApp:
     return WingbayApp(service, theme_name=theme, demo=True)
 
 
+# A mixed queue: an uninstall, a pin, an unpin with its upgrade, a stale pin's unpin, and an
+# install from a search, which stays listed because it is queued.
+QUEUE_KEYS = (
+    "down", "down", "r", "down", "p", "1", "enter", "4", "P", "u", "down", "P",
+    "slash", *"sable", "enter", "5", "i", "slash", *("backspace",) * 5, "escape", "1",
+)  # fmt: skip
+
+
 async def settle(pilot: Pilot[int]) -> None:
+    # Let the cursor rest long enough for the detail area to read its description.
+    await pilot.pause(0.3)
     for _ in range(3):
         with contextlib.suppress(WorkerCancelled):
             await pilot.app.workers.wait_for_complete()
@@ -51,6 +61,9 @@ def after(*keys: str) -> Callable[[Pilot[int]], object]:
         for key in keys:
             await pilot.press(key)
             await settle(pilot)
+        # Notifications come and go with time; the screenshot shows the screen under them.
+        pilot.app.clear_notifications()
+        await pilot.pause()
 
     return run
 
@@ -68,7 +81,7 @@ def test_grid(snap_compare: SnapCompare, theme: str, size: str) -> None:
 @pytest.mark.parametrize("theme", THEMES)
 @pytest.mark.parametrize("size", SIZES)
 def test_review(snap_compare: SnapCompare, theme: str, size: str) -> None:
-    assert snap(snap_compare, theme, size, ["a", "enter"])
+    assert snap(snap_compare, theme, size, ["a", "u", "enter"])
 
 
 @pytest.mark.parametrize("theme", THEMES)
@@ -83,7 +96,7 @@ def test_grid_search_results(snap_compare: SnapCompare, theme: str) -> None:
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_uninstall_confirmation(snap_compare: SnapCompare, theme: str) -> None:
-    assert snap(snap_compare, theme, "small", ["3", "space", "minus", "enter"])
+    assert snap(snap_compare, theme, "small", ["3", "space", "r", "enter", "enter"])
 
 
 @pytest.mark.parametrize("theme", THEMES)
@@ -99,3 +112,14 @@ def test_grid_pinned(snap_compare: SnapCompare, theme: str) -> None:
 @pytest.mark.parametrize("theme", THEMES)
 def test_pin_dialog(snap_compare: SnapCompare, theme: str) -> None:
     assert snap(snap_compare, theme, "small", ["p", "3"])
+
+
+@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize("size", SIZES)
+def test_grid_with_a_queue(snap_compare: SnapCompare, theme: str, size: str) -> None:
+    assert snap(snap_compare, theme, size, QUEUE_KEYS)
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_review_of_a_mixed_queue(snap_compare: SnapCompare, theme: str) -> None:
+    assert snap(snap_compare, theme, "large", [*QUEUE_KEYS, "enter"])

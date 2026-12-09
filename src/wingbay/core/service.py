@@ -5,7 +5,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from typing import Final
 
+from wingbay.core.commands import WingetCommand
 from wingbay.core.executor import Executor
 from wingbay.core.pins import Pin, PinKind, PinOutcome, PinRules
 from wingbay.core.planner import Planner, Request
@@ -16,24 +18,37 @@ from wingbay.core.ports import (
     PackageCatalog,
     PackageRunner,
     PinStore,
+    Progress,
     ProgressSink,
     RunJournal,
 )
+from wingbay.core.queue import PinRequest, QueueCheck
 from wingbay.core.router import ElevationRouter
-from wingbay.exceptions import CatalogError, PinError
+from wingbay.exceptions import CatalogError, PinError, PlanError
 from wingbay.models import (
     Action,
+    DisplayText,
     InstallerFacts,
+    ItemResult,
+    ItemStatus,
     Package,
     PackageDetails,
+    PinStepResult,
     Plan,
     PlanItem,
     Privilege,
     Route,
     RunSummary,
+    Step,
 )
 
 logger = logging.getLogger(__name__)
+
+# Why a run skips a step whose earlier step did not succeed.
+UNPIN_FAILED: Final = "the unpin before it failed, so the upgrade was skipped"
+INSTALL_FAILED: Final = "the install did not succeed, so there is nothing to pin"
+CANCELLED: Final = "cancelled before start"
+PinSink = Callable[[PinStepResult], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +62,19 @@ class Proposal:
     facts: Mapping[str, InstallerFacts] = field(default_factory=dict[str, InstallerFacts])
     overrides: Mapping[str, Route] = field(default_factory=dict[str, Route])
     brokered: frozenset[int] = frozenset()
+    # Pins to remove before the plan's first item, and pins to add after its last.
+    unpins: tuple[Pin, ...] = ()
+    pins: tuple[PinRequest, ...] = ()
+
+    @property
+    def steps(self) -> int:
+        """Every step the run takes: pin changes and plan items."""
+        return len(self.unpins) + len(self.plan) + len(self.pins)
+
+    @property
+    def is_empty(self) -> bool:
+        """True when nothing would run."""
+        return self.steps == 0
 
     @property
     def broker_ready(self) -> bool:
@@ -163,15 +191,25 @@ class PackageService:
         }
 
     def propose(
-        self, requests: Sequence[Request], overrides: Mapping[str, Route] | None = None
+        self,
+        requests: Sequence[Request],
+        overrides: Mapping[str, Route] | None = None,
+        *,
+        unpins: Sequence[Pin] = (),
+        pins: Sequence[PinRequest] = (),
     ) -> Proposal:
-        """Read elevation facts and build the plan for ``requests``.
+        """Read elevation facts and build the plan for ``requests`` and the pin changes.
 
-        Missing facts never block a plan: those items route as unknown.
+        Missing facts never block a plan: those items route as unknown. Unpins
+        run before the plan and pins after it (ADR-0016).
 
         Raises:
-            PlanError: If the requests cannot form a valid plan.
+            PlanError: If the requests and pin changes cannot form a valid run.
         """
+        QueueCheck.check(requests, unpins, pins)
+        if (unpins or pins) and self.pin_store is None:
+            msg = "Pins are not available here"
+            raise PlanError(msg)
         facts: dict[str, InstallerFacts] = {}
         warnings: list[str] = []
         for action in Action:
@@ -194,6 +232,8 @@ class PackageService:
             facts,
             chosen,
             self._brokered(plan, state),
+            tuple(unpins),
+            tuple(pins),
         )
 
     def revise(self, proposal: Proposal, overrides: Mapping[str, Route]) -> Proposal:
@@ -208,6 +248,8 @@ class PackageService:
             proposal.facts,
             chosen,
             self._brokered(plan, proposal.broker),
+            proposal.unpins,
+            proposal.pins,
         )
 
     def _brokered(self, plan: Plan, state: BrokerState) -> frozenset[int]:
@@ -274,6 +316,116 @@ class PackageService:
         """Run ``plan`` and return its summary, keeping logs when a journal is set."""
         journal = self.journal() if self.journal is not None else None
         return Executor(self.runner, self.broker).run(plan, progress, cancel, journal)
+
+    def run_queue(
+        self,
+        proposal: Proposal,
+        progress: ProgressSink,
+        cancel: CancelToken,
+        pin_progress: PinSink | None = None,
+    ) -> RunSummary:
+        """Run a reviewed queue in the order of ADR-0016 and return one summary.
+
+        Unpins run first; an upgrade whose unpin failed is skipped. The plan
+        runs next, exactly as :meth:`run` runs it. Pins run last; a pin whose
+        install did not succeed is skipped. Cancelling skips every step that
+        has not started.
+        """
+        report = pin_progress or (lambda _result: None)
+        unpinned = [self._unpin_step(pin, proposal, cancel, report) for pin in proposal.unpins]
+        failed = {r.package.id.casefold() for r in unpinned if r.status is not ItemStatus.SUCCEEDED}
+        plan = proposal.plan
+        held = [
+            i
+            for i in plan.items
+            if i.action is Action.UPGRADE and i.package.id.casefold() in failed
+        ]
+        for item in held:
+            progress(Progress(item.seq, ItemStatus.SKIPPED, UNPIN_FAILED))
+        runnable = Plan(tuple(i for i in plan.items if i not in held))
+        summary = self.run(runnable, progress, cancel) if runnable.items else RunSummary(runnable)
+        summary.plan = plan
+        for item in held:
+            summary.record(ItemResult(item.seq, ItemStatus.SKIPPED, message=UNPIN_FAILED))
+        installed = {
+            i.package.id.casefold()
+            for i in plan.items
+            if i.action is Action.INSTALL
+            and (result := summary.results.get(i.seq)) is not None
+            and result.status is ItemStatus.SUCCEEDED
+        }
+        installing = {i.package.id.casefold() for i in plan.items if i.action is Action.INSTALL}
+        pinned = [
+            self._pin_step(request, cancel, report, installing - installed)
+            for request in proposal.pins
+        ]
+        summary.cancelled = summary.cancelled or (
+            cancel.is_cancelled and any(r.message == CANCELLED for r in [*unpinned, *pinned])
+        )
+        summary.pin_results = [*unpinned, *pinned]
+        return summary
+
+    def _unpin_step(
+        self, pin: Pin, proposal: Proposal, cancel: CancelToken, report: PinSink
+    ) -> PinStepResult:
+        """Remove one pin, or skip it after a cancel."""
+        package = next(
+            (r.package for r in proposal.requests if r.package.id == pin.package_id),
+            Package(pin.package_id, pin.package_id, source=pin.source, pinned=True),
+        )
+        start = PinStepResult(
+            Step.UNPIN,
+            package,
+            ItemStatus.RUNNING,
+            detail=f"{pin.kind.label} {pin.version}".strip(),
+            command=WingetCommand.join(WingetCommand.pin_remove(pin.package_id, pin.source)),
+        )
+        if cancel.is_cancelled:
+            return self._reported(report, start, ItemStatus.SKIPPED, CANCELLED)
+        report(start)
+        try:
+            outcome = self._pins().remove(pin)
+        except PinError as err:
+            outcome = PinOutcome(pin.package_id, ok=False, message=str(err))
+        return self._finished(report, start, outcome)
+
+    def _pin_step(
+        self, request: PinRequest, cancel: CancelToken, report: PinSink, failed: set[str]
+    ) -> PinStepResult:
+        """Add one pin, or skip it after a cancel or a failed install."""
+        package = request.package
+        command = WingetCommand.pin_add(package, request.kind, request.version)
+        start = PinStepResult(
+            Step.PIN,
+            package,
+            ItemStatus.RUNNING,
+            detail=request.detail,
+            command=WingetCommand.join(command),
+        )
+        if cancel.is_cancelled or package.id.casefold() in failed:
+            reason = CANCELLED if cancel.is_cancelled else INSTALL_FAILED
+            return self._reported(report, start, ItemStatus.SKIPPED, reason)
+        report(start)
+        try:
+            outcome = self._pins().add(package, request.kind, request.version)
+        except PinError as err:
+            outcome = PinOutcome(package.id, ok=False, message=str(err))
+        return self._finished(report, start, outcome)
+
+    @classmethod
+    def _finished(cls, report: PinSink, start: PinStepResult, outcome: PinOutcome) -> PinStepResult:
+        if outcome.ok:
+            return cls._reported(report, start, ItemStatus.SUCCEEDED, "")
+        message = DisplayText.clean(outcome.message, limit=300)
+        return cls._reported(report, start, ItemStatus.FAILED, message)
+
+    @staticmethod
+    def _reported(
+        report: PinSink, start: PinStepResult, status: ItemStatus, message: str
+    ) -> PinStepResult:
+        result = replace(start, status=status, message=message)
+        report(result)
+        return result
 
 
 class PackageOrder:

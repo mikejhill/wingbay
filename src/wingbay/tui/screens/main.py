@@ -1,40 +1,48 @@
-"""Main screen: one package grid with a Type filter, a text filter, and multi-select."""
+"""Main screen: one package grid where changes are queued across packages, then reviewed."""
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from typing import TYPE_CHECKING, ClassVar, Final, cast, override
 
 from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Vertical
+from textual.content import Content
 from textual.screen import Screen
 from textual.timer import Timer
-from textual.widgets import DataTable, Footer, Input, Static, Tabs
-from textual.widgets import Tab as TypeTab
+from textual.widgets import DataTable, Footer, Input, Static
 from textual.worker import get_current_worker
 
 from wingbay import labels
 from wingbay.core.commands import WingetCommand
-from wingbay.core.pins import Pin, PinKind, PinOutcome
+from wingbay.core.pins import Pin, PinKind
 from wingbay.core.planner import Request
 from wingbay.core.ports import BrokerState
+from wingbay.core.queue import PinRequest
 from wingbay.core.service import Proposal
-from wingbay.exceptions import AppError, PinError
-from wingbay.models import Action, DisplayText, Package, Privilege, RunSummary
+from wingbay.exceptions import AppError, CatalogError, PinError
+from wingbay.models import (
+    Action,
+    DisplayText,
+    Package,
+    PackageDetails,
+    Privilege,
+    RunSummary,
+    Step,
+)
 from wingbay.tui.model import (
     LOCAL_SOURCE,
     GridState,
     Hints,
     Load,
+    Queued,
     RowState,
     Rules,
-    Split,
     TypeFilter,
 )
-from wingbay.tui.screens.pin import ConfirmUnpin, PinChoice, PinDialog
+from wingbay.tui.screens.pin import PinChoice, PinDialog
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.summary import SummaryScreen
@@ -46,8 +54,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 COLUMNS: Final = (("", "mark"), ("Name", "name"), ("ID", "id"), ("State", "state"),
-                  ("Installed", "installed"), ("Available", "available"), ("Source", "source"),
-                  ("Admin", "admin"))  # fmt: skip
+                  ("Queue", "queue"), ("Installed", "installed"), ("Available", "available"),
+                  ("Source", "source"), ("Admin", "admin"))  # fmt: skip
 # Facts are read in small batches so a plan request never waits long behind them.
 PRIVILEGE_BATCH: Final = 20
 # Name and ID share the room the other columns leave, about 11 to 9.
@@ -57,14 +65,20 @@ MINIMUMS: Final = {
     "admin": max(len(str(p)) for p in Privilege),
     "state": max(len(str(s)) for s in RowState),
 }
+# Name and ID may shrink this far on a narrow terminal before the grid scrolls sideways.
+FLEX_FLOOR: Final = 8
 # Seconds of typing pause before the text filter also searches the sources.
 SEARCH_DELAY: Final = 0.6
+# Seconds the cursor rests on a row before its description is read.
+DETAIL_DELAY: Final = 0.2
+NO_DESCRIPTION: Final = "No description available."
+LOADING_DETAILS: Final = "Loading the description…"
 TYPES: Final = tuple(TypeFilter)
 EMPTY: Final = {
     TypeFilter.ALL: "No installed packages found.",
     TypeFilter.UPGRADES: "Everything is up to date.",
     TypeFilter.INSTALLED: "No installed packages found.",
-    TypeFilter.PINNED: "No pins. Press p to pin the highlighted package.",
+    TypeFilter.PINNED: "No pins. Press p to queue a pin for the highlighted package.",
 }
 # Shown in place of the empty text until the installed list has loaded.
 LOADING: Final = {
@@ -75,6 +89,18 @@ LOADING: Final = {
 }
 SEARCH_PROMPT: Final = "Type a name and press Enter to search the sources."
 SEARCHING: Final = "Searching the sources…"
+NOTHING_QUEUED_NOTE: Final = (
+    "Nothing is queued. Press u, i, or r to queue an upgrade, install, or uninstall, "
+    "or p or P to queue a pin or unpin."
+)
+# The keys that queue each step, for notes.
+STEP_KEYS: Final = {
+    Step.UPGRADE: "u",
+    Step.INSTALL: "i",
+    Step.UNINSTALL: "r",
+    Step.PIN: "p",
+    Step.UNPIN: "P",
+}
 BROKER: Final = {
     BrokerState.READY: labels.BROKER_READY,
     BrokerState.NOT_INSTALLED: labels.BROKER_MISSING,
@@ -88,15 +114,15 @@ class MainScreen(Screen[None]):
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("space", "toggle_row", "Select"),
-        Binding("a", "select_all", "All"),
+        Binding("a", "select_all", "All", show=False),
         Binding("n", "select_none", "None", show=False),
-        Binding("i", "invert", "Invert", show=False),
-        Binding("enter", "review", "Review", show=False),
-        Binding("u", "act('upgrade')", "Upgrade"),
-        Binding("plus,insert", "act('install')", "Install", key_display="+"),
-        Binding("minus,delete", "act('uninstall')", "Uninstall", key_display="-"),
+        Binding("u", "queue('upgrade')", "Upgrade"),
+        Binding("i", "queue('install')", "Install"),
+        Binding("r", "queue('uninstall')", "Uninstall"),
         Binding("p", "pin", "Pin"),
-        Binding("P", "unpin", "Unpin", show=False),
+        Binding("P", "queue('unpin')", "Unpin"),
+        Binding("x,backspace", "dequeue", "Dequeue", key_display="x"),
+        Binding("enter", "review", "Review", show=False),
         Binding("slash", "focus_filter", "Filter"),
         Binding("f5,ctrl+r", "refresh", "Refresh", show=False),
         Binding("c", "copy_command", "Copy Command", show=False),
@@ -104,7 +130,7 @@ class MainScreen(Screen[None]):
         Binding("2", "show_type('upgrades')", "Upgrades", show=False),
         Binding("3", "show_type('installed')", "Installed", show=False),
         Binding("4", "show_type('pinned')", "Pinned", show=False),
-        Binding("5", "show_type('not-installed')", "Not Installed", show=False),
+        Binding("5", "show_type('available')", "Available", show=False),
         Binding("escape", "leave_filter", "Back", show=False),
         # Priority, so Tab switches the Type filter from the filter box too, not focus.
         Binding("tab", "cycle_type(1)", "Next Type", show=False, priority=True),
@@ -119,8 +145,12 @@ class MainScreen(Screen[None]):
         self._loading = False
         # Row keys shown in the grid, in order, with the mark each shows.
         self._shown: dict[str, str] = {}
+        # The Queue cell each shown row shows.
+        self._queue_cells: dict[str, str] = {}
         self._search_timer: Timer | None = None
         self._running_search: str | None = None
+        self.detail_delay = DETAIL_DELAY
+        self._detail_timer: Timer | None = None
         # True while the cursor sits where a rebuild left it, not where the user put it.
         self._cursor_fresh = True
 
@@ -131,18 +161,16 @@ class MainScreen(Screen[None]):
 
     @override
     def compose(self) -> ComposeResult:
-        """Lay out the Type filter, text filter, grid, status line, and footer."""
+        """Lay out the text filter, grid, details, Type filter bar, status line, and footer."""
         yield TitleBar()
         with Vertical(id="grid-pane"):
-            tabs = Tabs(
-                *(TypeTab(kind.label, id=f"type-{kind.value}") for kind in TypeFilter),
-                id="types",
-            )
-            tabs.can_focus = False
-            yield tabs
             yield FilterInput(placeholder=labels.FILTER, id="filter")
-            yield PackageTable(id="grid", zebra_stripes=True, flex=FLEX, minimums=MINIMUMS)
+            yield PackageTable(
+                id="grid", zebra_stripes=True, flex=FLEX, minimums=MINIMUMS, floor=FLEX_FLOOR
+            )
             yield Static(self._empty_text(), id="empty", classes="empty")
+        yield Static("", id="details")
+        yield Static("", id="types")
         yield Static("", id="status")
         yield Footer()
 
@@ -186,32 +214,35 @@ class MainScreen(Screen[None]):
         self.state.selection.clear(self.state.visible())
         self._show_rows()
 
-    def action_invert(self) -> None:
-        """Invert the selection of eligible visible rows."""
-        self.state.selection.invert(self.state.visible())
-        self._show_rows()
-
     def action_review(self) -> None:
-        """Upgrade or install the selection: each row gets the action its state allows."""
-        targets = self._targets()
-        if not targets:
-            self.notify("Select packages first: Space selects, A selects all.", severity="warning")
+        """Open Review for everything queued, in run order."""
+        queue = self.state.queue
+        if not len(queue):
+            self.notify(NOTHING_QUEUED_NOTE, severity="warning", timeout=8)
             return
-        requests, split = self.state.natural(targets)
-        self._propose_or_explain(requests, split, "upgrade or install")
+        self._propose(queue.requests(), unpins=queue.unpins(), pins=queue.pins())
 
-    def action_act(self, action: str) -> None:
-        """Plan ``action`` for every selected row it applies to, naming the rows it skips."""
-        chosen = Action(action)
+    def action_queue(self, step: str) -> None:
+        """Queue ``step`` for the selection (or the highlighted row), or dequeue it."""
+        chosen = Step(step)
         targets = self._targets()
         if not targets:
             self.notify(
-                f"Highlight or select packages to {chosen.value} first.", severity="warning"
+                f"Highlight or select packages to queue {chosen.value} first.", severity="warning"
             )
             return
-        split = self.state.split(chosen, targets)
-        requests = [Request(package, chosen) for package in split.chosen]
-        self._propose_or_explain(requests, split, chosen.value)
+        self._queued(self.state.toggle_step(chosen, targets))
+
+    def action_dequeue(self) -> None:
+        """Dequeue everything queued for the selection, or for the highlighted row."""
+        targets = self._targets()
+        removed = self.state.dequeue(targets)
+        if not removed:
+            self.notify("Nothing queued for these packages.", severity="warning")
+            return
+        self.state.selection.clear()
+        self.notify(f"Dequeued {labels.counted(removed, 'change').lower()}.")
+        self._show_rows()
 
     def action_copy_command(self) -> None:
         """Copy the WinGet command for the highlighted row's main action."""
@@ -247,14 +278,17 @@ class MainScreen(Screen[None]):
         self.action_show_type(TYPES[(index + step) % len(TYPES)].value)
 
     def action_pin(self) -> None:
-        """Pin the selected packages, or the highlighted one, or change their pins."""
+        """Queue a pin for the selection after choosing its kind; dequeue queued pins."""
         targets = self._targets()
         if not targets:
-            self.notify("Highlight or select packages to pin.", severity="warning")
+            self.notify("Highlight or select packages to queue a pin.", severity="warning")
             return
-        split = self.state.pinnable(targets)
+        queued, split = self.state.eligible(Step.PIN, targets)
+        if queued:
+            self._queued(self.state.toggle_step(Step.PIN, queued))
         if not split.chosen:
-            self.notify(split.note("pin"), severity="warning", timeout=8)
+            if not queued:
+                self.notify(split.note("pin"), severity="warning", timeout=8)
             return
         packages = split.chosen
         pin = self.state.pin_of(packages[0])
@@ -270,25 +304,11 @@ class MainScreen(Screen[None]):
             lambda choice: self._pin_chosen(packages, choice),
         )
 
-    def action_unpin(self) -> None:
-        """Remove the pins of the selected packages, or of the highlighted one."""
-        targets = self._targets()
-        pins, split = self.state.unpinnable(targets)
-        if not pins:
-            message = split.note("unpin") or "Nothing to unpin: highlight a pinned package."
-            self.notify(message, severity="warning", timeout=8)
-            return
-        names = [p.name for p in split.chosen]
-        self.app.push_screen(
-            ConfirmUnpin(names, note=split.note("unpin")),
-            lambda yes: self._unpin_confirmed(pins, yes),
-        )
-
     # Events
 
     @on(DataTable.RowSelected)
     def _row_selected(self, _event: DataTable.RowSelected) -> None:
-        """Enter on a row upgrades or installs the selection, through Review."""
+        """Enter on a row opens Review for the queue."""
         self.action_review()
 
     @on(Input.Changed, "#filter")
@@ -321,19 +341,14 @@ class MainScreen(Screen[None]):
         table.move_cursor(row=max(0, min(row, table.row_count - 1)))
         self._cursor_fresh = False
 
-    @on(Tabs.TabActivated, "#types")
-    def _type_clicked(self, event: Tabs.TabActivated) -> None:
-        """A click on a Type tab shows its rows."""
-        if event.tab.id is not None:
-            self._set_type(TypeFilter(event.tab.id.removeprefix("type-")))
-
     @on(DataTable.RowHighlighted)
     def _row_highlighted(self, event: DataTable.RowHighlighted) -> None:
-        """Explain a pinned or unknown-version row when it is highlighted."""
+        """Explain the highlighted row, and read its description once the cursor rests."""
         # A rebuild leaves the cursor on the first row; anywhere else, the user put it there.
         if event.cursor_row > 0 and event.data_table.has_focus:
             self._cursor_fresh = False
         self._show_status()
+        self._schedule_details()
 
     # Workers (run in threads; hand results back to the UI thread)
 
@@ -351,12 +366,36 @@ class MainScreen(Screen[None]):
         self.app.call_from_thread(self._loaded, packages, broker, pins, pin_error)
 
     def _search(self, query: str) -> None:
+        """Search the local sources, show their rows, then add the slower network sources."""
+        service = self.wingbay.service
         try:
-            packages = self.wingbay.service.search(query)
+            packages = service.search(query)
         except AppError as err:
             self.app.call_from_thread(self._search_failed, query, str(err))
             return
         self.app.call_from_thread(self._searched, query, packages)
+        if get_current_worker().is_cancelled:
+            return
+        try:
+            remote = service.search_remote(query)
+        except AppError as err:
+            logger.info("Network sources unavailable for %r: %s", query, err)
+            remote = []
+        self.app.call_from_thread(self._searched_remote, query, remote)
+
+    def _versions(self, query: str, packages: list[Package]) -> None:
+        """Read the versions a search left out; the grid fills them in as they come."""
+        found = self.wingbay.service.versions(packages)
+        self.app.call_from_thread(self._versions_loaded, query, found)
+
+    def _details(self, package: Package) -> None:
+        """Read what ``package`` is, for the detail area."""
+        try:
+            found: PackageDetails | str = self.wingbay.service.details(package)
+        except CatalogError as err:
+            logger.info("No details for %s: %s", package.id, err)
+            found = "The description could not be read."
+        self.app.call_from_thread(self._details_loaded, package.id, found)
 
     def _privileges(self, jobs: list[tuple[Action, list[Package]]]) -> None:
         """Read the Admin column in small batches, newest request first."""
@@ -373,21 +412,13 @@ class MainScreen(Screen[None]):
                     found = {}
                 self.app.call_from_thread(self._privileges_loaded, action, batch, found)
 
-    def _change_pins(self, change: str, run: Callable[[], list[PinOutcome]]) -> None:
+    def _plan(self, requests: list[Request], unpins: list[Pin], pins: list[PinRequest]) -> None:
         try:
-            outcomes = run()
-        except PinError as err:
-            self.app.call_from_thread(self._error, str(err))
-            return
-        self.app.call_from_thread(self._pins_changed, change, outcomes)
-
-    def _plan(self, requests: list[Request], note: str) -> None:
-        try:
-            proposal = self.wingbay.service.propose(requests)
+            proposal = self.wingbay.service.propose(requests, unpins=unpins, pins=pins)
         except AppError as err:
             self.app.call_from_thread(self._error, str(err))
             return
-        self.app.call_from_thread(self._open_review, proposal, note)
+        self.app.call_from_thread(self._open_review, proposal)
 
     # UI-thread callbacks
 
@@ -402,44 +433,34 @@ class MainScreen(Screen[None]):
         self._broker = broker
         self.state.replace_installed(packages)
         self.state.replace_pins(pins, pin_error)
+        dropped = self.state.revalidate_queue()
         self._grid().loading = False
         self._show_rows(rebuild=True)
         self._load_privileges(packages, group="privileges-installed")
+        if dropped:
+            names = ", ".join(
+                f"{step.label} {DisplayText.cell(p.name, limit=40)}" for p, step in dropped[:3]
+            )
+            more = f" and {len(dropped) - 3} more" if len(dropped) > 3 else ""  # noqa: PLR2004
+            self.notify(
+                f"Dequeued what no longer applies: {names}{more}.", severity="warning", timeout=8
+            )
 
     def _pin_chosen(self, packages: list[Package], choice: PinChoice | None) -> None:
         if choice is None:
             return
-        self._show_status(f"Pinning {labels.counted(len(packages), 'package')}…")
-        self.run_worker(
-            lambda: self._change_pins(
-                "Pinned", lambda: self.wingbay.service.pin(packages, choice.kind, choice.version)
-            ),
-            thread=True,
-            exclusive=True,
-            group="pins",
-        )
+        request = PinRequest(packages[0], choice.kind, choice.version)
+        self._queued(self.state.toggle_step(Step.PIN, packages, request))
 
-    def _unpin_confirmed(self, pins: list[Pin], confirmed: bool | None) -> None:  # noqa: FBT001
-        if confirmed is not True:
-            return
-        self._show_status(f"Removing {labels.counted(len(pins), 'pin')}…")
-        self.run_worker(
-            lambda: self._change_pins("Unpinned", lambda: self.wingbay.service.unpin(pins)),
-            thread=True,
-            exclusive=True,
-            group="pins",
-        )
-
-    def _pins_changed(self, change: str, outcomes: list[PinOutcome]) -> None:
-        done = [o for o in outcomes if o.ok]
-        failed = [o for o in outcomes if not o.ok]
-        message = f"{change} {len(done)}"
-        if failed:
-            details = "; ".join(f"{o.package_id}: {o.message}" for o in failed[:3])
-            message += f" · {len(failed)} failed: {details}"
-        severity = "error" if failed else "information"
-        self.notify(DisplayText.clean(message, limit=300), severity=severity)
-        self.action_refresh()
+    def _queued(self, queued: Queued) -> None:
+        """Show what a queue key did, and clear the selection once anything changed."""
+        if queued.split.chosen:
+            self.state.selection.clear()
+        severity = "warning" if queued.split.skipped else "information"
+        message = queued.message()
+        if message:
+            self.notify(message, severity=severity, timeout=8 if queued.split.skipped else 4)
+        self._show_rows()
 
     def _load_failed(self, message: str) -> None:
         self._loading = False
@@ -453,11 +474,49 @@ class MainScreen(Screen[None]):
         self._show_status("Press F5 to try again.")
 
     def _searched(self, query: str, packages: list[Package]) -> None:
-        if self._running_search == query:
-            self._running_search = None
         if self.state.replace_found(query, packages):
+            self._running_search = query
             self._show_rows(rebuild=True)
             self._load_privileges(self.state.found, group="privileges-search")
+            self._load_versions(query, self.state.found)
+        elif self._running_search == query:
+            self._running_search = None
+
+    def _searched_remote(self, query: str, packages: list[Package]) -> None:
+        """Add the network sources' rows to the search they belong to."""
+        if self._running_search == query:
+            self._running_search = None
+        fresh = self.state.add_found(query, packages)
+        if not self._showing:
+            return
+        self._show_rows(rebuild=bool(fresh))
+        if fresh:
+            self._load_privileges(fresh, group="privileges-remote")
+            self._load_versions(query, fresh)
+
+    def _load_versions(self, query: str, packages: list[Package]) -> None:
+        """Fill the Available column of search rows that came without a version."""
+        missing = [p for p in packages if p.available_version is None]
+        if not missing:
+            return
+        self.state.versions_pending.update(p.id for p in missing)
+        for package in missing:
+            if package.id in self._shown:
+                self._grid().update_cell(package.id, "available", self.state.available(package))
+        self.run_worker(
+            lambda: self._versions(query, missing), thread=True, group=f"versions-{query}"
+        )
+
+    def _versions_loaded(self, query: str, found: dict[str, str]) -> None:
+        changed = {p.id: p for p in self.state.fill_versions(query, found)}
+        if not self._showing:
+            return
+        table = self._grid()
+        for package in self.state.found:
+            if package.id in self._shown:
+                table.update_cell(package.id, "available", self.state.available(package))
+        if changed:
+            self._load_privileges(list(changed.values()), group="privileges-versions")
 
     def _search_failed(self, query: str, message: str) -> None:
         if self._running_search == query:
@@ -488,25 +547,27 @@ class MainScreen(Screen[None]):
     def _error(self, message: str) -> None:
         self.notify(DisplayText.clean(message, limit=300), severity="error", timeout=8)
 
-    def _propose_or_explain(self, requests: list[Request], split: Split, verb: str) -> None:
-        """Open Review for ``requests``, or say why nothing applies."""
-        note = split.note(verb)
-        if not requests:
-            self.notify(note, severity="warning", timeout=8)
-            return
-        self._propose(requests, note)
-
-    def _propose(self, requests: list[Request], note: str = "") -> None:
+    def _propose(
+        self,
+        requests: list[Request],
+        *,
+        unpins: list[Pin] | None = None,
+        pins: list[PinRequest] | None = None,
+    ) -> None:
         self._show_status("Reading installer details…")
         self.run_worker(
-            lambda: self._plan(requests, note), thread=True, exclusive=True, group="plan"
+            lambda: self._plan(requests, unpins or [], pins or []),
+            thread=True,
+            exclusive=True,
+            group="plan",
         )
 
-    def _open_review(self, proposal: Proposal, note: str) -> None:
+    def _open_review(self, proposal: Proposal) -> None:
         self._show_status()
-        self.app.push_screen(ReviewScreen(proposal, skipped=note), self._reviewed)
+        self.app.push_screen(ReviewScreen(proposal), self._reviewed)
 
     def _reviewed(self, proposal: Proposal | None) -> None:
+        """Escape from Review keeps the queue; confirming runs it."""
         if proposal is not None:
             self.app.push_screen(RunScreen(proposal), self._ran)
 
@@ -514,6 +575,7 @@ class MainScreen(Screen[None]):
         if summary is None:
             return
         self.state.selection.clear()
+        self.state.queue.clear()
         self.action_refresh()
         self.app.push_screen(SummaryScreen(summary), self._summarized)
 
@@ -552,16 +614,13 @@ class MainScreen(Screen[None]):
 
     def _set_type(self, kind: TypeFilter) -> None:
         self.state.type = kind
-        tabs = self.query_one("#types", Tabs)
-        if tabs.active != f"type-{kind.value}":
-            tabs.active = f"type-{kind.value}"
         self._show_rows()
 
     def _show_rows(self, *, rebuild: bool = False) -> None:
         """Show the visible rows, keeping the cursor row when possible.
 
-        When the same rows stay visible (a selection change), only changed
-        marks are updated. Otherwise the grid is rebuilt: at 300 rows that
+        When the same rows stay visible (a selection or queue change), only
+        changed marks and Queue cells are updated. Otherwise the grid is rebuilt: at 300 rows that
         takes a few milliseconds, while removing rows one by one is slower.
         """
         table = self._grid()
@@ -574,14 +633,20 @@ class MainScreen(Screen[None]):
                 if shown[package.id] != mark:
                     table.update_cell(package.id, "mark", mark)
                     shown[package.id] = mark
+                queued = state.queued(package)
+                if self._queue_cells.get(package.id) != queued:
+                    table.update_cell(package.id, "queue", queued)
+                    self._queue_cells[package.id] = queued
         else:
             current = self._highlighted()
             fresh = self._cursor_fresh
             table.clear()
             shown.clear()
+            self._queue_cells.clear()
             for package in visible:
                 table.add_row(*self._cells(package), key=package.id)
                 shown[package.id] = state.mark(package)
+                self._queue_cells[package.id] = state.queued(package)
             kept = False
             if current is not None and current.id in shown:
                 table.move_cursor(row=table.get_row_index(current.id))
@@ -592,24 +657,33 @@ class MainScreen(Screen[None]):
         self._show_status()
 
     def _render_types(self) -> None:
-        """Label each Type tab with its row count; Not Installed counts only after a search."""
+        """Show the Type filter bar: each filter's key, name, and row count.
+
+        Available counts only after a search. A click on a filter picks it.
+        """
+        self.query_one("#types", Static).update(self.type_bar())
+
+    def type_bar(self) -> Content:
+        """The Type filter bar's text, with the current filter highlighted."""
         counts = self.state.counts()
+        parts: list[Content] = []
         for kind in TypeFilter:
-            tab = self.query_one(f"#type-{kind.value}", TypeTab)
-            idle = kind is TypeFilter.NOT_INSTALLED and self.state.search is Load.IDLE
+            idle = kind is TypeFilter.AVAILABLE and self.state.search is Load.IDLE
             text = (
-                kind.label
+                labels.TYPE_ITEM.format(key=kind.key, label=kind.label)
                 if idle or self.state.load is not Load.LOADED
-                else labels.TYPE_TAB.format(label=kind.label, count=counts[kind])
+                else labels.TYPE_COUNTED.format(key=kind.key, label=kind.label, count=counts[kind])
             )
-            if tab.label_text != text:
-                tab.label = text
+            style = "bold reverse $primary" if kind is self.state.type else ""
+            item = Content.styled(f" {text} ", style)
+            parts.append(item.stylize(f"@click=screen.show_type('{kind.value}')"))
+        return Content(" ").join(parts)
 
     def _empty_text(self) -> str:
         """What the grid says with no rows: loading, an error, a search prompt, or empty."""
         state = self.state
         query = DisplayText.clean(state.query.strip(), limit=40)
-        if state.type is TypeFilter.NOT_INSTALLED:
+        if state.type is TypeFilter.AVAILABLE:
             return self._search_text(query)
         if state.type is TypeFilter.PINNED and state.pin_error is not None:
             return f"Pins are unavailable: {DisplayText.clean(state.pin_error, limit=300)}"
@@ -618,18 +692,18 @@ class MainScreen(Screen[None]):
         if state.load in {Load.IDLE, Load.LOADING}:
             return LOADING[state.type]
         if query:
-            searching = f" {SEARCHING}" if state.search is Load.LOADING else ""
+            searching = f" {SEARCHING}" if self._searching else ""
             return f"No packages match “{query}”.{searching}"
         return EMPTY[state.type]
 
     def _search_text(self, query: str) -> str:
-        """The Not Installed empty text: a prompt, progress, an error, or no match."""
+        """The Available empty text: a prompt, progress, an error, or no match."""
         state = self.state
         if not query:
             return SEARCH_PROMPT
         if state.search is Load.FAILED:
             return state.search_error
-        if state.search is Load.LOADED:
+        if state.search is Load.LOADED and not self._searching:
             return f"Every package in the sources that matches “{query}” is installed."
         return SEARCHING
 
@@ -645,8 +719,9 @@ class MainScreen(Screen[None]):
             DisplayText.cell(package.name),
             DisplayText.cell(package.id),
             str(RowState.of(package)),
+            self.state.queued(package),
             DisplayText.cell(package.installed_version),
-            DisplayText.cell(package.available_version),
+            self.state.available(package),
             DisplayText.cell(package.source) or LOCAL_SOURCE,
             self.state.privilege(package),
         )
@@ -668,11 +743,87 @@ class MainScreen(Screen[None]):
                 else None
             )
             shown = labels.SHOWN.format(count=len(self._shown))
-            tail = SEARCHING if self.state.search is Load.LOADING else BROKER[self._broker]
-            message = hint or f"{self.state.summary()}  ·  {shown}  ·  {tail}"
+            tail = SEARCHING if self._searching else BROKER[self._broker]
+            parts = (self.state.queue_summary(), self.state.summary(), shown, tail)
+            message = "  ·  ".join(parts)
+            if hint is not None:
+                queued = len(self.state.queue)
+                message = f"{self.state.queue_summary()}  ·  {hint}" if queued else hint
         self.query_one("#status", Static).update(message)
 
+    @property
+    def _searching(self) -> bool:
+        """True while either phase of a search runs."""
+        return self.state.search is Load.LOADING or self._running_search is not None
+
+    # Details
+
+    def _schedule_details(self) -> None:
+        """Read the highlighted row's description once the cursor rests on it."""
+        if self._detail_timer is not None:
+            self._detail_timer.stop()
+            self._detail_timer = None
+        package = self._highlighted()
+        self._render_details(package)
+        if package is None or package.id in self.state.details or package.source is None:
+            return
+        self._detail_timer = self.set_timer(self.detail_delay, lambda: self._fetch_details(package))
+
+    def _fetch_details(self, package: Package) -> None:
+        """Start reading ``package``'s description unless the cursor has moved on."""
+        self._detail_timer = None
+        if not self._showing:
+            return
+        highlighted = self._highlighted()
+        if highlighted is None or highlighted.id != package.id:
+            return
+        self.run_worker(
+            lambda: self._details(package), thread=True, exclusive=True, group="details"
+        )
+
+    def _details_loaded(self, package_id: str, found: PackageDetails | str) -> None:
+        self.state.details[package_id] = found
+        if not self._showing:
+            return
+        highlighted = self._highlighted()
+        if highlighted is not None and highlighted.id == package_id:
+            self._render_details(highlighted)
+
+    def _render_details(self, package: Package | None) -> None:
+        """Show what the highlighted package is: description, publisher, and homepage."""
+        self.query_one("#details", Static).update(self.details_text(package))
+
+    def details_text(self, package: Package | None) -> Content:
+        """Two lines about ``package``; empty when no row is highlighted."""
+        if package is None:
+            return Content("")
+        name = Content.styled(DisplayText.cell(package.name, limit=80), "bold")
+        found = self.state.details.get(package.id)
+        if package.source is None:
+            return Content.assemble(name, " — ", NO_DESCRIPTION)
+        if found is None:
+            return Content.assemble(name, " — ", Content.styled(LOADING_DETAILS, "$text-muted"))
+        if isinstance(found, str):
+            return Content.assemble(name, " — ", Content.styled(found, "$text-muted"))
+        description = DisplayText.cell(found.description, limit=300) or NO_DESCRIPTION
+        facts = [
+            (labels.DETAIL_PUBLISHER, found.publisher),
+            (labels.DETAIL_HOMEPAGE, found.homepage),
+            (labels.DETAIL_LICENSE, found.license),
+        ]
+        line = Content("  ·  ").join(
+            Content.assemble(Content.styled(f"{label}: ", "$text-muted"), DisplayText.cell(value))
+            for label, value in facts
+            if value is not None and value.strip()
+        )
+        return Content.assemble(name, " — ", description, "\n", line)
+
     # Lookups
+
+    @property
+    def _showing(self) -> bool:
+        """False once the screen is closing and its widgets are gone."""
+        return bool(self.query("#grid"))
 
     def _grid(self) -> DataTable[str]:
         return self.query_one("#grid", DataTable)

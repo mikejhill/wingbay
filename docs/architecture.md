@@ -17,7 +17,7 @@ WinGBay is a ports-and-adapters Python app with a pure core, two interfaces (CLI
 | --- | --- | --- |
 | Domain | `wingbay.models` | Value objects: `Package`, `InstallerFacts`, `RouteDecision`, `Privilege`, `Plan`, `PlanItem`, `ItemResult`, `RunSummary`; `DisplayText` sanitizing; WinGet exit-code meanings. |
 | Core: ports | `wingbay.core.ports` | Protocols the core needs: `PackageCatalog`, `PackageRunner`, `BrokerGateway`, `BrokerSession`, `RunJournal`; plus `Progress`, `BrokerState`, and `CancelToken`. |
-| Core: rules | `wingbay.core.router`, `planner`, `selection` | Route each item to user or admin from installer facts; build a validated, ordered, frozen plan; apply the bulk-selection rules. |
+| Core: rules | `wingbay.core.router`, `planner`, `selection`, `queue` | Route each item to user or admin from installer facts; build a validated, ordered, frozen plan; apply the bulk-selection rules; hold the action queue, its per-package rules, and the run order. |
 | Core: run | `wingbay.core.executor`, `service`, `commands` | Run a plan serially, opening the broker once when it is ready, and journal each item; `PackageService` is the single use-case API for both interfaces; `WingetCommand` builds the plain `winget` command for an item. |
 | Adapters | `wingbay.backend.bridge` | `PowerShellCatalog` and `BridgeRunner` over the bridge process. |
 | Adapters | `wingbay.backend.fake` | Synthetic world for `--demo` and tests. |
@@ -32,7 +32,7 @@ flowchart TD
     cli["cli"]
     tui["tui"]
     service["core.service<br/>PackageService"]
-    rules["core: router, planner,<br/>selection, executor"]
+    rules["core: router, planner,<br/>selection, queue, executor"]
     ports["core.ports<br/>(protocols)"]
     models["models<br/>(domain)"]
     bridge["backend.bridge"]
@@ -129,12 +129,12 @@ The sequence shows one run with the broker ready: one UAC prompt, a mutual check
 
 ## Main Flow
 
-1. `PackageService.installed()` and `pins()` read the installed packages and pins; `search()` reads packages for the TUI's text filter. All go through core ports.
-2. The user selects packages. In the TUI, one grid holds every package ([ADR-0015](decisions/0015-manage-every-package-in-one-grid.md)): `tui.model.GridState` merges installed packages, orphan pins, and search results, applies the Type filter and the text filter, and decides which rows each action applies to; the main screen debounces the source search and drops results for stale queries. `Selection` applies the bulk rules: select all and invert skip pinned and unknown-version packages.
-3. `PackageService.propose()` reads elevation facts for the selection, then `Planner` validates the requests, orders them (upgrades, then installs, then uninstalls), routes each with `ElevationRouter` ([ADR-0004](decisions/0004-route-items-by-installer-facts.md)), and freezes the `Plan`. Missing facts never block a plan; those items route as unknown.
-4. The interface shows Review: each item with its route, the reason, and the expected UAC prompt count. Route overrides go through `PackageService.revise()`.
-5. After confirmation, `Executor` runs items one at a time. When the broker is ready and the plan has admin items, it opens one broker session at the start. If the broker cannot start or fails, the remaining admin items run through `WingetRunner`, each with its installer's own prompt, and the summary carries a warning.
-6. Cancelling stops the queue after the current item; remaining items become `skipped`. The `RunSummary` records each result, failures, and whether a restart is needed.
+1. `PackageService.installed()` and `pins()` read the installed packages and pins. For the TUI's text filter, `search()` reads the local sources fast and without versions, `search_remote()` then reads the network sources, `versions()` fills the versions in, and `details()` reads the highlighted package's description. All go through core ports.
+2. The user queues changes. In the TUI, one grid holds every package ([ADR-0015](decisions/0015-manage-every-package-in-one-grid.md)): `tui.model.GridState` merges installed packages, stale pins, and search results, applies the Type filter and the text filter, and keeps an `ActionQueue` from `core/queue.py`. Each key queues a step (upgrade, install, uninstall, pin, or unpin) for the selected rows; `QueueRules` refuses steps a row does not fit and contradictions (one package action and one pin change per package, no pin with an uninstall, and an upgrade past a Blocking or Gating pin only with its unpin queued), and the queue is checked again after each refresh. The main screen debounces the source search, reads versions and descriptions in workers, and drops results for stale queries and rows. `Selection` applies the bulk rule: select all skips pinned and unknown-version packages.
+3. `PackageService.propose()` takes the queue's requests, unpins, and pins; `QueueCheck` rejects contradictions, the service reads elevation facts for the package actions, and `Planner` validates the requests, orders them by the run order of [ADR-0016](decisions/0016-queue-changes-and-run-them-in-a-fixed-order.md) (uninstalls, then installs, then upgrades; `RUN_ORDER` in `models.py` puts unpins before and pins after), routes each with `ElevationRouter` ([ADR-0004](decisions/0004-route-items-by-installer-facts.md)), and freezes the `Plan`. Missing facts never block a plan; those items route as unknown.
+4. The interface shows Review: each step in run order with its route, the reason, and the expected UAC prompt count. Route overrides go through `PackageService.revise()`, which keeps the pin changes.
+5. After confirmation, `PackageService.run_queue()` removes the queued pins through the `PinStore`, runs the plan with `Executor`, then adds the queued pins; an upgrade whose unpin failed and a pin whose install failed are skipped with the reason. `Executor` runs items one at a time. When the broker is ready and the plan has admin items, it opens one broker session at the start. If the broker cannot start or fails, the remaining admin items run through `WingetRunner`, each with its installer's own prompt, and the summary carries a warning.
+6. Cancelling stops the queue after the current item; remaining items become `skipped`. The `RunSummary` records each result, pin changes included, failures, and whether a restart is needed.
 7. Each run writes to a `RunJournal`: the plan, each item's command, output lines, result, exit-code meaning, and the paths of WinGet's diagnostic log and the installer's log; output lines are timestamped. The broker relays WinGet's output as it arrives (protocol version 3), so admin items log the same detail as user items. The `RunSummary` carries the log folder, item log paths, and the Run screen's timestamped transcript, which Summary keeps on screen.
 
 ## Settings

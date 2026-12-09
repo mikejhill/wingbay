@@ -13,7 +13,7 @@ from textual.widgets import DataTable, Footer, RichLog, Static
 from wingbay import labels
 from wingbay.core.commands import WingetCommand
 from wingbay.core.planner import Request
-from wingbay.models import DisplayText, ItemStatus, PlanItem, RunSummary
+from wingbay.models import DisplayText, ItemStatus, PinStepResult, PlanItem, RunSummary, Step
 from wingbay.tui.desktop import Desktop, desktop_of
 from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.widgets import FitTable, TitleBar
@@ -61,7 +61,7 @@ class SummaryScreen(Screen[list[Request] | None]):
         failed = summary.count(ItemStatus.FAILED)
         skipped = summary.count(ItemStatus.SKIPPED)
         if summary.all_succeeded:
-            headline = labels.SUMMARY_ALL.format(items=labels.counted(done, "Item"))
+            headline = labels.SUMMARY_ALL.format(items=labels.counted(done, "Step"))
         else:
             headline = labels.SUMMARY_COUNTS.format(done=done, failed=failed, skipped=skipped)
             if summary.cancelled:
@@ -72,11 +72,20 @@ class SummaryScreen(Screen[list[Request] | None]):
         warnings.update("\n".join(DisplayText.clean(w) for w in summary.warnings))
         warnings.display = bool(summary.warnings)
         self._fill_log()
+        self._fill_table()
+
+    def _fill_table(self) -> None:
+        """One row per step, in run order; the cursor starts on the first problem."""
+        summary = self.summary
         table = self.query_one("#summary-items", DataTable)
         for label, key in COLUMNS:
             table.add_column(label, key=key)
         first_problem: int | None = None
-        for row, item in enumerate(summary.plan.items):
+        before = [r for r in summary.pin_results if r.step is Step.UNPIN]
+        after = [r for r in summary.pin_results if r.step is Step.PIN]
+        for result in before:
+            first_problem = self._add_pin(table, result, first_problem)
+        for row, item in enumerate(summary.plan.items, start=table.row_count):
             result = summary.results.get(item.seq)
             if result is None:
                 text = labels.NOT_RUN
@@ -91,9 +100,30 @@ class SummaryScreen(Screen[list[Request] | None]):
             table.add_row(
                 DisplayText.cell(item.package.name), item.action.label, text, key=str(item.seq)
             )
+        for result in after:
+            first_problem = self._add_pin(table, result, first_problem)
         if first_problem is not None:
             table.move_cursor(row=first_problem)
         table.focus()
+
+    @staticmethod
+    def _add_pin(table: DataTable[str], result: PinStepResult, first: int | None) -> int | None:
+        """Add a pin change's row; return the first row that did not succeed."""
+        text = labels.ITEM_STATUS[result.status.value]
+        if result.message:
+            text += f": {DisplayText.cell(result.message, limit=100)}"
+        elif result.detail:
+            text += f": {DisplayText.cell(result.detail, limit=60)}"
+        row = table.row_count
+        table.add_row(
+            DisplayText.cell(result.package.name),
+            result.step.label,
+            text,
+            key=f"{result.step.value}:{result.package.id}",
+        )
+        if first is None and result.status is not ItemStatus.SUCCEEDED:
+            return row
+        return first
 
     def _fill_log(self) -> None:
         """Show the whole run log, as the Run screen showed it, and the hint below it."""
@@ -116,6 +146,8 @@ class SummaryScreen(Screen[list[Request] | None]):
         """Open the highlighted item's full log."""
         item = self._highlighted()
         if item is None:
+            if self._highlighted_pin() is not None:
+                self.notify("Pin changes keep no log; the run log above shows them.")
             return
         summary = self.summary
         self.app.push_screen(
@@ -128,11 +160,12 @@ class SummaryScreen(Screen[list[Request] | None]):
         )
 
     def action_copy_command(self) -> None:
-        """Copy the highlighted item's plain winget command."""
+        """Copy the highlighted row's plain winget command."""
         item = self._highlighted()
-        if item is None:
+        pin = self._highlighted_pin()
+        if item is None and pin is None:
             return
-        command = WingetCommand.text(item)
+        command = WingetCommand.text(item) if item is not None else pin.command if pin else ""
         self.desktop.copy(self.app, command)
         self.notify(f"Copied: {command}")
 
@@ -143,7 +176,7 @@ class SummaryScreen(Screen[list[Request] | None]):
             self.notify("This run kept no log folder.", severity="warning")
 
     def action_retry(self) -> None:
-        """Plan the failed items again."""
+        """Plan the failed package actions again; failed pin changes can be queued again."""
         failed = self.summary.failed
         if not failed:
             self.notify("Nothing failed.")
@@ -165,3 +198,12 @@ class SummaryScreen(Screen[list[Request] | None]):
             return None
         key = table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value
         return next((i for i in self.summary.plan.items if str(i.seq) == key), None)
+
+    def _highlighted_pin(self) -> PinStepResult | None:
+        table = self.query_one("#summary-items", DataTable)
+        if table.row_count == 0:
+            return None
+        key = table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value
+        return next(
+            (r for r in self.summary.pin_results if f"{r.step.value}:{r.package.id}" == key), None
+        )

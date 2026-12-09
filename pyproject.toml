@@ -216,6 +216,7 @@ also_copy = [
 pytest_add_cli_args_test_selection = [
     "tests/unit/test_router.py",
     "tests/unit/test_planner.py",
+    "tests/unit/test_queue.py",
     "tests/unit/test_selection.py",
     "tests/unit/test_executor.py",
     "tests/unit/test_service.py",

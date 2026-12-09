@@ -8,15 +8,15 @@ actions apply to it.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Final
 
 from wingbay import labels
 from wingbay.core.pins import Pin, PinKind
-from wingbay.core.planner import Request
+from wingbay.core.queue import ActionQueue, PinRequest
 from wingbay.core.selection import Selection
-from wingbay.models import Action, DisplayText, Package, Privilege
+from wingbay.models import Action, DisplayText, Package, PackageDetails, Privilege, Step
 
 MARK_SELECTED: Final = "■"
 MARK_NONE: Final = " "
@@ -26,13 +26,8 @@ LOCAL_SOURCE: Final = "Local"
 # Names listed per reason in a skip note before the rest are counted.
 NOTE_NAMES: Final = 3
 
-# Why an action leaves a selected package out.
-NOT_INSTALLED: Final = "not installed"
-UP_TO_DATE: Final = "up to date"
-ALREADY_INSTALLED: Final = "already installed"
-NO_SOURCE: Final = "no source to install from"
-NOT_PINNED: Final = "not pinned"
-PIN_REFUSES: Final = "{kind} pin; press P to unpin it first"
+# Shown in the Available column while a search row's version loads.
+VERSION_PENDING: Final = "…"
 
 
 class Load(StrEnum):
@@ -51,15 +46,17 @@ class RowState(StrEnum):
     INSTALLED = "Installed"
     PINNED = "Pinned"
     UNKNOWN_VERSION = "Unknown Version"
-    NOT_INSTALLED = "Not Installed"
+    AVAILABLE = "Available"
+    # WinGet keeps a pin for a package that is not installed: a stale pin.
+    STALE_PIN = "Pin Only"
 
     @classmethod
     def of(cls, package: Package) -> RowState:
         """The state of ``package``; a pin or an unknown version wins over an update."""
         if package.pinned:
-            return cls.PINNED
+            return cls.PINNED if package.is_installed else cls.STALE_PIN
         if not package.is_installed:
-            return cls.NOT_INSTALLED
+            return cls.AVAILABLE
         if package.has_unknown_version:
             return cls.UNKNOWN_VERSION
         if package.is_upgradable:
@@ -74,18 +71,17 @@ class TypeFilter(StrEnum):
     UPGRADES = "upgrades"
     INSTALLED = "installed"
     PINNED = "pinned"
-    NOT_INSTALLED = "not-installed"
+    AVAILABLE = "available"
 
     @property
     def label(self) -> str:
-        """The filter's name, as its tab shows it."""
-        return {
-            TypeFilter.ALL: "All",
-            TypeFilter.UPGRADES: "Upgrades",
-            TypeFilter.INSTALLED: "Installed",
-            TypeFilter.PINNED: "Pinned",
-            TypeFilter.NOT_INSTALLED: "Not Installed",
-        }[self]
+        """The filter's name, as the filter bar shows it."""
+        return self.value.capitalize()
+
+    @property
+    def key(self) -> str:
+        """The number key that picks this filter."""
+        return str(list(TypeFilter).index(self) + 1)
 
     def includes(self, package: Package) -> bool:
         """Whether a row for ``package`` belongs under this filter."""
@@ -95,7 +91,7 @@ class TypeFilter(StrEnum):
             return package.is_installed
         if self is TypeFilter.PINNED:
             return package.pinned
-        if self is TypeFilter.NOT_INSTALLED:
+        if self is TypeFilter.AVAILABLE:
             return not package.is_installed and not package.pinned
         return True
 
@@ -104,17 +100,20 @@ class Hints:
     """Status-line explanations for rows that bulk selection skips."""
 
     UNKNOWN_VERSION: Final = (
-        "Unknown installed version: WinGet cannot compare versions, so A and I skip it; "
+        "Unknown installed version: WinGet cannot compare versions, so A skips it; "
         "Space still selects it."
     )
     PIN: Final = {
-        PinKind.PINNING: "Pinned (Pinning): A and I skip it, and 'upgrade all' leaves it out; "
+        PinKind.PINNING: "Pinned (Pinning): A skips it, and 'upgrade all' leaves it out; "
         "u still upgrades it. P unpins it.",
-        PinKind.BLOCKING: "Pinned (Blocking): A and I skip it, and WinGet will not upgrade it "
+        PinKind.BLOCKING: "Pinned (Blocking): A skips it, and WinGet will not upgrade it "
         "until you unpin it (P).",
-        PinKind.GATING: "Pinned (Gating {range}): A and I skip it, and WinGet will not upgrade "
+        PinKind.GATING: "Pinned (Gating {range}): A skips it, and WinGet will not upgrade "
         "it past the range until you unpin it (P).",
     }
+    STALE_PIN: Final = (
+        "Pin only: WinGet keeps a pin for a package that is not installed. Only P (unpin) applies."
+    )
 
     @classmethod
     def of(cls, package: Package, pin: Pin | None) -> str | None:
@@ -122,6 +121,8 @@ class Hints:
         state = RowState.of(package)
         if state is RowState.UNKNOWN_VERSION:
             return cls.UNKNOWN_VERSION
+        if state is RowState.STALE_PIN:
+            return cls.STALE_PIN
         if state is not RowState.PINNED:
             return None
         if pin is None:
@@ -169,11 +170,11 @@ class Split:
 
 
 class Rules:
-    """Which action applies to a row, from its state and its pin."""
+    """Which action a row's Admin column and C describe, from its state."""
 
     @staticmethod
     def primary(package: Package) -> Action | None:
-        """The row's main action, which the Admin column and C describe."""
+        """The row's main action: upgrade with an update, install when available."""
         if package.is_upgradable:
             return Action.UPGRADE
         if package.is_installed:
@@ -182,36 +183,28 @@ class Rules:
             return None
         return Action.INSTALL
 
-    @classmethod
-    def reason(cls, action: Action, package: Package, pin: Pin | None) -> str | None:
-        """Why ``action`` does not apply to ``package``, or None when it does."""
-        if action is Action.UPGRADE:
-            return cls._upgrade_reason(package, pin)
-        if action is Action.UNINSTALL:
-            return None if package.is_installed else NOT_INSTALLED
-        if package.is_installed:
-            return ALREADY_INSTALLED
-        if package.pinned:
-            return NOT_INSTALLED
-        return NO_SOURCE if package.source is None else None
 
-    @staticmethod
-    def _upgrade_reason(package: Package, pin: Pin | None) -> str | None:
-        """Blocking and Gating pins refuse an upgrade; a Pinning pin allows an explicit one."""
-        if not package.is_installed:
-            return NOT_INSTALLED
-        if not package.is_upgradable:
-            return UP_TO_DATE
-        if package.pinned and pin is not None and pin.kind is not PinKind.PINNING:
-            return PIN_REFUSES.format(kind=pin.kind.label)
-        return None
+@dataclass(slots=True)
+class Queued:
+    """What one key press did to the queue: rows it queued, dequeued, and skipped."""
 
-    @classmethod
-    def natural(cls, package: Package, pin: Pin | None) -> Action | Skip:
-        """What Enter does to a row: upgrade it or install it, never uninstall it."""
-        action = Action.UPGRADE if package.is_installed else Action.INSTALL
-        reason = cls.reason(action, package, pin)
-        return action if reason is None else Skip(package, reason)
+    step: Step
+    added: list[Package] = field(default_factory=list[Package])
+    removed: list[Package] = field(default_factory=list[Package])
+    split: Split = field(default_factory=Split)
+
+    def message(self) -> str:
+        """A sentence for the notification: what changed, then what was skipped."""
+        parts: list[str] = []
+        name = self.step.label
+        if self.added:
+            parts.append(f"Queued {name} for {labels.counted(len(self.added), 'package').lower()}.")
+        if self.removed:
+            parts.append(
+                f"Dequeued {name} for {labels.counted(len(self.removed), 'package').lower()}."
+            )
+        note = self.split.note(self.step.value)
+        return " ".join([*parts, note] if note else parts)
 
 
 @dataclass(slots=True)
@@ -240,6 +233,14 @@ class GridState:
     # Ids the latest finished search returned, case-folded, and its text.
     latest: set[str] = field(default_factory=set[str])
     latest_query: str = ""
+    # Changes queued across packages, run together from Review.
+    queue: ActionQueue = field(default_factory=ActionQueue)
+    # Search rows whose Available version is still loading.
+    versions_pending: set[str] = field(default_factory=set[str])
+    # What each package is, by id, or the note shown when it cannot be read.
+    details: dict[str, PackageDetails | str] = field(
+        default_factory=dict[str, PackageDetails | str]
+    )
 
     # Loading
 
@@ -283,7 +284,7 @@ class GridState:
         installed = self._installed_ids()
         fresh = [p for p in packages if p.id.casefold() not in installed]
         latest = {p.id.casefold() for p in fresh}
-        kept = [p for p in self.found if p.id in self.selection and p.id.casefold() not in latest]
+        kept = [p for p in self.found if self._kept(p) and p.id.casefold() not in latest]
         self.found = fresh + kept
         self.latest = latest
         self.latest_query = query.strip()
@@ -291,6 +292,40 @@ class GridState:
         self.search = Load.LOADED
         self.search_error = ""
         return True
+
+    def add_found(self, query: str, packages: Iterable[Package]) -> list[Package]:
+        """Append more results of the current search (a slower source); return the new rows.
+
+        Nothing is added when the filter has moved on from ``query``.
+        """
+        if query.strip() != self.latest_query or query.strip() != self.query.strip():
+            return []
+        known = self._installed_ids() | {p.id.casefold() for p in self.found}
+        fresh = [p for p in packages if p.id.casefold() not in known]
+        self.found = [*self.found, *fresh]
+        self.latest |= {p.id.casefold() for p in fresh}
+        return fresh
+
+    def fill_versions(self, query: str, versions: dict[str, str]) -> list[Package]:
+        """Fill the Available version of search rows; return the rows that changed.
+
+        Late versions for a search the filter has moved on from are dropped.
+        """
+        if query.strip() != self.latest_query:
+            return []
+        changed: list[Package] = []
+        filled: list[Package] = []
+        for package in self.found:
+            version = versions.get(package.id)
+            self.versions_pending.discard(package.id)
+            if version is not None and package.available_version is None:
+                fresh = replace(package, available_version=version)
+                changed.append(fresh)
+                filled.append(fresh)
+            else:
+                filled.append(package)
+        self.found = filled
+        return changed
 
     def search_failed(self, query: str, message: str) -> bool:
         """Record a failed search for ``query``; False when it is no longer wanted."""
@@ -302,7 +337,7 @@ class GridState:
 
     def clear_search(self) -> None:
         """Forget the search, keeping only selected results."""
-        self.found = [p for p in self.found if p.id in self.selection]
+        self.found = [p for p in self.found if self._kept(p)]
         self.latest = set()
         self.latest_query = ""
         self.search_query = ""
@@ -351,6 +386,10 @@ class GridState:
     def _retain(self) -> None:
         self.selection.retain(p.id for p in self.rows())
 
+    def _kept(self, package: Package) -> bool:
+        """Whether a search row outlives its search: it is selected or queued."""
+        return package.id in self.selection or package.id in self.queue
+
     # Cells
 
     def mark(self, package: Package) -> str:
@@ -358,7 +397,12 @@ class GridState:
         return MARK_SELECTED if package.id in self.selection else MARK_NONE
 
     def privilege(self, package: Package) -> str:
-        """The Admin column: whether the row's main action needs admin rights."""
+        """The Admin column: whether the row's main action needs admin rights.
+
+        A stale pin has no package to act on, so its Admin cell is blank.
+        """
+        if RowState.of(package) is RowState.STALE_PIN:
+            return ""
         action = Rules.primary(package)
         if action is None:
             return str(Privilege.UNKNOWN)
@@ -373,6 +417,16 @@ class GridState:
             if action is not None and (action, package.id) not in self.privileges:
                 groups.setdefault(action, []).append(package)
         return list(groups.items())
+
+    def available(self, package: Package) -> str:
+        """The Available column: the version, or a placeholder while it loads."""
+        if package.available_version is None and package.id in self.versions_pending:
+            return VERSION_PENDING
+        return DisplayText.cell(package.available_version)
+
+    def queued(self, package: Package) -> str:
+        """The Queue column: queued steps in run order, such as ``Unpin, Upgrade``."""
+        return ", ".join(step.label for step in self.queue.steps(package.id))
 
     def pin_of(self, package: Package) -> Pin | None:
         """The pin WinGet keeps for ``package``, if any."""
@@ -392,54 +446,58 @@ class GridState:
             return chosen
         return [highlighted] if highlighted is not None else []
 
-    def split(self, action: Action, packages: Sequence[Package]) -> Split:
-        """``packages`` that ``action`` applies to, and the ones it skips."""
+    def toggle_step(
+        self, step: Step, packages: Sequence[Package], request: PinRequest | None = None
+    ) -> Queued:
+        """Queue ``step`` for each package, or dequeue it where it is queued already.
+
+        Rows the step does not fit are skipped with the reason. A pin step
+        needs ``request`` for the kind; each package gets its own copy.
+        """
+        queued = Queued(step)
+        for package in packages:
+            pin = self.pin_of(package)
+            if self.queue.has(package.id, step):
+                self.queue.remove(package.id, step, pin)
+                queued.removed.append(package)
+                queued.split.chosen.append(package)
+                continue
+            mine = None if request is None else replace(request, package=package)
+            reason = self.queue.add(step, package, pin, mine)
+            if reason is None:
+                queued.added.append(package)
+                queued.split.chosen.append(package)
+            else:
+                queued.split.skipped.append(Skip(package, reason))
+        return queued
+
+    def eligible(self, step: Step, packages: Sequence[Package]) -> tuple[list[Package], Split]:
+        """Rows with ``step`` queued already, and a split of the rest by whether it fits."""
+        queued = [p for p in packages if self.queue.has(p.id, step)]
         split = Split()
         for package in packages:
-            reason = Rules.reason(action, package, self.pin_of(package))
+            if package in queued:
+                continue
+            reason = self.queue.reason(step, package, self.pin_of(package))
             if reason is None:
                 split.chosen.append(package)
             else:
                 split.skipped.append(Skip(package, reason))
-        return split
+        return queued, split
 
-    def natural(self, packages: Sequence[Package]) -> tuple[list[Request], Split]:
-        """Requests for Enter (upgrade or install each row), and what it skips."""
-        requests: list[Request] = []
-        split = Split()
-        for package in packages:
-            outcome = Rules.natural(package, self.pin_of(package))
-            if isinstance(outcome, Skip):
-                split.skipped.append(outcome)
-            else:
-                requests.append(Request(package, outcome))
-                split.chosen.append(package)
-        return requests, split
+    def dequeue(self, packages: Sequence[Package]) -> int:
+        """Dequeue everything queued for ``packages``; return how many steps went."""
+        return sum(len(self.queue.remove(p.id)) for p in packages)
 
-    def pinnable(self, packages: Sequence[Package]) -> Split:
-        """``packages`` that can be pinned: installed ones, and ones pinned already."""
-        split = Split()
-        for package in packages:
-            if package.is_installed or package.pinned:
-                split.chosen.append(package)
-            else:
-                split.skipped.append(Skip(package, NOT_INSTALLED))
-        return split
+    def revalidate_queue(self) -> list[tuple[Package, Step]]:
+        """Check the queue against fresh rows after a refresh; return the steps dropped."""
+        rows = {p.id: p for p in self.rows()}
+        return self.queue.revalidate(rows.get, self.pin_of)
 
-    def unpinnable(self, packages: Sequence[Package]) -> tuple[list[Pin], Split]:
-        """The pins of ``packages`` to remove, and the packages that have none."""
-        pins: list[Pin] = []
-        split = Split()
-        for package in packages:
-            pin = self.pin_of(package)
-            if pin is None and package.pinned:
-                pin = Pin(package.id, PinKind.PINNING, package.source)
-            if pin is None:
-                split.skipped.append(Skip(package, NOT_PINNED))
-            else:
-                pins.append(pin)
-                split.chosen.append(package)
-        return pins, split
+    def queue_summary(self) -> str:
+        """Short text such as ``3 Queued``."""
+        count = len(self.queue)
+        return labels.QUEUED.format(count=count) if count else labels.NOTHING_QUEUED
 
     def summary(self) -> str:
         """Short text such as ``3 Selected``."""

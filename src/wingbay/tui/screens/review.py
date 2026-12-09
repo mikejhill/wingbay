@@ -1,4 +1,4 @@
-"""Review screen: every planned item with its route, before anything runs."""
+"""Review screen: every queued change in run order with its route, before anything runs."""
 
 from __future__ import annotations
 
@@ -11,11 +11,11 @@ from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Static
 
 from wingbay import labels
-from wingbay.core.commands import WingetCommand
 from wingbay.core.service import Proposal
 from wingbay.exceptions import PlanError
-from wingbay.models import DisplayText, PlanItem, Route
+from wingbay.models import RUN_ORDER, DisplayText, PlanItem, Route, Step
 from wingbay.tui.screens.confirm import ConfirmUninstall
+from wingbay.tui.steps import ReviewRow
 from wingbay.tui.widgets import PlanTable, TitleBar
 
 if TYPE_CHECKING:
@@ -25,11 +25,16 @@ COLUMNS: Final = (("#", "seq"), ("Action", "action"), ("Package", "package"),
                   ("Version", "version"), ("Route", "route"), ("Why", "why"))  # fmt: skip
 
 
+# The Why cell of a pin change.
+UNPIN_WHY: Final = "Removes the {detail} pin before the other steps"
+PIN_WHY: Final = "Pins as {detail} after the package's other steps"
+
+
 class ReviewScreen(Screen[Proposal | None]):
-    """Show the frozen plan; Enter runs it, Escape goes back."""
+    """Show the queue in run order; Enter runs it, Escape goes back with the queue kept."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("enter", "run", "Run", show=False),
+        Binding("enter", "run", "Run All", show=False),
         Binding("d", "demote", "Run as User"),
         Binding("u", "choose('user')", "Choose User"),
         Binding("a", "choose('admin')", "Choose Admin"),
@@ -70,7 +75,7 @@ class ReviewScreen(Screen[Proposal | None]):
     # Actions
 
     def action_back(self) -> None:
-        """Return to the grid; nothing ran."""
+        """Return to the grid; nothing ran and the queue is kept."""
         self.dismiss(None)
 
     def action_run(self) -> None:
@@ -90,7 +95,7 @@ class ReviewScreen(Screen[Proposal | None]):
 
     def action_demote(self) -> None:
         """Toggle the highlighted admin item to run as the user, or back."""
-        item = self._highlighted()
+        item = self._highlighted_item()
         if item is None:
             return
         overrides = dict(self.proposal.overrides)
@@ -104,11 +109,11 @@ class ReviewScreen(Screen[Proposal | None]):
         self._revise(overrides)
 
     def action_copy_command(self) -> None:
-        """Copy the highlighted item's plain winget command."""
-        item = self._highlighted()
-        if item is None:
+        """Copy the highlighted row's plain winget command."""
+        row = self._highlighted()
+        if row is None:
             return
-        command = WingetCommand.text(item)
+        command = row.command(self.proposal)
         self.wingbay.desktop.copy(self.app, command)
         self.notify(f"Copied: {command}")
 
@@ -118,15 +123,15 @@ class ReviewScreen(Screen[Proposal | None]):
         self._show_command()
 
     def _show_command(self) -> None:
-        item = self._highlighted()
+        row = self._highlighted()
         text = (
-            "" if item is None else labels.REVIEW_COMMAND.format(command=WingetCommand.text(item))
+            "" if row is None else labels.REVIEW_COMMAND.format(command=row.command(self.proposal))
         )
         self.query_one("#review-command", Static).update(text)
 
     def action_choose(self, route: str) -> None:
         """Pick a route for the highlighted item that has no elevation data."""
-        item = self._highlighted()
+        item = self._highlighted_item()
         if item is None:
             return
         chosen = item.package.id in self.proposal.overrides
@@ -158,18 +163,21 @@ class ReviewScreen(Screen[Proposal | None]):
         table = self.query_one("#plan", DataTable)
         row = table.cursor_row
         table.clear()
-        for item in plan.items:
-            table.add_row(*self._cells(item), key=str(item.seq))
-        if plan.items:
-            table.move_cursor(row=min(row, len(plan.items) - 1))
+        rows = ReviewRow.all(self.proposal)
+        for number, entry in enumerate(rows, start=1):
+            table.add_row(*self._cells(number, entry), key=str(number))
+        if rows:
+            table.move_cursor(row=min(row, len(rows) - 1))
+        steps = [entry.step for entry in rows]
         counts = " · ".join(
-            labels.SELECTION.format(count=len(items), action=action.label)
-            for action, items in plan.by_action().items()
+            labels.SELECTION.format(count=steps.count(step), action=step.label)
+            for step in RUN_ORDER
+            if step in steps
         )
         ready = self.proposal.broker_ready
         self.query_one("#review-summary", Static).update(
             labels.REVIEW_SUMMARY.format(
-                items=labels.counted(len(plan), "Item"),
+                items=labels.counted(len(rows), "Step"),
                 counts=counts,
                 prompts=self.proposal.expected_prompts,
                 broker=labels.REVIEW_BROKER_READY if ready else labels.REVIEW_NO_BROKER,
@@ -189,29 +197,50 @@ class ReviewScreen(Screen[Proposal | None]):
             )
         if plan.has_uninstall:
             notes.append("This plan uninstalls packages; you will be asked to confirm.")
-        notes.append("Nothing has changed yet. Enter runs the plan; Escape goes back.")
+        if self.proposal.unpins or self.proposal.pins:
+            notes.append(
+                "Steps run in this order: unpins, uninstalls, installs, upgrades, then pins."
+            )
+        notes.append(
+            "Nothing has changed yet. Enter runs every step; Escape goes back with the queue kept."
+        )
         self.query_one("#review-notes", Static).update("\n".join(notes))
         self._show_command()
 
     @staticmethod
-    def _cells(item: PlanItem) -> tuple[str, ...]:
+    def _cells(number: int, row: ReviewRow) -> tuple[str, ...]:
+        item = row.item
+        name = DisplayText.cell(row.package.name)
+        if item is None:
+            template = UNPIN_WHY if row.step is Step.UNPIN else PIN_WHY
+            why = template.format(detail=DisplayText.cell(row.detail, limit=60))
+            return (str(number), row.step.label, name, "", labels.PIN_ROUTE, why)
         route = "choose" if item.decision.needs_choice else str(item.route)
         return (
-            str(item.seq),
+            str(number),
             item.action.label,
-            DisplayText.cell(item.package.name),
+            name,
             DisplayText.cell(item.target_version),
             labels.ROUTES[route],
             labels.sentence(str(item.decision.reason)),
         )
 
-    def _highlighted(self) -> PlanItem | None:
+    def _highlighted(self) -> ReviewRow | None:
         table = self.query_one("#plan", DataTable)
         if table.row_count == 0:
             return None
-        items = self.proposal.plan.items
+        rows = ReviewRow.all(self.proposal)
         index = table.cursor_row
-        return items[index] if 0 <= index < len(items) else None
+        return rows[index] if 0 <= index < len(rows) else None
+
+    def _highlighted_item(self) -> PlanItem | None:
+        """The highlighted plan item; pin changes always run as the user."""
+        row = self._highlighted()
+        if row is None:
+            return None
+        if row.item is None:
+            self.notify("Pins and unpins always run as you, with no UAC prompt.")
+        return row.item
 
     @on(DataTable.RowSelected)
     def _row_selected(self, _event: DataTable.RowSelected) -> None:

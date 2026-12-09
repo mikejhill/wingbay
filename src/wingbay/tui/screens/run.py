@@ -15,7 +15,8 @@ from wingbay.core.commands import WingetCommand
 from wingbay.core.ports import CancelToken, Progress
 from wingbay.core.service import Proposal
 from wingbay.exceptions import AppError
-from wingbay.models import DisplayText, ItemStatus, RunSummary
+from wingbay.models import DisplayText, ItemStatus, PinStepResult, RunSummary, Step
+from wingbay.tui.steps import ReviewRow
 from wingbay.tui.widgets import FitTable, TitleBar
 
 if TYPE_CHECKING:
@@ -59,7 +60,7 @@ class RunScreen(Screen[RunSummary | None]):
         """Lay out status, progress, items, and the live log."""
         yield TitleBar()
         yield Static("", id="run-status")
-        yield ProgressBar(total=len(self.proposal.plan), show_eta=False, id="run-progress")
+        yield ProgressBar(total=self.proposal.steps, show_eta=False, id="run-progress")
         table = FitTable(
             id="run-items",
             flex={"package": 1, "detail": 2},
@@ -74,18 +75,27 @@ class RunScreen(Screen[RunSummary | None]):
         table = self.query_one("#run-items", DataTable)
         for label, key in COLUMNS:
             table.add_column(label, key=key)
-        for item in self.proposal.plan.items:
+        number = 0
+        for number, row in enumerate(ReviewRow.all(self.proposal), start=1):
+            key = (
+                str(row.item.seq)
+                if row.item is not None
+                else self.pin_key(row.step, row.package.id)
+            )
+            route = (
+                labels.ROUTES[row.item.route.value] if row.item is not None else labels.PIN_ROUTE
+            )
             table.add_row(
-                str(item.seq),
-                item.action.label,
-                DisplayText.cell(item.package.name),
-                labels.ROUTES[item.route.value],
+                str(number),
+                row.step.label,
+                DisplayText.cell(row.package.name),
+                route,
                 STATUS_TEXT[ItemStatus.QUEUED],
                 "",
-                key=str(item.seq),
+                key=key,
             )
         prompts = self.proposal.expected_prompts
-        heading = labels.RUN_HEADING.format(items=labels.counted(len(self.proposal.plan), "Item"))
+        heading = labels.RUN_HEADING.format(items=labels.counted(number, "Step"))
         if prompts:
             expect = labels.counted(prompts, "UAC Prompt")
             heading += "  ·  " + labels.RUN_PROMPTS.format(prompts=expect)
@@ -115,8 +125,11 @@ class RunScreen(Screen[RunSummary | None]):
         def report(progress: Progress) -> None:
             self.app.call_from_thread(self._progress, progress)
 
+        def report_pin(result: PinStepResult) -> None:
+            self.app.call_from_thread(self._pin_progress, result)
+
         try:
-            summary = self.wingbay.service.run(self.proposal.plan, report, self.cancel)
+            summary = self.wingbay.service.run_queue(self.proposal, report, self.cancel, report_pin)
         except AppError as err:  # the executor records item errors; this is a crash guard
             self.app.call_from_thread(self._crashed, str(err))
             return
@@ -158,8 +171,33 @@ class RunScreen(Screen[RunSummary | None]):
             self.query_one("#run-progress", ProgressBar).advance(1)
             if not self.cancel.is_cancelled:
                 self._status(
-                    labels.RUN_FINISHED.format(done=self._finished, total=len(self.proposal.plan))
+                    labels.RUN_FINISHED.format(done=self._finished, total=self.proposal.steps)
                 )
+
+    @staticmethod
+    def pin_key(step: Step, package_id: str) -> str:
+        """The row key of a pin change."""
+        return f"{step.value}:{package_id}"
+
+    def _pin_progress(self, result: PinStepResult) -> None:
+        """Show a pin change starting or finishing."""
+        table = self.query_one("#run-items", DataTable)
+        key = self.pin_key(result.step, result.package.id)
+        table.update_cell(key, "status", STATUS_TEXT[result.status])
+        table.update_cell(
+            key, "detail", DisplayText.cell(result.message or result.detail, limit=80)
+        )
+        where = f"[{result.step.label}]"
+        if result.status is ItemStatus.RUNNING:
+            table.move_cursor(row=table.get_row_index(key))
+            self._log(f"{where} {result.package.id} {result.detail}".rstrip())
+            return
+        detail = f": {result.message}" if result.message else ""
+        self._log(f"{where} {result.package.id} {result.status}{detail}")
+        self._finished += 1
+        self.query_one("#run-progress", ProgressBar).advance(1)
+        if not self.cancel.is_cancelled:
+            self._status(labels.RUN_FINISHED.format(done=self._finished, total=self.proposal.steps))
 
     def _crashed(self, message: str) -> None:
         self.notify(DisplayText.clean(message), severity="error", timeout=10)

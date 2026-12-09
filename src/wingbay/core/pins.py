@@ -32,7 +32,7 @@ class PinKind(StrEnum):
     def meaning(self) -> str:
         """What the pin does, in one line."""
         return {
-            PinKind.PINNING: "Left out of 'upgrade all'; an explicit upgrade still works.",
+            PinKind.PINNING: "Skipped by upgrade all; an explicit upgrade still works.",
             PinKind.BLOCKING: "Never upgraded, not even explicitly, until unpinned.",
             PinKind.GATING: "Upgraded only within a version range, such as 1.2.*.",
         }[self]

@@ -63,6 +63,8 @@ class FakeWorld:
 
     installed: dict[str, FakeEntry] = field(default_factory=dict)
     catalog: dict[str, FakeEntry] = field(default_factory=dict)
+    # Ids WinGet keeps a pin for although nothing installs them: stale pins.
+    stale_pins: list[str] = field(default_factory=list[str])
 
     @classmethod
     def generate(cls, count: int = 60, *, seed: int = DEFAULT_SEED) -> FakeWorld:
@@ -118,6 +120,15 @@ class FakeWorld:
                     pinned=index % 31 == 9,  # noqa: PLR2004
                 )
                 world.installed[package_id] = FakeEntry(package, facts)
+        stale = next(
+            (
+                i
+                for i, e in world.catalog.items()
+                if i not in world.installed and e.package.source == "winget"
+            ),
+            None,
+        )
+        world.stale_pins = [] if stale is None else [stale]
         return world
 
     @staticmethod
@@ -163,10 +174,13 @@ class FakeWorld:
 class FakeCatalog:
     """PackageCatalog over a FakeWorld, with an optional simulated delay."""
 
-    def __init__(self, world: FakeWorld, *, delay: float = 0.0) -> None:
+    def __init__(self, world: FakeWorld, *, delay: float = 0.0, versions: bool = True) -> None:
         self._world = world
         self._delay = delay
         self.fail_next: str | None = None
+        # False makes search return rows without versions, as the real bridge
+        # does; versions() then fills them in.
+        self.with_versions = versions
 
     def installed(self) -> list[Package]:
         """Return the installed packages; like WinGet, pinned ones show no update."""
@@ -199,11 +213,14 @@ class FakeCatalog:
         text = query.strip().lower()
         if not text:
             return []
-        return [
+        found = [
             entry.package
             for entry in self._world.catalog.values()
             if text in entry.package.id.lower() or text in entry.package.name.lower()
         ]
+        if self.with_versions:
+            return found
+        return [replace(p, available_version=None) for p in found]
 
     def versions(self, packages: Sequence[Package]) -> dict[str, str]:
         """Return the catalog version of each package the catalog knows."""
@@ -374,6 +391,9 @@ class FakePins:
             for entry in world.installed.values()
             if entry.package.pinned
         }
+        for package_id in world.stale_pins:
+            entry = world.catalog[package_id]
+            self._pins[package_id] = Pin(package_id, PinKind.BLOCKING, entry.package.source)
         self.fail_read = False
 
     def pins(self) -> list[Pin]:
