@@ -23,6 +23,7 @@ from wingbay.models import (
     ElevationRequirement,
     InstallerScope,
     InstallerType,
+    PackageDetails,
 )
 
 STUB = Path(__file__).resolve().parents[1] / "support" / "bridge_stub.py"
@@ -68,10 +69,19 @@ def test_search_sends_the_query(bridge: BridgeProcess) -> None:
     assert [p.id for p in PowerShellCatalog(bridge).search(" Widget ")] == ["Contoso.Widget"]
 
 
+def test_remote_search_asks_network_sources(bridge: BridgeProcess) -> None:
+    found = PowerShellCatalog(bridge).search_remote(" Widget ")
+
+    assert [(p.id, p.source, p.available_version) for p in found] == [
+        ("Contoso.Widget", "msstore", None)
+    ]
+
+
 def test_blank_search_does_not_call_the_bridge() -> None:
     process = BridgeProcess(["does-not-exist-anywhere"])
 
     assert PowerShellCatalog(process).search("  ") == []
+    assert PowerShellCatalog(process).search_remote("  ") == []
 
 
 def test_facts_map_to_domain_values(bridge: BridgeProcess) -> None:
@@ -83,6 +93,25 @@ def test_facts_map_to_domain_values(bridge: BridgeProcess) -> None:
     assert widget.installed_type is InstallerType.MSI
     assert widget.installer_type is InstallerType.WIX
     assert list(facts) == ["Contoso.Widget"]
+
+
+def test_versions_map_by_id(bridge: BridgeProcess) -> None:
+    assert PowerShellCatalog(bridge).versions([package()]) == {"Contoso.Widget": "2.0"}
+
+
+def test_versions_for_nothing_skip_the_bridge() -> None:
+    assert PowerShellCatalog(BridgeProcess(["does-not-exist-anywhere"])).versions([]) == {}
+
+
+def test_details_map_manifest_fields(bridge: BridgeProcess) -> None:
+    details = PowerShellCatalog(bridge).details(package())
+
+    assert details == PackageDetails("A widget.", "Contoso", None, "MIT")
+
+
+def test_malformed_details_fail(bridge: BridgeProcess) -> None:
+    with pytest.raises(BridgeError):
+        PowerShellCatalog(bridge).details(package("Contoso.Malformed"))
 
 
 def test_facts_for_nothing_is_empty(bridge: BridgeProcess) -> None:

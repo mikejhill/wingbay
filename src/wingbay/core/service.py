@@ -121,6 +121,10 @@ class PackageService:
         """Return catalog packages matching ``query``, sorted by name."""
         return sorted(self.catalog.search(query), key=PackageOrder.key)
 
+    def search_remote(self, query: str) -> list[Package]:
+        """Return network-source packages matching ``query`` (msstore), sorted by name."""
+        return sorted(self.catalog.search_remote(query), key=PackageOrder.key)
+
     def versions(self, packages: Sequence[Package]) -> dict[str, str]:
         """Return the version an install would get, keyed by package id; empty on failure."""
         try:

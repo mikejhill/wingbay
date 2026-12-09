@@ -44,6 +44,8 @@ PRODUCTS: Final = (
 SUFFIXES: Final = ("", "CLI", "Studio", "Sync", "Viewer", "Toolkit", "Agent", "Desktop")
 FAILING_MARKER: Final = "Broken"
 REBOOT_MARKER: Final = "Restart"
+# The network source; search_remote answers for it, search for the rest.
+REMOTE_SOURCE: Final = "msstore"
 DEFAULT_SEED: Final = 7
 
 
@@ -99,7 +101,7 @@ class FakeWorld:
                 newer = cls._bump(current, rng)
             if index % 31 == 9:  # noqa: PLR2004 - pinned packages fall behind
                 newer = cls._bump(current, rng)
-            source: str | None = "msstore" if index % 13 == 0 else "winget"
+            source: str | None = REMOTE_SOURCE if index % 13 == 0 else "winget"
             if installed and index % 19 == 7:  # noqa: PLR2004
                 source = None
             catalog_package = Package(package_id, name, None, newer or current, source)
@@ -184,8 +186,16 @@ class FakeCatalog:
         )
 
     def search(self, query: str) -> list[Package]:
-        """Return catalog packages whose id or name contains ``query``."""
+        """Return local-source packages whose id or name contains ``query``."""
         self._pause("search")
+        return [p for p in self._matches(query) if p.source != REMOTE_SOURCE]
+
+    def search_remote(self, query: str) -> list[Package]:
+        """Return msstore packages whose id or name contains ``query``."""
+        self._pause("search")
+        return [p for p in self._matches(query) if p.source == REMOTE_SOURCE]
+
+    def _matches(self, query: str) -> list[Package]:
         text = query.strip().lower()
         if not text:
             return []

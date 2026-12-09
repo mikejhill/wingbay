@@ -62,6 +62,9 @@ class AdminFactsCatalog:
     def search(self, query: str) -> list[Package]:  # noqa: ARG002
         return []
 
+    def search_remote(self, query: str) -> list[Package]:  # noqa: ARG002
+        return []
+
     def versions(self, packages: Sequence[Package]) -> dict[str, str]:  # noqa: ARG002
         return {}
 
@@ -117,6 +120,9 @@ class BrokenFactsCatalog:
         return []
 
     def search(self, query: str) -> list[Package]:  # noqa: ARG002
+        return []
+
+    def search_remote(self, query: str) -> list[Package]:  # noqa: ARG002
         return []
 
     def versions(self, packages: Sequence[Package]) -> dict[str, str]:  # noqa: ARG002

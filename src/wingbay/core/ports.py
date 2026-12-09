@@ -42,9 +42,16 @@ class PackageCatalog(Protocol):
         """Return every installed package, with available upgrades filled in."""
 
     def search(self, query: str) -> list[Package]:
-        """Return catalog packages matching ``query``.
+        """Return packages matching ``query`` from local, pre-indexed sources (winget).
 
         Must be fast: ``available_version`` may be None, and ``versions`` fills it.
+        """
+
+    def search_remote(self, query: str) -> list[Package]:
+        """Return packages matching ``query`` from network sources (msstore).
+
+        Slower than ``search``; call it after showing the local results.
+        ``available_version`` may be None.
         """
 
     def versions(self, packages: Sequence[Package]) -> dict[str, str]:

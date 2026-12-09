@@ -38,9 +38,11 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 #region Constants
-$BridgeProtocol = 1
+$BridgeProtocol = 2
 $ModuleName = 'Microsoft.WinGet.Client'
 $SearchLimit = 100
+# Sources of this type answer over the network; a search asks them separately.
+$RestSourceType = 'Microsoft.Rest'
 $MetadataTypeName = 'Microsoft.Management.Deployment.PackageVersionMetadataField'
 $FactoryTypeName = 'Microsoft.WinGet.Client.Engine.Helpers.ManagementDeploymentFactory'
 #endregion Constants
@@ -262,22 +264,84 @@ class WinGetSession {
     <#
     .SYNOPSIS
     Search the configured catalogs.
+
+    .DESCRIPTION
+    Each source is searched on its own, so a row's source is the one asked
+    and nothing reads DefaultInstallVersion: that reads each package's
+    manifest (a REST call for msstore) and made a search take seconds. The
+    versions request fills versions in afterwards. Pre-indexed sources
+    (winget) answer in about 0.1 s; REST sources (msstore) take over a
+    second, so they are a separate request ($remote) that the caller makes
+    after showing the fast results. A local search starts a new result set;
+    a remote one adds to it.
     #>
-    [object[]] Search([string]$query) {
-        $this._Found = @{}
+    [object[]] Search([string]$query, [bool]$remote) {
+        if (-not $remote) { $this._Found = @{} }
         $rows = [System.Collections.Generic.List[object]]::new()
-        foreach ($wrapper in @(Find-WinGetPackage -Query $query -Count $script:SearchLimit)) {
-            $com = $this.Com($wrapper)
-            $this._Found[[string]$com.Id] = $wrapper
+        foreach ($source in @(Get-WinGetSource)) {
+            if (([string]$source.Type -eq $script:RestSourceType) -ne $remote) { continue }
+            $name = [string]$source.Name
+            foreach ($wrapper in @(Find-WinGetPackage -Query $query -Source $name -Count $script:SearchLimit)) {
+                $com = $this.Com($wrapper)
+                $id = [string]$com.Id
+                if ($this._Found.ContainsKey($id)) { continue }
+                $this._Found[$id] = $wrapper
+                $rows.Add([ordered]@{
+                        id        = $id
+                        name      = [string]$com.Name
+                        installed = $null
+                        available = $null
+                        source    = ConvertTo-BridgeText $name
+                    })
+            }
+        }
+        return $rows.ToArray()
+    }
+
+    <#
+    .SYNOPSIS
+    Return the package a list or search read, or $null.
+    #>
+    [object] Known([string]$id) {
+        if ($this._Found.ContainsKey($id)) { return $this.Com($this._Found[$id]) }
+        if ($this._Installed.ContainsKey($id)) { return $this.Com($this._Installed[$id]) }
+        return $null
+    }
+
+    <#
+    .SYNOPSIS
+    Return the version an install would get for packages the last list or search read.
+    #>
+    [object[]] Versions([string[]]$ids) {
+        $rows = [System.Collections.Generic.List[object]]::new()
+        foreach ($id in $ids) {
+            $com = $this.Known($id)
+            if ($null -eq $com -or $null -eq $com.DefaultInstallVersion) { continue }
             $rows.Add([ordered]@{
-                    id        = [string]$com.Id
-                    name      = [string]$com.Name
-                    installed = $null
-                    available = ConvertTo-BridgeText $com.DefaultInstallVersion.Version
-                    source    = $this.SourceOf($com)
+                    id      = [string]$com.Id
+                    version = ConvertTo-BridgeText $com.DefaultInstallVersion.Version
                 })
         }
         return $rows.ToArray()
+    }
+
+    <#
+    .SYNOPSIS
+    Return what a package is, from its catalog manifest.
+    #>
+    [System.Collections.IDictionary] Details([string]$id) {
+        $row = [ordered]@{ description = $null; publisher = $null; homepage = $null; license = $null }
+        $com = $this.Known($id)
+        if ($null -eq $com -or $null -eq $com.DefaultInstallVersion) { return $row }
+        $metadata = $com.DefaultInstallVersion.GetCatalogPackageMetadata()
+        if ($null -eq $metadata) { return $row }
+        $description = ConvertTo-BridgeText $metadata.ShortDescription
+        if (-not $description) { $description = ConvertTo-BridgeText $metadata.Description }
+        $row.description = $description
+        $row.publisher = ConvertTo-BridgeText $metadata.Publisher
+        $row.homepage = ConvertTo-BridgeText $metadata.PackageUrl
+        $row.license = ConvertTo-BridgeText $metadata.License
+        return $row
     }
 
     <#
@@ -402,7 +466,11 @@ function Invoke-Bridge {
             } elseif ($op -eq 'list') {
                 $result = $session.Installed()
             } elseif ($op -eq 'search') {
-                $result = $session.Search([string]$request.query)
+                $result = $session.Search([string]$request.query, [bool]$request.remote)
+            } elseif ($op -eq 'versions') {
+                $result = $session.Versions([string[]]@($request.ids))
+            } elseif ($op -eq 'details') {
+                $result = $session.Details([string]$request.packageId)
             } elseif ($op -eq 'facts') {
                 $result = $session.Facts([string]$request.action, [string[]]@($request.ids))
             } else {
