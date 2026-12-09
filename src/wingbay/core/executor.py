@@ -109,7 +109,7 @@ class Executor:
         try:
             if session is not None and item.decision.is_admin and session.accepts(item.seq):
                 return session.run(item.seq, progress), session
-            return self._runner.run(item, progress, log.winget_log(item.seq)), session
+            return self._runner.run(item, progress, log.installer_log(item.seq)), session
         except BrokerError as err:
             logger.warning("Broker failed on item %d: %s", item.seq, err)
             summary.warnings.append(f"Broker stopped ({err}); later admin items prompt one by one.")

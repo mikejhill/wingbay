@@ -115,29 +115,34 @@ def plan_item(action: Action) -> PlanItem:
     return PlanItem(1, action, TEST_PACKAGE, decision, version, InstallerScope.USER)
 
 
-def run_measured(action: Action, log_dir: Path) -> tuple[ItemStatus, float, float, list[str]]:
+def run_measured(
+    action: Action, log_dir: Path
+) -> tuple[ItemStatus, float, float, list[str], str | None]:
     lines: list[str] = []
 
     def keep(event: Progress) -> None:
         if event.output:
             lines.append(event.output)
 
-    log = str(log_dir / f"{action}.winget.log")
+    log = str(log_dir / f"{action}.installer.log")
     cpu, start = time.process_time(), time.monotonic()
     result = WingetRunner().run(plan_item(action), keep, log)
-    return result.status, time.monotonic() - start, time.process_time() - cpu, lines
+    wall, used = time.monotonic() - start, time.process_time() - cpu
+    return result.status, wall, used, lines, result.winget_log
 
 
 @pytest.mark.skipif(not INSTALL, reason="set WINGBAY_E2E_INSTALL=1 to install and remove jq")
 def test_install_and_uninstall_a_safe_package_stays_in_budget(tmp_path: Path) -> None:
-    status, wall, cpu, lines = run_measured(Action.INSTALL, tmp_path)
+    status, wall, cpu, lines, winget_log = run_measured(Action.INSTALL, tmp_path)
     Report.add("winget.exe install jq", wall=round(wall, 2), cpu=round(cpu, 3))
     assert status is ItemStatus.SUCCEEDED, "\n".join(lines)
     assert any(line.startswith("(downloading took ") for line in lines), "phases are timed"
+    assert winget_log is not None, "WinGet's diagnostic log for the install was found"
+    assert any(line.startswith("log <") for line in lines), "log highlights are relayed"
 
     pins_round_trip()
 
-    status, wall_out, cpu_out, lines = run_measured(Action.UNINSTALL, tmp_path)
+    status, wall_out, cpu_out, lines, _ = run_measured(Action.UNINSTALL, tmp_path)
     Report.add("winget.exe uninstall jq", wall=round(wall_out, 2), cpu=round(cpu_out, 3))
     assert status is ItemStatus.SUCCEEDED, "\n".join(lines)
 

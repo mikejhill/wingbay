@@ -11,7 +11,7 @@ from textual.screen import Screen
 from textual.widgets import Footer, RichLog, Static
 
 from wingbay.core.commands import WingetCommand
-from wingbay.models import DisplayText, ExitCodes, ItemResult, PlanItem
+from wingbay.models import DisplayText, ExitCodes, ItemResult, ItemStatus, PlanItem
 from wingbay.tui.desktop import Desktop, desktop_of
 from wingbay.tui.widgets import TitleBar
 
@@ -73,15 +73,22 @@ class LogScreen(Screen[None]):
         text.focus()
 
     def lines(self) -> list[str]:
-        """Every line to show: the item log (or the result), then WinGet's log."""
+        """Every line to show: the item log (or the result), then WinGet's and the installer's."""
         lines = self._read(self.item_log) if self.item_log is not None else None
         if lines is None:
             lines = self._from_result()
-        winget_log = self.result.winget_log if self.result is not None else None
-        if winget_log is not None:
-            winget_lines = self._read(winget_log)
-            lines += ["", f"--- WinGet log: {winget_log} ---"]
-            lines += winget_lines if winget_lines is not None else ["(WinGet wrote no log)"]
+        result = self.result
+        if result is None or not result.status.is_final or result.status is ItemStatus.SKIPPED:
+            return lines
+        lines += ["", "--- WinGet Log ---"]
+        winget = self._read(result.winget_log) if result.winget_log is not None else None
+        if winget is None:
+            lines.append("(No WinGet log was found for this item.)")
+        else:
+            lines += [f"{result.winget_log}", *winget]
+        installer = self._read(result.installer_log) if result.installer_log is not None else None
+        if installer is not None:
+            lines += ["", "--- Installer Log ---", f"{result.installer_log}", *installer]
         return lines
 
     def action_copy_command(self) -> None:

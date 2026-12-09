@@ -11,18 +11,20 @@ import pytest
 
 from tests.support.builders import ADMIN, item, package
 from tests.support.fake_win32 import FakeWin32
-from wingbay.core.ports import BrokerState
+from wingbay.core.ports import BrokerState, Progress
 from wingbay.elevation import installation as installation_module
 from wingbay.elevation.installation import BrokerInstallation, PackagedBroker
 from wingbay.elevation.launcher import (
     BrokerLauncher,
     BrokerPipeSession,
     ElevatedStarter,
+    LaunchSettings,
 )
-from wingbay.elevation.protocol import PROTOCOL_VERSION, Outcome, PlanRules
+from wingbay.elevation.protocol import PROTOCOL_VERSION, PlanRules
 from wingbay.elevation.win32 import StartedProcess, Win32
 from wingbay.exceptions import BrokerError, ProtocolError
 from wingbay.models import ItemStatus
+from wingbay.relay import WingetLogs
 
 SHA = PackagedBroker.sha256()
 
@@ -37,10 +39,17 @@ class FixedStarter:
         return StartedProcess(77, self.pid)
 
 
-def launcher(win32: FakeWin32, starter: FixedStarter | None = None) -> BrokerLauncher:
+def launcher(
+    win32: FakeWin32, starter: FixedStarter | None = None, logs: Path | None = None
+) -> BrokerLauncher:
     native = cast("Win32", win32)
+    settings = LaunchSettings(
+        heartbeat=1e9,
+        logs=WingetLogs(logs or Path("no-such-diag-folder")),
+        processes=lambda _pid: [],
+    )
     return BrokerLauncher(
-        native, BrokerInstallation(native), starter or FixedStarter(), PlanRules()
+        native, BrokerInstallation(native), starter or FixedStarter(), PlanRules(), settings
     )
 
 
@@ -123,35 +132,56 @@ def test_connect_failure_closes_the_pipe() -> None:
     assert 11 in win32.closed
 
 
-def open_session(win32: FakeWin32, seqs: list[int]) -> BrokerPipeSession:
+def open_session(win32: FakeWin32, seqs: list[int], logs: Path | None = None) -> BrokerPipeSession:
     win32.reply(hello(), {"type": "accepted", "seqs": seqs})
-    return launcher(win32).open([item(s, decision=ADMIN) for s in seqs])
+    return launcher(win32, logs=logs).open([item(s, decision=ADMIN) for s in seqs])
 
 
-def test_run_reports_progress_and_the_outcome() -> None:
+def chunk(text: bytes) -> dict[str, object]:
+    return {"type": "output", "seq": 1, "data": base64.b64encode(text).decode()}
+
+
+def test_run_relays_the_broker_output_and_the_outcome(tmp_path: Path) -> None:
     win32 = FakeWin32()
-    session = open_session(win32, [1])
+    session = open_session(win32, [1], logs=tmp_path)
+    log = tmp_path / "WinGet-1.log"
+    log.write_text(
+        "2026-01-01 00:00:00.000 <I> [CORE] Command line Args: winget.exe upgrade --exact "
+        "--id Contoso.Item1 --silent\n2026-01-01 00:00:00.001 <W> [CORE] slow mirror\n",
+        encoding="utf-8",
+    )
     win32.reply(
         {"type": "progress", "seq": 1, "status": "running"},
-        {
-            "type": "result",
-            "seq": 1,
-            "exitCode": 0,
-            "hresult": 0,
-            "rebootRequired": False,
-            "output": "Successfully installed\x1b[0m",
-        },
+        chunk(b"Found Contoso Widget\r\nDownloading https://example.invalid/w.zip\r\n"),
+        chunk(b"Successfully installed\x1b[0m\r\n"),
+        {"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": False},
         chunked=True,
     )
-    seen: list[object] = []
+    seen: list[Progress] = []
 
     result = session.run(1, seen.append)
 
+    output = [event.output for event in seen if event.output]
     assert result.status is ItemStatus.SUCCEEDED
-    assert result.output == "Successfully installed"
-    assert len(seen) == 1
+    assert output[0] == "running elevated through the broker"
+    assert "Found Contoso Widget" in output
+    assert "Successfully installed" in output
+    assert "log <W> [CORE] slow mirror" in output
+    assert output[-1].startswith("(winget finished after ")
+    assert "downloading" in [event.detail for event in seen]
+    assert result.winget_log == str(log)
+    assert "Successfully installed" in result.output
     assert win32.written[-1] == {"type": "run", "seq": 1}
     assert not session.accepts(1)
+
+
+def test_run_output_for_another_seq_is_a_protocol_error() -> None:
+    win32 = FakeWin32()
+    session = open_session(win32, [1, 2])
+    win32.reply({"type": "output", "seq": 2, "data": "aGk="})
+
+    with pytest.raises(ProtocolError):
+        session.run(1, lambda _: None)
 
 
 def test_run_outside_the_plan_is_refused_locally() -> None:
@@ -194,15 +224,19 @@ def test_close_releases_everything_once() -> None:
 @pytest.mark.parametrize(
     ("outcome", "status", "reboot"),
     [
-        (Outcome(1, 0, 0, False), ItemStatus.SUCCEEDED, False),
-        (Outcome(1, 0, 0, True), ItemStatus.SUCCEEDED, True),
-        (Outcome(1, -1978334967, -1978334967, False), ItemStatus.SUCCEEDED, True),
-        (Outcome(1, -1978334966, 0, False), ItemStatus.FAILED, True),
-        (Outcome(1, 1603, 1603, False), ItemStatus.FAILED, False),
+        ({"exitCode": 0, "rebootRequired": False}, ItemStatus.SUCCEEDED, False),
+        ({"exitCode": 0, "rebootRequired": True}, ItemStatus.SUCCEEDED, True),
+        ({"exitCode": -1978334967, "rebootRequired": False}, ItemStatus.SUCCEEDED, True),
+        ({"exitCode": -1978334966, "rebootRequired": False}, ItemStatus.FAILED, True),
+        ({"exitCode": 1603, "rebootRequired": False}, ItemStatus.FAILED, False),
     ],
 )
-def test_outcome_mapping(outcome: Outcome, status: ItemStatus, reboot: bool) -> None:
-    result = BrokerPipeSession._result(outcome)
+def test_outcome_mapping(outcome: dict[str, object], status: ItemStatus, reboot: bool) -> None:
+    win32 = FakeWin32()
+    session = open_session(win32, [1])
+    win32.reply({"type": "result", "seq": 1, "hresult": 0, **outcome})
+
+    result = session.run(1, lambda _: None)
 
     assert (result.status, result.reboot_required) == (status, reboot)
 

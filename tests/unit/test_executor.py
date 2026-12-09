@@ -24,7 +24,7 @@ class RecordingRunner:
         self,
         item: PlanItem,
         progress: ProgressSink,  # noqa: ARG002 - protocol signature
-        winget_log: str | None = None,  # noqa: ARG002 - protocol signature
+        installer_log: str | None = None,  # noqa: ARG002 - protocol signature
     ) -> ItemResult:
         self.ran.append(item.seq)
         if self.cancel_after is not None:

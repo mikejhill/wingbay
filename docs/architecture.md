@@ -90,7 +90,9 @@ Every request has a timeout on the Python side (60 s for `hello`).
 
 ### User-Route Runs
 
-`WingetRunner` in `backend/winget.py` runs each user-route item with `winget.exe`, unelevated, using the command Review shows plus `--silent`, `--disable-interactivity`, the agreement flags, and `--log` ([ADR-0012](decisions/0012-run-user-route-items-with-winget-exe.md)). A reader thread feeds a queue that the relay waits on with a one-second timeout, so it uses no CPU while WinGet is quiet. The relay streams WinGet's console lines, the errors, warnings, and installer steps from WinGet's diagnostic log, how long each phase took, and a heartbeat after 15 silent seconds that names the installer processes still running.
+`WingetRunner` in `backend/winget.py` runs each user-route item with `winget.exe`, unelevated, using the command Review shows plus `--silent`, `--disable-interactivity`, the agreement flags, and `--log` with a path in the run folder, which WinGet passes only to installers that take a log path ([ADR-0012](decisions/0012-run-user-route-items-with-winget-exe.md)). A reader thread feeds a queue that the relay waits on with a one-second timeout, so it uses no CPU while WinGet is quiet.
+
+`ItemRelay` in `relay.py` follows one winget run on either route: WinGet's console lines, how long each phase took, a heartbeat after 15 silent seconds that names the installer processes still running, and the errors, warnings, and installer steps from WinGet's diagnostic log. WinGet writes that log as `WinGet-<time>.log` in its `DiagOutputDir` whatever `--log` says; `WingetLogs` finds the item's log by the command line in its header and the item's start time, and the item log names it.
 
 ### Pins
 
@@ -117,7 +119,7 @@ sequenceDiagram
     loop Each frozen seq, once
         App->>Broker: run seq
         Broker->>Winget: install, upgrade, or uninstall --exact --id
-        Broker->>App: progress, then result
+        Broker->>App: output and progress while winget runs, then result
     end
     App->>Broker: Close pipe
     Broker->>Broker: Exit
@@ -133,7 +135,7 @@ The sequence shows one run with the broker ready: one UAC prompt, a mutual check
 4. The interface shows Review: each item with its route, the reason, and the expected UAC prompt count. Route overrides go through `PackageService.revise()`.
 5. After confirmation, `Executor` runs items one at a time. When the broker is ready and the plan has admin items, it opens one broker session at the start. If the broker cannot start or fails, the remaining admin items run through `WingetRunner`, each with its installer's own prompt, and the summary carries a warning.
 6. Cancelling stops the queue after the current item; remaining items become `skipped`. The `RunSummary` records each result, failures, and whether a restart is needed.
-7. Each run writes to a `RunJournal`: the plan, each item's command, output lines, result, exit-code meaning, and the path WinGet wrote its own log to (`--log`); output lines are timestamped. The broker returns the last 8,000 characters of WinGet's output with each result (protocol version 2). The `RunSummary` carries the log folder, item log paths, and the Run screen's timestamped transcript, which Summary keeps on screen.
+7. Each run writes to a `RunJournal`: the plan, each item's command, output lines, result, exit-code meaning, and the paths of WinGet's diagnostic log and the installer's log; output lines are timestamped. The broker relays WinGet's output as it arrives (protocol version 3), so admin items log the same detail as user items. The `RunSummary` carries the log folder, item log paths, and the Run screen's timestamped transcript, which Summary keeps on screen.
 
 ## Settings
 

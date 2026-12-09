@@ -428,6 +428,7 @@ class Cli:
                     "wingetCommand": WingetCommand.text(items[r.seq]),
                     "log": summary.item_logs.get(r.seq),
                     "wingetLog": r.winget_log,
+                    "installerLog": r.installer_log,
                 }
                 for r in summary.results.values()
             ]

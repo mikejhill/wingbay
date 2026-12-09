@@ -205,7 +205,7 @@ class FakeRunner:
         self.ran: list[int] = []
 
     def run(
-        self, item: PlanItem, progress: ProgressSink, winget_log: str | None = None
+        self, item: PlanItem, progress: ProgressSink, installer_log: str | None = None
     ) -> ItemResult:
         """Pretend to run ``item``, with output lines and a WinGet-style log."""
         self.ran.append(item.seq)
@@ -218,8 +218,10 @@ class FakeRunner:
         if self._delay:
             time.sleep(self._delay / 2)
         result = FakeOutcome.apply(self._world, item)
-        if winget_log is None:
+        if installer_log is None:
             return result
+        # The demo has no WinGet, so its log sits where the installer's would.
+        winget_log = str(Path(installer_log).with_suffix("").with_suffix(".winget.log"))
         try:
             Path(winget_log).write_text(
                 f"[demo] {item.action} {item.package.id}: {result.status}\n", encoding="utf-8"
