@@ -324,35 +324,33 @@ class MessageParser:
     @classmethod
     def _build(cls, kind: str, data: Mapping[str, object]) -> BrokerMessage:  # noqa: PLR0911
         """Construct the typed message for a known shape."""
-        match kind:
-            case "hello":
-                return Hello(
-                    protocol=cls._int(data["protocol"], 1, 1000),
-                    sha256=cls._sha(data["sha256"]),
-                )
-            case "accepted":
-                return Accepted(seqs=cls._seqs(data["seqs"]))
-            case "rejected":
-                return Rejected(reason=cls._reason(data["reason"]))
-            case "progress":
-                return ProgressNote(
-                    seq=cls._int(data["seq"], 1, MAX_SEQ),
-                    status=cls._status(data["status"]),
-                )
-            case "result":
-                return Outcome(
-                    seq=cls._int(data["seq"], 1, MAX_SEQ),
-                    exit_code=cls._int(data["exitCode"], INT32_MIN, UINT32_MAX),
-                    hresult=cls._int(data["hresult"], INT32_MIN, UINT32_MAX),
-                    reboot_required=cls._bool(data["rebootRequired"]),
-                )
-            case "output":
-                return OutputChunk(
-                    seq=cls._int(data["seq"], 1, MAX_SEQ),
-                    data=cls._chunk(data["data"]),
-                )
-            case _:
-                return Failure(reason=cls._reason(data["reason"]))
+        if kind == "hello":
+            return Hello(
+                protocol=cls._int(data["protocol"], 1, 1000),
+                sha256=cls._sha(data["sha256"]),
+            )
+        if kind == "accepted":
+            return Accepted(seqs=cls._seqs(data["seqs"]))
+        if kind == "rejected":
+            return Rejected(reason=cls._reason(data["reason"]))
+        if kind == "progress":
+            return ProgressNote(
+                seq=cls._int(data["seq"], 1, MAX_SEQ),
+                status=cls._status(data["status"]),
+            )
+        if kind == "result":
+            return Outcome(
+                seq=cls._int(data["seq"], 1, MAX_SEQ),
+                exit_code=cls._int(data["exitCode"], INT32_MIN, UINT32_MAX),
+                hresult=cls._int(data["hresult"], INT32_MIN, UINT32_MAX),
+                reboot_required=cls._bool(data["rebootRequired"]),
+            )
+        if kind == "output":
+            return OutputChunk(
+                seq=cls._int(data["seq"], 1, MAX_SEQ),
+                data=cls._chunk(data["data"]),
+            )
+            return Failure(reason=cls._reason(data["reason"]))
 
     @staticmethod
     def _int(value: object, low: int, high: int) -> int:
