@@ -47,7 +47,7 @@ jobs:
     steps:
       # Release identity: the owner's release App, so release PR events start every check.
       - id: app-token
-        if: vars.RELEASE_APP_CLIENT_ID != ''
+        if: env.RELEASE_IDENTITY == 'app'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
@@ -55,18 +55,32 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
           permission-issues: write
-      # The release App is required: a release PR opened with GITHUB_TOKEN
-      # would start no checks.
+      # Exactly the declared credential is available; the release steps below use
+      # the App token, and GITHUB_TOKEN is used only when declared.
       - name: Require the release identity
         env:
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
           PAT: ${{ secrets.RELEASE_PLEASE_TOKEN }}
         run: |
           case "$RELEASE_IDENTITY" in
-            app) [ -n "$APP_TOKEN" ] || { echo "::error::release App not configured: set RELEASE_APP_CLIENT_ID and RELEASE_APP_PRIVATE_KEY in environment main"; exit 1; } ;;
-            pat) [ -n "$PAT" ] || { echo "::error::RELEASE_PLEASE_TOKEN not configured in environment main"; exit 1; } ;;
-            github-token) ;;
-            *) echo "::error::RELEASE_IDENTITY must be app, pat, or github-token"; exit 1 ;;
+            app)
+              if [ -z "$APP_TOKEN" ]; then
+                echo "::error::release App not configured: set repository variable RELEASE_APP_CLIENT_ID and secret RELEASE_APP_PRIVATE_KEY in environment main"
+                exit 1
+              fi ;;
+            pat)
+              if [ -z "$PAT" ]; then
+                echo "::error::RELEASE_PLEASE_TOKEN not configured: store it as a secret in environment main"
+                exit 1
+              fi ;;
+            github-token)
+              if [ -n "$PAT" ]; then
+                echo "::error::RELEASE_PLEASE_TOKEN is set; declare RELEASE_IDENTITY pat or delete the secret"
+                exit 1
+              fi ;;
+            *)
+              echo "::error::RELEASE_IDENTITY must be app, pat, or github-token"
+              exit 1 ;;
           esac
       # The release App token makes the release PR's events start every required check.
       - id: release
@@ -107,7 +121,7 @@ jobs:
       # merges itself once its required checks pass, as the release App: a merge
       # made with GITHUB_TOKEN would not start this workflow, so nothing would build.
       - name: Arm auto-merge on the release PR
-        if: steps.pr.outputs.number != '' && vars.RELEASE_AUTO_MERGE == 'true'
+        if: steps.pr.outputs.number != '' && vars.RELEASE_AUTO_MERGE == 'true' && env.RELEASE_IDENTITY != 'github-token'
         # Optional: a failure here must not fail the job that gates this run's release.
         continue-on-error: true
         env:
