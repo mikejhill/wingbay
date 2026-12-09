@@ -223,7 +223,7 @@ class Privilege(StrEnum):
 
     ADMIN = "Admin"
     USER = "User"
-    MAY_PROMPT = "May prompt"
+    MAY_PROMPT = "May Prompt"
     UNKNOWN = "Unknown"
 
     @classmethod

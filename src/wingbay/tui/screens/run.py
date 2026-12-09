@@ -23,12 +23,10 @@ if TYPE_CHECKING:
 
 COLUMNS: Final = (("#", "seq"), ("Action", "action"), ("Package", "package"),
                   ("Route", "route"), ("Status", "status"), ("Detail", "detail"))  # fmt: skip
+# Title Case status values with a mark, so success and failure never rely on color.
+MARKS: Final = {ItemStatus.SUCCEEDED: " ✓", ItemStatus.FAILED: " ✗"}
 STATUS_TEXT: Final = {
-    ItemStatus.QUEUED: "queued",
-    ItemStatus.RUNNING: "running…",
-    ItemStatus.SUCCEEDED: "done ✓",
-    ItemStatus.FAILED: "failed ✗",
-    ItemStatus.SKIPPED: "skipped",
+    status: labels.ITEM_STATUS[status.value] + MARKS.get(status, "") for status in ItemStatus
 }
 
 
@@ -79,9 +77,9 @@ class RunScreen(Screen[RunSummary | None]):
         for item in self.proposal.plan.items:
             table.add_row(
                 str(item.seq),
-                str(item.action),
+                item.action.label,
                 DisplayText.cell(item.package.name),
-                str(item.route),
+                labels.ROUTES[item.route.value],
                 STATUS_TEXT[ItemStatus.QUEUED],
                 "",
                 key=str(item.seq),

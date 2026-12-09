@@ -1,4 +1,4 @@
-"""Every label, heading, column header, and key description is Title Case."""
+"""Every label, heading, column header, key description, and status value is Title Case."""
 
 from __future__ import annotations
 
@@ -10,9 +10,9 @@ from textual.widget import Widget
 from tests.support.title_case import TitleCase
 from wingbay import labels
 from wingbay.core.pins import PinKind
-from wingbay.models import Action
+from wingbay.models import Action, ItemStatus, Privilege
 from wingbay.tui.app import WingbayApp
-from wingbay.tui.model import Tab
+from wingbay.tui.model import LOCAL_SOURCE, RowState, TypeFilter
 from wingbay.tui.screens import main, review, run, summary
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.help import HelpScreen
@@ -37,7 +37,6 @@ WITH_BINDINGS: tuple[type[Widget | App[int]], ...] = (
 )
 COLUMN_SETS = {
     "main": main.COLUMNS,
-    "pins": main.PIN_COLUMNS,
     "review": review.COLUMNS,
     "run": run.COLUMNS,
     "summary": summary.COLUMNS,
@@ -54,6 +53,8 @@ def registry() -> dict[str, str]:
             found[name] = value
         elif isinstance(value, tuple):
             found.update({f"{name}[{i}]": str(v) for i, v in enumerate(value)})
+        elif isinstance(value, dict):
+            found.update({f"{name}[{k}]": str(v) for k, v in value.items()})
     return found
 
 
@@ -114,10 +115,30 @@ def test_column_headers_are_title_case(name: str) -> None:
         assert TitleCase.problems(label) == [], f"{name} column {key}: {label!r}"
 
 
-def test_tab_kind_and_action_labels_are_title_case() -> None:
-    names = [tab.label for tab in Tab] + [kind.label for kind in PinKind]
+def test_type_kind_and_action_labels_are_title_case() -> None:
+    names = [kind.label for kind in TypeFilter] + [kind.label for kind in PinKind]
     names += [action.label for action in Action]
     assert [n for n in names if TitleCase.problems(n)] == []
+
+
+def test_status_values_in_tui_cells_are_title_case() -> None:
+    values = [str(state) for state in RowState] + [str(p) for p in Privilege]
+    values += [*run.STATUS_TEXT.values(), LOCAL_SOURCE]
+    assert [v for v in values if TitleCase.problems(v)] == []
+    assert set(run.STATUS_TEXT) == set(ItemStatus), "every run status has a display value"
+
+
+@pytest.mark.parametrize(
+    ("value", "wrong"),
+    [("unknown ver", ["unknown", "ver"]), ("running…", ["running"]), ("May prompt", ["prompt"])],
+)
+def test_title_case_rejects_lowercase_status_values(value: str, wrong: list[str]) -> None:
+    assert TitleCase.problems(value) == wrong
+
+
+def test_sentence_capitalizes_the_first_letter() -> None:
+    assert labels.sentence("installer requires elevation") == "Installer requires elevation"
+    assert labels.sentence("") == ""
 
 
 def test_counted_pluralizes() -> None:

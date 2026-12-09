@@ -11,7 +11,8 @@ from textual import events
 from textual.binding import Binding, BindingType
 from textual.content import Content
 from textual.geometry import Size
-from textual.widgets import DataTable, Static
+from textual.message import Message
+from textual.widgets import DataTable, Input, Static
 from textual.widgets.data_table import ColumnKey, CursorType, RowKey
 
 # A flexible column never shrinks below this, so a name stays recognizable.
@@ -214,6 +215,26 @@ class FitTable(DataTable[str]):
     @staticmethod
     def _width_of(value: object) -> int:
         return value.cell_len if isinstance(value, Text) else cell_len(str(value))
+
+
+class FilterInput(Input):
+    """The text filter: Up and Down leave it for the grid and move one row there."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("down", "leave(1)", "Next Row", show=False),
+        Binding("up", "leave(-1)", "Previous Row", show=False),
+    ]
+
+    class Leave(Message):
+        """Asks the screen to focus the grid and move its cursor by ``step`` rows."""
+
+        def __init__(self, step: int) -> None:
+            super().__init__()
+            self.step = step
+
+    def action_leave(self, step: int) -> None:
+        """Hand Up or Down to the grid."""
+        self.post_message(self.Leave(step))
 
 
 class PackageTable(FitTable):

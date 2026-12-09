@@ -1,9 +1,10 @@
 """Short labels the TUI and CLI show: headings, dialog titles, buttons, and status parts.
 
-Labels are Title Case; full sentences stay in sentence case where they are
-shown (see the Text rules in docs/design/ux-contract.md). Templates use
-``str.format`` fields. ``tests/unit/test_labels.py`` checks every string here,
-and also scans key bindings, column headers, tabs, and the widgets on screen.
+Labels and the status values the product defines are Title Case; full
+sentences stay in sentence case where they are shown (see the Capitalization
+rules in docs/design/ux-contract.md). Templates use ``str.format`` fields.
+``tests/unit/test_labels.py`` checks every string here, and also scans key
+bindings, column headers, tabs, table status cells, and the widgets on screen.
 """
 
 from __future__ import annotations
@@ -18,11 +19,24 @@ BROKER_UNSUPPORTED: Final = "Broker Unsupported Here"
 REVIEW_BROKER_READY: Final = "Broker Ready"
 REVIEW_NO_BROKER: Final = "No Broker"
 
-# Status line parts on the lists.
+# Status line parts on the package grid, and the Type filter tabs.
 NOTHING_SELECTED: Final = "Nothing Selected"
+SELECTED: Final = "{count} Selected"
 SELECTION: Final = "{count} {action}"
 SHOWN: Final = "{count} Shown"
-PINS_STATUS: Final = "{pins}  ·  {selected} Selected  ·  P Unpins  ·  p or Enter Changes the Pin"
+TYPE_TAB: Final = "{label} ({count})"
+
+# Status values in TUI tables. The CLI and --json keep the lowercase enum values.
+ITEM_STATUS: Final = {
+    "queued": "Queued",
+    "running": "Running…",
+    "done": "Done",
+    "failed": "Failed",
+    "skipped": "Skipped",
+}
+ROUTES: Final = {"user": "User", "admin": "Admin", "choose": "Choose"}
+NOT_RUN: Final = "Not Run"
+RESTART_NEEDED: Final = "Restart Needed"
 
 # Headings on Review, Run, and Summary.
 REVIEW_SUMMARY: Final = "{items}: {counts}   ·   UAC Prompts: {prompts} ({broker})"
@@ -50,8 +64,7 @@ HELP_COLUMNS: Final = "Columns"
 
 # Title bar and filter boxes.
 DEMO_SUBTITLE: Final = "Demo · Synthetic Packages, Nothing Changes"
-FILTER_UPDATES: Final = "Filter Updates  (/)"
-FILTER_INSTALLED: Final = "Filter Installed Packages  (/)"
+FILTER: Final = "Filter or Search by Name or ID  (/)"
 
 # CLI.
 CLI_PROMPTS: Final = "UAC Prompts Expected: {prompts}"
@@ -70,3 +83,8 @@ PATH_COLUMNS: Final = ("What", "Path", "Exists")
 def counted(count: int, noun: str) -> str:
     """``count`` and ``noun``, plural unless one: ``1 Package``, ``3 Packages``."""
     return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+def sentence(text: str) -> str:
+    """``text`` with its first letter capitalized, as a sentence starts."""
+    return text[:1].upper() + text[1:]

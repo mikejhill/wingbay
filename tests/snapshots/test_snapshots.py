@@ -61,7 +61,7 @@ def snap(snap_compare: SnapCompare, theme: str, size: str, keys: Iterable[str] =
 
 @pytest.mark.parametrize("theme", THEMES)
 @pytest.mark.parametrize("size", SIZES)
-def test_updates_tab(snap_compare: SnapCompare, theme: str, size: str) -> None:
+def test_grid(snap_compare: SnapCompare, theme: str, size: str) -> None:
     assert snap(snap_compare, theme, size, ["space", "down", "space"])
 
 
@@ -72,13 +72,18 @@ def test_review(snap_compare: SnapCompare, theme: str, size: str) -> None:
 
 
 @pytest.mark.parametrize("theme", THEMES)
-def test_installed_tab_with_bulk_exclusions(snap_compare: SnapCompare, theme: str) -> None:
+def test_grid_upgrades_with_bulk_exclusions(snap_compare: SnapCompare, theme: str) -> None:
     assert snap(snap_compare, theme, "large", ["2", "a"])
 
 
 @pytest.mark.parametrize("theme", THEMES)
+def test_grid_search_results(snap_compare: SnapCompare, theme: str) -> None:
+    assert snap(snap_compare, theme, "large", ["slash", *"atlas", "enter", "5"])
+
+
+@pytest.mark.parametrize("theme", THEMES)
 def test_uninstall_confirmation(snap_compare: SnapCompare, theme: str) -> None:
-    assert snap(snap_compare, theme, "small", ["2", "space", "enter", "enter"])
+    assert snap(snap_compare, theme, "small", ["3", "space", "minus", "enter"])
 
 
 @pytest.mark.parametrize("theme", THEMES)
@@ -87,7 +92,7 @@ def test_help(snap_compare: SnapCompare, theme: str) -> None:
 
 
 @pytest.mark.parametrize("theme", THEMES)
-def test_pins_tab(snap_compare: SnapCompare, theme: str) -> None:
+def test_grid_pinned(snap_compare: SnapCompare, theme: str) -> None:
     assert snap(snap_compare, theme, "large", ["4"])
 
 

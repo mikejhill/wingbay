@@ -4,16 +4,12 @@ Screen {
     background: $background;
 }
 
-TabbedContent {
+#grid-pane {
     height: 1fr;
 }
 
-TabPane {
-    padding: 0;
-}
-
-TabPane > Vertical {
-    height: 1fr;
+#types {
+    margin: 0 1;
 }
 
 Input {
@@ -120,7 +116,8 @@ ConfirmUninstall, HelpScreen, PinDialog, ConfirmUnpin {
 }
 
 #help-dialog {
-    width: 76;
+    width: 96;
+    max-width: 96%;
     height: auto;
     max-height: 90%;
     border: round $primary;
@@ -193,6 +190,11 @@ ConfirmUninstall, HelpScreen, PinDialog, ConfirmUnpin {
     background: $primary;
     color: $background;
     text-style: bold;
+}
+
+#pin-note {
+    padding: 1 2 0 2;
+    color: $warning;
 }
 
 #pin-names, #pin-detail {

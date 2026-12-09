@@ -19,7 +19,7 @@ from textual.worker import WorkerCancelled
 from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
 from wingbay.core.service import PackageService
 from wingbay.tui.app import WingbayApp
-from wingbay.tui.model import Tab, TabState
+from wingbay.tui.model import GridState, TypeFilter
 from wingbay.tui.screens.main import MainScreen
 
 pytestmark = pytest.mark.benchmark
@@ -72,12 +72,13 @@ async def test_rendering_300_rows_under_150_ms() -> None:
     app = make_app()
     async with app.run_test(size=(120, 36)) as pilot:
         await settle(pilot)
-        await pilot.press("2")
+        await pilot.press("3")
         screen = main_screen(app)
-        assert len(screen.state[Tab.INSTALLED].packages) == ROWS
+        assert screen.state.type is TypeFilter.INSTALLED
+        assert len(screen.state.visible()) == ROWS
         for _ in range(RUNS):
             start = time.perf_counter()
-            screen._render_tab(Tab.INSTALLED, rebuild=True)
+            screen._show_rows(rebuild=True)
             await pilot.pause()
             samples.append((time.perf_counter() - start) * 1000)
 
@@ -94,15 +95,15 @@ async def test_filter_keystroke_under_50_ms_at_300_rows() -> None:
     app = make_app()
     async with app.run_test(size=(120, 36)) as pilot:
         await settle(pilot)
-        await pilot.press("2", "slash")
+        await pilot.press("slash")
         screen = main_screen(app)
-        filter_box = screen.query_one("#filter-installed", Input)
+        filter_box = screen.query_one("#filter", Input)
         for length in range(1, len("contoso") + 1):
             start = time.perf_counter()
             filter_box.value = "contoso"[:length]
             await pilot.pause()
             samples.append((time.perf_counter() - start) * 1000)
-        table = screen.query_one("#table-installed", DataTable)
+        table = screen.query_one("#grid", DataTable)
         assert 0 < table.row_count < ROWS
 
     assert report("filter keystroke", samples, FILTER_KEY_MS) < FILTER_KEY_MS
@@ -110,7 +111,8 @@ async def test_filter_keystroke_under_50_ms_at_300_rows() -> None:
 
 def test_filter_model_at_300_rows(benchmark: BenchmarkFixture) -> None:
     world = FakeWorld.generate(ROWS)
-    state = TabState(Tab.INSTALLED, [e.package for e in world.installed.values()])
+    state = GridState()
+    state.replace_installed([e.package for e in world.installed.values()])
     state.query = "fabrikam"
 
     visible = benchmark(state.visible)

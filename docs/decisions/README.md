@@ -32,3 +32,4 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0012](0012-run-user-route-items-with-winget-exe.md) | Run user-route items with `winget.exe` and stream its output | proposed |
 | [0013](0013-use-jq-as-the-end-to-end-test-package.md) | Use `jqlang.jq` 1.8.1 as the end-to-end test package | proposed |
 | [0014](0014-read-pins-from-the-winget-pin-store.md) | Read pins from the WinGet pin store; change them with `winget pin` | proposed |
+| [0015](0015-manage-every-package-in-one-grid.md) | Manage every package in one grid with a Type filter and search on the text filter | proposed |
