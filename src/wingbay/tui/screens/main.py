@@ -187,9 +187,30 @@ class MainScreen(Screen[None]):
         package = self._highlighted(tab)
         if package is None:
             return
+        selecting = package.id not in self.state[tab].selection
+        if selecting and tab is Tab.UPDATES and package.pinned and not self._may_upgrade(package):
+            return
         self.state[tab].selection.toggle(package.id)
         self._update_mark(tab, package)
         self._show_status()
+
+    def _may_upgrade(self, package: Package) -> bool:
+        """Whether a pinned package can be upgraded explicitly; explain when it cannot.
+
+        A Pinning pin only keeps a package out of "upgrade all", so an explicit
+        upgrade still runs. Blocking and Gating pins make WinGet refuse this
+        update, so the row is not selected and the way out is named.
+        """
+        pin = next((p for p in self.pins if p.package_id.casefold() == package.id.casefold()), None)
+        if pin is None or pin.kind is PinKind.PINNING:
+            return True
+        name = DisplayText.cell(package.name)
+        self.notify(
+            f"{name} has a {pin.kind.label} pin, so WinGet will not upgrade it to "
+            f"{package.available_version}. Press P to unpin it first.",
+            severity="warning",
+        )
+        return False
 
     def action_select_all(self) -> None:
         """Select every eligible visible row (pinned and unknown-version rows stay)."""

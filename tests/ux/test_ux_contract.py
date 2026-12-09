@@ -37,7 +37,7 @@ from wingbay.backend.fake import (
 )
 from wingbay.backend.journal import FileJournal
 from wingbay.cli import Cli, ExitCode, Parser
-from wingbay.core.pins import PinKind
+from wingbay.core.pins import Pin, PinKind
 from wingbay.core.ports import BrokerState, ProgressSink
 from wingbay.core.service import PackageService
 from wingbay.exceptions import AppError
@@ -385,6 +385,40 @@ async def test_ux_05_bulk_selection_skips_pinned_and_unknown() -> None:
         assert "A and I skip it" in static_text(rig.app, "#status"), "the footer explains"
         await pilot.press("space")
         assert excluded[0].id in tab.selection, "one at a time still works"
+
+
+async def test_ux_05_updates_lists_pinned_packages() -> None:
+    rig = Rig()
+    pinned = [e.package for e in rig.world.installed.values() if e.package.pinned]
+    assert any(p.available_version is not None for p in pinned), (
+        "the synthetic world pins an upgradable one"
+    )
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        updates = main_screen(rig.app).state[Tab.UPDATES]
+        listed = {p.id for p in updates.packages if p.pinned}
+        assert {p.id for p in pinned if p.available_version is not None} <= listed, (
+            "WinGet hid them"
+        )
+        await pilot.press("a")
+        assert not any(i in updates.selection for i in listed), "select-all leaves pins alone"
+
+
+async def test_ux_05_blocking_pin_refuses_selection() -> None:
+    rig = Rig()
+    package = next(e.package for e in rig.world.installed.values() if e.package.pinned)
+    rig.pins._pins[package.id] = Pin(package.id, PinKind.BLOCKING, package.source)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        screen = main_screen(rig.app)
+        table = screen.query_one("#table-updates", DataTable)
+        table.move_cursor(row=table.get_row_index(package.id))
+        await pilot.press("space")
+        assert package.id not in screen.state[Tab.UPDATES].selection
+        notes = [n.message for n in rig.app._notifications]
+        assert any("Blocking" in n and "unpin" in n for n in notes), notes
 
 
 # UX-06

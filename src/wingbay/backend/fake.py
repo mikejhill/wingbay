@@ -96,6 +96,8 @@ class FakeWorld:
                     f"{name} ({REBOOT_MARKER})",
                 )
                 newer = cls._bump(current, rng)
+            if index % 31 == 9:  # noqa: PLR2004 - pinned packages fall behind
+                newer = cls._bump(current, rng)
             source: str | None = "msstore" if index % 13 == 0 else "winget"
             if installed and index % 19 == 7:  # noqa: PLR2004
                 source = None
@@ -164,9 +166,21 @@ class FakeCatalog:
         self.fail_next: str | None = None
 
     def installed(self) -> list[Package]:
-        """Return the installed packages."""
+        """Return the installed packages; like WinGet, pinned ones show no update."""
         self._pause("list")
-        return [entry.package for entry in self._world.installed.values()]
+        return [self._as_winget(entry.package) for entry in self._world.installed.values()]
+
+    @staticmethod
+    def _as_winget(package: Package) -> Package:
+        """Hide a pinned package's update the way WinGet's IsUpdateAvailable does."""
+        if not package.pinned or package.available_version is None:
+            return package
+        return replace(
+            package,
+            pinned=False,
+            available_version=None,
+            newer_version=package.available_version,
+        )
 
     def search(self, query: str) -> list[Package]:
         """Return catalog packages whose id or name contains ``query``."""

@@ -61,7 +61,7 @@ LEGEND: Final[dict[str, list[tuple[str, str]]]] = {
         ("May prompt", "no elevation data; the installer may show its own UAC prompt"),
         ("Unknown", "WinGet gave no installer details for this package"),
         ("…", "still reading installer details"),
-        ("pinned", "pinned in WinGet; A and I skip it, Space still selects it"),
+        ("pinned", "pinned in WinGet; A and I skip it, Space selects it unless a pin blocks it"),
         ("unknown ver", "WinGet cannot read the installed version; A and I skip it"),
         ("Pinning", "pin: left out of 'upgrade all'; an explicit upgrade still works"),
         ("Blocking", "pin: never upgraded, not even explicitly, until unpinned"),
