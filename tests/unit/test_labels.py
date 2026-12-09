@@ -16,6 +16,7 @@ from wingbay.tui.model import Tab
 from wingbay.tui.screens import main, review, run, summary
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.help import HelpScreen
+from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.screens.pin import ConfirmUnpin, PinDialog
 from wingbay.tui.widgets import PackageTable, PlanTable
 
@@ -26,6 +27,7 @@ WITH_BINDINGS: tuple[type[Widget | App[int]], ...] = (
     review.ReviewScreen,
     run.RunScreen,
     summary.SummaryScreen,
+    LogScreen,
     HelpScreen,
     PinDialog,
     ConfirmUnpin,

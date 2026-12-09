@@ -23,8 +23,8 @@ class LogScreen(Screen[None]):
     """Show what happened to one item: WinGBay's log, then WinGet's log."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("c", "copy_command", "Copy command"),
-        Binding("o", "open_folder", "Log folder"),
+        Binding("c", "copy_command", "Copy Command"),
+        Binding("o", "open_folder", "Log Folder"),
         Binding("escape,enter", "back", "Back"),
     ]
 
