@@ -89,17 +89,15 @@ class TypeFilter(StrEnum):
 
     def includes(self, package: Package) -> bool:
         """Whether a row for ``package`` belongs under this filter."""
-        match self:
-            case TypeFilter.ALL:
-                return True
-            case TypeFilter.UPGRADES:
-                return package.is_upgradable
-            case TypeFilter.INSTALLED:
-                return package.is_installed
-            case TypeFilter.PINNED:
-                return package.pinned
-            case TypeFilter.NOT_INSTALLED:
-                return not package.is_installed and not package.pinned
+        if self is TypeFilter.UPGRADES:
+            return package.is_upgradable
+        if self is TypeFilter.INSTALLED:
+            return package.is_installed
+        if self is TypeFilter.PINNED:
+            return package.pinned
+        if self is TypeFilter.NOT_INSTALLED:
+            return not package.is_installed and not package.pinned
+        return True
 
 
 class Hints:
@@ -187,17 +185,15 @@ class Rules:
     @classmethod
     def reason(cls, action: Action, package: Package, pin: Pin | None) -> str | None:
         """Why ``action`` does not apply to ``package``, or None when it does."""
-        match action:
-            case Action.UPGRADE:
-                return cls._upgrade_reason(package, pin)
-            case Action.INSTALL:
-                if package.is_installed:
-                    return ALREADY_INSTALLED
-                if package.pinned:
-                    return NOT_INSTALLED
-                return NO_SOURCE if package.source is None else None
-            case Action.UNINSTALL:
-                return None if package.is_installed else NOT_INSTALLED
+        if action is Action.UPGRADE:
+            return cls._upgrade_reason(package, pin)
+        if action is Action.UNINSTALL:
+            return None if package.is_installed else NOT_INSTALLED
+        if package.is_installed:
+            return ALREADY_INSTALLED
+        if package.pinned:
+            return NOT_INSTALLED
+        return NO_SOURCE if package.source is None else None
 
     @staticmethod
     def _upgrade_reason(package: Package, pin: Pin | None) -> str | None:
