@@ -24,9 +24,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Workflow files whose checks the release PR needs and that accept
-  # workflow_dispatch (used only by the GITHUB_TOKEN fallback below).
-  REQUIRED_WORKFLOWS: ci.yml codeql.yml
+  # Release Please identity; the release App is required (see docs/releasing.md).
+  RELEASE_IDENTITY: app
 
 jobs:
   release-please:
@@ -39,7 +38,6 @@ jobs:
     environment: main
     timeout-minutes: 15
     permissions:
-      actions: write # fallback only: approve or dispatch the release PR's checks
       contents: write # release commits, tags, and releases
       pull-requests: write # open and update the release PR
       issues: write # release labels
@@ -49,7 +47,7 @@ jobs:
     steps:
       # Release identity: the owner's release App, so release PR events start every check.
       - id: app-token
-        if: vars.RELEASE_APP_CLIENT_ID != ''
+        if: env.RELEASE_IDENTITY == 'app'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
@@ -57,13 +55,38 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
           permission-issues: write
-      # The release App token makes
-      # the release PR's events start every required check. Without it the
-      # GITHUB_TOKEN fallback below approves or dispatches the checks it can.
+      # Exactly the declared credential is available; the release steps below use
+      # the App token, and GITHUB_TOKEN is used only when declared.
+      - name: Require the release identity
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          PAT: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          case "$RELEASE_IDENTITY" in
+            app)
+              if [ -z "$APP_TOKEN" ]; then
+                echo "::error::release App not configured: set repository variable RELEASE_APP_CLIENT_ID and secret RELEASE_APP_PRIVATE_KEY in environment main"
+                exit 1
+              fi ;;
+            pat)
+              if [ -z "$PAT" ]; then
+                echo "::error::RELEASE_PLEASE_TOKEN not configured: store it as a secret in environment main"
+                exit 1
+              fi ;;
+            github-token)
+              if [ -n "$PAT" ]; then
+                echo "::error::RELEASE_PLEASE_TOKEN is set; declare RELEASE_IDENTITY pat or delete the secret"
+                exit 1
+              fi ;;
+            *)
+              echo "::error::RELEASE_IDENTITY must be app, pat, or github-token"
+              exit 1 ;;
+          esac
+      # The release App token makes the release PR's events start every required check.
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
-          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
       # Runs even when this push also created a release: one invocation can
@@ -73,7 +96,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           # Same identity that opened the PR, so a branch update keeps PR events.
-          PR_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          PR_TOKEN: ${{ steps.app-token.outputs.token }}
           CREATED_PR: ${{ steps.release.outputs.pr }}
           BASE: ${{ github.event.repository.default_branch }}
         run: |
@@ -94,49 +117,17 @@ jobs:
             sleep 15
           fi
           { echo "number=$number"; echo "branch=$branch"; } >> "$GITHUB_OUTPUT"
-      # Fallback for GITHUB_TOKEN only: its PR events start no workflows.
-      - name: Run required checks on the release PR
-        if: steps.pr.outputs.number != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BOT_TOKEN: ${{ steps.app-token.outputs.token }}
-          NUMBER: ${{ steps.pr.outputs.number }}
-          BRANCH: ${{ steps.pr.outputs.branch }}
-        run: |
-          [ -n "$BOT_TOKEN" ] && { echo "PR events from the PAT start the checks"; exit 0; }
-          repo=$GITHUB_REPOSITORY
-          sha=$(gh api "repos/$repo/pulls/$NUMBER" --jq .head.sha)
-          for wf in $REQUIRED_WORKFLOWS; do
-            started=false
-            for _ in $(seq 1 12); do
-              runs=$(gh run list --repo "$repo" --workflow "$wf" --commit "$sha" \
-                --json databaseId,status,conclusion,headBranch --jq "[.[] | select(.headBranch == \"$BRANCH\")]")
-              # A held run reports action_required as its conclusion.
-              held=$(jq -r '.[] | select(.conclusion == "action_required" or .status == "action_required") | .databaseId' <<< "$runs")
-              rejected=false
-              for id in $held; do
-                gh api -X POST "repos/$repo/actions/runs/$id/approve" || rejected=true
-              done
-              if [ "$rejected" = true ]; then break; fi   # fall back to dispatch
-              if [ "$(jq length <<< "$runs")" != "0" ]; then started=true; [ -z "$held" ] && break; fi
-              sleep 10
-            done
-            if [ "$started" = false ]; then
-              gh workflow run "$wf" --repo "$repo" --ref "$BRANCH"
-            fi
-          done
       # Opt-in (repository variable RELEASE_AUTO_MERGE=true): the release PR
-      # merges itself once its required checks pass. Needs the PAT: a merge made
-      # with GITHUB_TOKEN would not start this workflow, so nothing would build.
+      # merges itself once its required checks pass, as the release App: a merge
+      # made with GITHUB_TOKEN would not start this workflow, so nothing would build.
       - name: Arm auto-merge on the release PR
-        if: steps.pr.outputs.number != '' && vars.RELEASE_AUTO_MERGE == 'true'
+        if: steps.pr.outputs.number != '' && vars.RELEASE_AUTO_MERGE == 'true' && env.RELEASE_IDENTITY != 'github-token'
         # Optional: a failure here must not fail the job that gates this run's release.
         continue-on-error: true
         env:
           BOT_TOKEN: ${{ steps.app-token.outputs.token }}
           NUMBER: ${{ steps.pr.outputs.number }}
         run: |
-          [ -z "$BOT_TOKEN" ] && { echo "::warning::RELEASE_AUTO_MERGE needs the release App"; exit 0; }
           export GH_TOKEN=$BOT_TOKEN
           gh pr merge "$NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash
 

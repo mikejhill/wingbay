@@ -246,6 +246,30 @@ class FakeCatalog:
             license="MIT",
         )
 
+    def versions(self, packages: Sequence[Package]) -> dict[str, str]:
+        """Return the catalog version of each package the catalog knows."""
+        self._pause("versions")
+        found = {p.id: self._world.catalog.get(p.id) for p in packages}
+        return {
+            package_id: entry.package.available_version
+            for package_id, entry in found.items()
+            if entry is not None and entry.package.available_version is not None
+        }
+
+    def details(self, package: Package) -> PackageDetails:
+        """Return synthetic details; packages outside the catalog have none."""
+        self._pause("details")
+        entry = self._world.catalog.get(package.id)
+        if entry is None:
+            return PackageDetails()
+        publisher = package.id.split(".", 1)[0]
+        return PackageDetails(
+            description=f"{entry.package.name} is a synthetic demo package.",
+            publisher=publisher,
+            homepage=f"https://example.com/{package.id.lower()}",
+            license="MIT",
+        )
+
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:
         """Return the stored facts for each known package."""
         self._pause("facts")
