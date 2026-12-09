@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/mikejhill/wingbay/compare/v0.4.1...v0.4.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* show winget and elevated output in logs ([#19](https://github.com/mikejhill/wingbay/issues/19)) ([2ab8a05](https://github.com/mikejhill/wingbay/commit/2ab8a05163716d6ee1411a0a8bc8c36e51b5d44e))
+
 ## [0.4.1](https://github.com/mikejhill/wingbay/compare/v0.4.0...v0.4.1) (2026-12-09)
 
 
