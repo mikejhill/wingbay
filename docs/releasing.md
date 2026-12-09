@@ -12,7 +12,7 @@ review:
 Releases are automated with Release Please from Conventional Commits on `main`. Wheels and source archives are attached to GitHub releases only; WinGBay is not published to PyPI.
 
 > [!NOTE]
-> The release workflow acts as the owner's release GitHub App: repository variable `RELEASE_APP_CLIENT_ID` and secret `RELEASE_APP_PRIVATE_KEY` in the `main` environment, which only the `main` branch can use. Without them, Release Please falls back to the workflow token, and the checks on its release pull request never start, so the release cannot be merged. Installing the App and storing its key are steps for the repository owner: confirm the `main` environment allows only the `main` branch before storing the key, and set `RELEASE_APP_CLIENT_ID` last. The fallback applies only while the variable is unset; with the variable set and the key missing, the token step fails and Release Please does not run.
+> The release workflow acts as the owner's release GitHub App: repository variable `RELEASE_APP_CLIENT_ID` and secret `RELEASE_APP_PRIVATE_KEY` in the `main` environment, which only the `main` branch can use. The App is required: without its token the Release job fails with `release App not configured`, because a release pull request opened with the workflow token would start no checks. Installing the App and storing its key are steps for the repository owner: confirm the `main` environment allows only the `main` branch before storing the key, and set `RELEASE_APP_CLIENT_ID` last. With the variable set and the key missing, the token step fails and Release Please does not run.
 
 ## How a Release Happens
 
