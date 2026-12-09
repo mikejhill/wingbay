@@ -2,13 +2,16 @@ name: Release
 
 # Every push to main updates one release pull request (version bump and
 # CHANGELOG from Conventional Commits). Merging it makes Release Please tag
-# vX.Y.Z and create a draft release; this run then builds once from the tag,
+# vX.Y.Z as the release App and create a draft release. The App's tag push
+# starts a run on the tag, which builds once from exactly the tagged commit,
 # verifies the wheel on Windows, attests provenance, attaches the wheel and
-# sdist, and publishes the release. Nothing is published to PyPI.
+# sdist, and publishes the release. Main runs never build or publish. Nothing
+# is published to PyPI.
 
 on:
   push:
-    branches: [main]
+    branches: [main] # Release Please
+    tags: ['v*'] # a release tag: build and publish that release
   # Recovery only: run from an existing release tag
   # (`gh workflow run release.yml --ref vX.Y.Z`) to rebuild and attach its files.
   # It never creates a tag or a release.
@@ -18,9 +21,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Default-branch runs share one queue. Tag runs (handoff and recovery) get
-  # their own group, so a later push cannot replace a pending tag run.
-  group: ${{ github.ref_type == 'tag' && format('release-{0}', github.ref_name) || 'release' }}
+  # Main runs share one queue; each tag gets its own, so a later push never
+  # replaces a pending release.
+  group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -30,9 +33,7 @@ env:
 jobs:
   release-please:
     name: Version and changelog
-    if: >-
-      github.event_name == 'push' &&
-      github.ref_name == github.event.repository.default_branch
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Holds RELEASE_APP_PRIVATE_KEY; its branch policy releases it only to runs on main.
     environment: main
@@ -41,10 +42,15 @@ jobs:
       contents: write # release commits, tags, and releases
       pull-requests: write # open and update the release PR
       issues: write # release labels
-    outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
+      # Every attempt, re-runs included: an older commit's run would write with that
+      # commit's workflow against today's main.
+      - name: Require the current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
+          [ "$tip" = "$GITHUB_SHA" ] || { echo "::error::main moved to $tip; run the workflow for that commit"; exit 1; }
       # Release identity: the owner's release App, so release PR events start every check.
       - id: app-token
         if: env.RELEASE_IDENTITY == 'app'
@@ -129,65 +135,68 @@ jobs:
           NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           export GH_TOKEN=$BOT_TOKEN
-          gh pr merge "$NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash
+          # Arm only for the head this run saw. A writer's later push keeps auto-merge
+          # armed, so the "Release branch writer" ruleset lets only the App write it.
+          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .head.sha)
+          gh pr merge "$NUMBER" --repo "$GITHUB_REPOSITORY" --auto --match-head-commit "$head" --squash
 
-  build:
-    name: Build distributions
-    needs: release-please
-    if: >-
-      always() &&
-      ((needs.release-please.result == 'success' &&
-        needs.release-please.outputs.release_created == 'true') ||
-       (github.event_name == 'workflow_dispatch' && github.ref_type == 'tag'))
+  target:
+    name: Check the release tag
+    # The App's tag push, or a recovery dispatch on the tag: github.sha is the tag's commit.
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     permissions:
-      actions: write # hand off to a run from the tag
-      contents: read
+      contents: write # drafts are visible only with write access
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       sha: ${{ steps.tag.outputs.sha }}
       version: ${{ steps.tag.outputs.version }}
-      deferred: ${{ steps.tag.outputs.deferred }}
     steps:
-      - name: Resolve the release tag
+      - name: Check the release tag
         id: tag
         env:
           GH_TOKEN: ${{ github.token }}
-          CREATED: ${{ needs.release-please.outputs.tag_name }}
         run: |
-          tag="${CREATED:-$GITHUB_REF_NAME}"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "Not a release tag: $tag"; exit 1; }
-          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$tag" --jq .sha)
-          {
-            echo "tag=$tag"; echo "sha=$sha"; echo "version=${tag#v}"
-          } >> "$GITHUB_OUTPUT"
-          # Provenance names this run's commit. If the tag points elsewhere
-          # (another push landed first), rerun from the tag instead.
-          if [ "$sha" != "$GITHUB_SHA" ]; then
-            gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
-            echo "deferred=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.tag.outputs.deferred != 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          tag=$GITHUB_REF_NAME
+          [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "::error::not a release tag: $tag"; exit 1; }
+          # Catches mistakes; the tag rulesets are what keep tags to the App's.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)
+          [ "$status" = ahead ] || [ "$status" = identical ] || {
+            echo "::error::tag $tag ($GITHUB_SHA) is not on main"; exit 1; }
+          # Publish only tags Release Please released; its release can trail the tag briefly.
+          for _ in $(seq 1 18); do
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName > /dev/null 2>&1 && break
+            sleep 10
+          done
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName > /dev/null || {
+            echo "::error::no GitHub release for $tag"; exit 1; }
+          { echo "tag=$tag"; echo "sha=$GITHUB_SHA"; echo "version=${tag#v}"; } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build distributions
+    needs: target
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.tag.outputs.sha }}
+          # Exactly the tag's commit (github.sha of this tag run).
+          ref: ${{ needs.target.outputs.sha }}
           persist-credentials: false
-      - if: steps.tag.outputs.deferred != 'true'
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           # No cache in release builds: nothing from another run feeds the artifact.
           enable-cache: false
       - name: Build sdist and wheel
-        if: steps.tag.outputs.deferred != 'true'
         run: uv build --out-dir release-files
       - name: Check package metadata
-        if: steps.tag.outputs.deferred != 'true'
         run: uvx twine check --strict release-files/*
       - name: Version matches the tag
-        if: steps.tag.outputs.deferred != 'true'
         env:
-          VERSION: ${{ steps.tag.outputs.version }}
+          VERSION: ${{ needs.target.outputs.version }}
         run: |
           # PEP 440 normalizes v1.2.3-rc.1 to 1.2.3rc1; compare parsed versions.
           uv run --no-project --with packaging python - <<'PY'
@@ -203,8 +212,7 @@ jobs:
           assert parse_sdist_filename(sdists[0].name)[1] == want, f"{sdists[0].name} != {want}"
           print(f"Built {wheels[0].name} and {sdists[0].name}")
           PY
-      - if: steps.tag.outputs.deferred != 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-files
           path: release-files/
@@ -213,8 +221,7 @@ jobs:
 
   verify:
     name: Install and run the wheel (Windows)
-    needs: build
-    if: always() && needs.build.result == 'success' && needs.build.outputs.deferred != 'true'
+    needs: [target, build]
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -228,7 +235,7 @@ jobs:
       - name: Install into a clean environment and check the version
         shell: pwsh
         env:
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.target.outputs.version }}
         run: |
           uv venv --python 3.12 .smoke
           $wheel = (Get-ChildItem release-files/*.whl).FullName
@@ -243,10 +250,7 @@ jobs:
 
   github-release:
     name: Attest, attach, and publish the release
-    needs: [build, verify]
-    if: >-
-      always() && needs.build.result == 'success' &&
-      needs.build.outputs.deferred != 'true' && needs.verify.result == 'success'
+    needs: [target, build, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -257,7 +261,7 @@ jobs:
       - name: The release must exist (drafts are visible only with write access)
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.tag }}
+          TAG: ${{ needs.target.outputs.tag }}
         run: gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -269,7 +273,7 @@ jobs:
       - name: Attach files, keeping any already attached
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.tag }}
+          TAG: ${{ needs.target.outputs.tag }}
         run: |
           assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets')
           for f in release-files/*; do
@@ -285,7 +289,7 @@ jobs:
       - name: Publish the draft release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.tag }}
+          TAG: ${{ needs.target.outputs.tag }}
         run: |
           pre=false; [[ "$TAG" == *-* ]] && pre=true   # v1.2.3-rc.1 is a prerelease
           if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
