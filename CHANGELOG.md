@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/mikejhill/wingbay/compare/v0.4.0...v0.4.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* polish tables, loading, theme, and labels ([#20](https://github.com/mikejhill/wingbay/issues/20)) ([f75b4ca](https://github.com/mikejhill/wingbay/commit/f75b4ca782d5341781df1af9fee64d0370b9dd24))
+
 ## [0.4.0](https://github.com/mikejhill/wingbay/compare/v0.3.0...v0.4.0) (2026-12-07)
 
 
