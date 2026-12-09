@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
 from pathlib import Path
@@ -12,14 +13,15 @@ from hypothesis import strategies as st
 
 from tests.support.builders import ADMIN, item, package
 from wingbay.elevation.protocol import (
+    MAX_CHUNK_BYTES,
     MAX_ITEMS,
     MAX_LINE_BYTES,
-    MAX_OUTPUT_CHARS,
     Accepted,
     Failure,
     Hello,
     MessageParser,
     Outcome,
+    OutputChunk,
     PlanEntry,
     PlanRules,
     ProgressNote,
@@ -152,10 +154,10 @@ def test_oversized_messages_are_refused() -> None:
                 "exitCode": -1,
                 "hresult": 0,
                 "rebootRequired": False,
-                "output": "Installer failed",
             },
-            Outcome(2, -1, 0, False, "Installer failed"),
+            Outcome(2, -1, 0, False),
         ),
+        ({"type": "output", "seq": 2, "data": "aGk="}, OutputChunk(2, b"hi")),
         ({"type": "error", "reason": "parent exited"}, Failure("parent exited")),
     ],
 )
@@ -177,19 +179,22 @@ def test_decode_known_messages(line: dict[str, object], expected: object) -> Non
         b'{"type": "accepted", "seqs": [1, 1]}',
         b'{"type": "accepted", "seqs": "1"}',
         b'{"type": "progress", "seq": 1, "status": "installing"}',
-        (
-            b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": 0, '
-            b'"output": ""}'
-        ),
+        b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": 0}',
         (
             b'{"type": "result", "seq": 1, "exitCode": 99999999999, "hresult": 0, '
-            b'"rebootRequired": false, "output": ""}'
+            b'"rebootRequired": false}'
         ),
-        b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": false}',
+        b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0}',
         (
             b'{"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": false, '
-            b'"output": 5}'
+            b'"output": ""}'
         ),
+        b'{"type": "output", "seq": 1, "data": 5}',
+        b'{"type": "output", "seq": 1, "data": "not base64!"}',
+        b'{"type": "output", "seq": 1, "data": "aGk"}',
+        b'{"type": "output", "seq": 1, "data": ""}',
+        b'{"type": "output", "seq": 0, "data": "aGk="}',
+        b'{"type": "output", "seq": 1}',
         b'{"type": "error", "reason": 5}',
     ],
 )
@@ -237,12 +242,12 @@ def test_validate_entry_accepts_only_well_formed_entries(raw: dict[str, object])
     assert "\n" not in entry.id
 
 
-def test_decode_keeps_only_the_tail_of_long_output() -> None:
-    line = {"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": False,
-            "output": "x" * 9000 + "end"}  # fmt: skip
+def test_decode_accepts_a_full_chunk_and_refuses_a_larger_one() -> None:
+    full = base64.b64encode(b"x" * MAX_CHUNK_BYTES).decode()
+    over = base64.b64encode(b"x" * (MAX_CHUNK_BYTES + 3)).decode()
 
-    outcome = MessageParser.decode(json.dumps(line).encode())
+    chunk = MessageParser.decode(json.dumps({"type": "output", "seq": 1, "data": full}).encode())
 
-    assert isinstance(outcome, Outcome)
-    assert outcome.output.endswith("end")
-    assert len(outcome.output) == MAX_OUTPUT_CHARS
+    assert chunk == OutputChunk(1, b"x" * MAX_CHUNK_BYTES)
+    with pytest.raises(ProtocolError):
+        MessageParser.decode(json.dumps({"type": "output", "seq": 1, "data": over}).encode())

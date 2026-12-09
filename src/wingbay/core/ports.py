@@ -51,14 +51,14 @@ class PackageRunner(Protocol):
     """Run one plan item without elevation."""
 
     def run(
-        self, item: PlanItem, progress: ProgressSink, winget_log: str | None = None
+        self, item: PlanItem, progress: ProgressSink, installer_log: str | None = None
     ) -> ItemResult:
         """Run ``item`` to completion and return its result.
 
         Args:
             item: The plan item.
             progress: Receives status changes and output lines.
-            winget_log: Where WinGet should write its own log, if anywhere.
+            installer_log: Where an installer that takes a log path should write it.
         """
 
 
@@ -95,8 +95,8 @@ class RunJournal(Protocol):
     def line(self, seq: int, text: str) -> None:
         """Add one line of output for item ``seq``."""
 
-    def winget_log(self, seq: int) -> str | None:
-        """Where WinGet should write its own log for item ``seq``, if anywhere."""
+    def installer_log(self, seq: int) -> str | None:
+        """Where the installer should write its log for item ``seq``, if anywhere."""
 
     def item_log(self, seq: int) -> str | None:
         """The log file for item ``seq``, once it started."""
@@ -125,8 +125,8 @@ class NullJournal:
     def line(self, seq: int, text: str) -> None:
         """Keep nothing."""
 
-    def winget_log(self, seq: int) -> str | None:  # noqa: ARG002 - protocol signature
-        """No WinGet log."""
+    def installer_log(self, seq: int) -> str | None:  # noqa: ARG002 - protocol signature
+        """No installer log."""
         return None
 
     def item_log(self, seq: int) -> str | None:  # noqa: ARG002 - protocol signature

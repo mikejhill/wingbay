@@ -49,11 +49,13 @@ def test_a_failed_item_log_explains_the_code_and_keeps_output(tmp_path: Path) ->
     assert "finished (done: 0, failed: 1, skipped: 0)" in run
 
 
-def test_the_winget_log_sits_next_to_the_item_log(tmp_path: Path) -> None:
+def test_the_installer_log_sits_next_to_the_item_log(tmp_path: Path) -> None:
     journal, _ = journal_run(tmp_path, ItemResult(1, ItemStatus.SUCCEEDED, exit_code=0))
 
-    assert journal.winget_log(1) == str(Path(journal.item_log(1) or "").with_suffix(".winget.log"))
-    assert journal.winget_log(2) is None
+    assert journal.installer_log(1) == str(
+        Path(journal.item_log(1) or "").with_suffix(".installer.log")
+    )
+    assert journal.installer_log(2) is None
 
 
 def test_runs_in_the_same_second_get_separate_folders(tmp_path: Path) -> None:

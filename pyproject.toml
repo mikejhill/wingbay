@@ -209,6 +209,7 @@ also_copy = [
     "src/wingbay/__init__.py",
     "src/wingbay/exceptions.py",
     "src/wingbay/models.py",
+    "src/wingbay/relay.py",
     "src/wingbay/backend/",
     "src/wingbay/elevation/__init__.py",
 ]

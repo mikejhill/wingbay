@@ -1,0 +1,454 @@
+"""Follow one winget run: its console output, its diagnostic log, and its phases.
+
+Both routes use this: the user route reads ``winget.exe`` directly and the
+admin route receives the same bytes from the broker over its pipe. Output is
+relayed as it arrives: winget's console lines, the highlights of the
+diagnostic log WinGet writes for the operation, phase timings, and a
+heartbeat naming the installer processes while a phase is silent.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import locale
+import os
+import re
+import sys
+import time
+from collections import deque
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Final
+
+from wingbay.core.ports import Progress, ProgressSink
+from wingbay.models import DisplayText, ExitCodes, ItemResult, ItemStatus, PlanItem
+
+HEARTBEAT_SECONDS: Final = 15.0
+TICK_SECONDS: Final = 1.0
+OUTPUT_LINES: Final = 400
+# Progress bars redraw many times a second; relay one frame per interval.
+PROGRESS_INTERVAL: Final = 2.0
+SPINNER: Final = re.compile(r"^[\s\-\\|/]*$")
+PROGRESS_BAR: Final = re.compile(r"[█▒]")
+# A bare "1.00 MB / 2.00 MB" or "42%" line, matched whole.
+PROGRESS_TEXT: Final = re.compile(r"\s*(?:[\d.]+\s*[KMG]?B\s*/\s*[\d.]+\s*[KMG]?B|\d{1,3}%)\s*")
+INSTALLER_EXIT: Final = re.compile(r"exit code:?\s*(-?\d+)", re.IGNORECASE)
+PHASES: Final = (
+    (re.compile(r"^Downloading\b"), "downloading"),
+    (re.compile(r"verified installer hash", re.IGNORECASE), "verified"),
+    (re.compile(r"^Extracting\b"), "extracting"),
+    (re.compile(r"^Starting package (?:install|uninstall)", re.IGNORECASE), "installer running"),
+    (re.compile(r"^Successfully (?:installed|uninstalled)", re.IGNORECASE), "finished"),
+    (re.compile(r"failed", re.IGNORECASE), "failed"),
+)
+# Recent WinGet versions write a level such as <I>; 1.11 writes none.
+LOG_LINE: Final = re.compile(
+    r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} (?:<(?P<level>[A-Z])> )?(?P<text>.*)$"
+)
+LOG_KEYWORDS: Final = re.compile(
+    r"download|installer|install |uninstall|hash|exit code|reboot|restart|msi|extract|"
+    r"archive|portable|elevat|arp |shortcut|symlink|dependenc",
+    re.IGNORECASE,
+)
+
+
+# WinGet writes one diagnostic log per winget.exe process here (packaged installs).
+WINGET_PACKAGE: Final = "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe"
+LOG_GLOB: Final = "WinGet-*.log"
+# How much of a log's start to read for its command line; it is in the header.
+LOG_HEADER_BYTES: Final = 16_384
+# Logs older than the item's start by more than this are never its log.
+LOG_CLOCK_SLACK: Final = 2.0
+COMMAND_LINE: Final = re.compile(r"Command line Args: (?P<args>.*)$", re.MULTILINE)
+# Header lines every log starts with; the run already shows what they say.
+LOG_HEADER: Final = re.compile(
+    r"\A\[CORE\] (?:WinGet, version|Process:|OS:|Command line Args:|Package:)"
+)
+
+
+class OutputDecoder:
+    """Decode winget's console bytes: UTF-8 when valid, else the ANSI code page."""
+
+    FALLBACK: Final = locale.getencoding()
+
+    @classmethod
+    def decode(cls, data: bytes) -> str:
+        """Return ``data`` as text without ever raising."""
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError:
+            return data.decode(cls.FALLBACK, errors="replace")
+
+
+@dataclass(slots=True)
+class ConsoleLines:
+    """Split winget's console stream into lines worth reading.
+
+    Spinner frames are dropped and progress-bar redraws are thinned to one
+    frame per ``interval`` seconds.
+    """
+
+    clock: Callable[[], float] = time.monotonic
+    interval: float = PROGRESS_INTERVAL
+    _buffer: bytes = b""
+    _last_progress: float = field(default=-1e9)
+
+    def feed(self, chunk: bytes) -> list[str]:
+        """Add bytes and return the complete lines they finish."""
+        self._buffer += chunk
+        parts = re.split(rb"\r\n|\r|\n", self._buffer)
+        self._buffer = parts.pop()
+        return self._keep(parts)
+
+    def flush(self) -> list[str]:
+        """Return whatever is left at the end of the stream."""
+        rest, self._buffer = self._buffer, b""
+        return self._keep([rest]) if rest else []
+
+    def _keep(self, parts: Sequence[bytes]) -> list[str]:
+        lines: list[str] = []
+        for part in parts:
+            text = DisplayText.clean(OutputDecoder.decode(part)).strip()
+            if SPINNER.fullmatch(text):
+                continue
+            if PROGRESS_BAR.search(text) or PROGRESS_TEXT.fullmatch(text):
+                now = self.clock()
+                if now - self._last_progress < self.interval:
+                    continue
+                self._last_progress = now
+                text = " ".join(text.replace("█", "").replace("▒", "").split()) or text
+            lines.append(text)
+        return lines
+
+
+@dataclass(slots=True)
+class LogTail:
+    """Follow the diagnostic log winget writes for one operation."""
+
+    path: Path
+    _offset: int = 0
+    _partial: bytes = b""
+
+    def read(self) -> list[str]:
+        """Return the highlights of lines written since the last read."""
+        try:
+            with self.path.open("rb") as handle:
+                handle.seek(self._offset)
+                data = handle.read()
+        except OSError:
+            return []
+        self._offset += len(data)
+        data = self._partial + data
+        lines = data.split(b"\n")
+        self._partial = lines.pop()
+        return [
+            h for line in lines if (h := self.highlight(OutputDecoder.decode(line))) is not None
+        ]
+
+    @staticmethod
+    def highlight(line: str) -> str | None:
+        """Return the part of a log line worth showing, or None to skip it."""
+        match = LOG_LINE.match(line.strip())
+        if match is None:
+            return None
+        level, text = match.group("level") or "I", match.group("text").strip()
+        if LOG_HEADER.match(text):
+            return None
+        if level in {"E", "W"} or (level == "I" and LOG_KEYWORDS.search(text)):
+            return DisplayText.clean(f"log <{level}> {text}", limit=400)
+        return None
+
+
+class ProcessTree:
+    """Find the processes a running winget started, such as an installer."""
+
+    @staticmethod
+    def descendants(pid: int) -> list[tuple[str, int]]:
+        """Return ``(name, pid)`` for every descendant of ``pid``; empty off Windows."""
+        if sys.platform != "win32":
+            return []
+        parents = ProcessTree._snapshot()
+        found: list[tuple[str, int]] = []
+        frontier = [pid]
+        while frontier:
+            parent = frontier.pop()
+            for child, (ppid, name) in parents.items():
+                if ppid == parent and child != parent and all(child != p for _, p in found):
+                    found.append((name, child))
+                    frontier.append(child)
+        return found
+
+    @staticmethod
+    def _snapshot() -> dict[int, tuple[int, str]]:
+        """Map every process id to its parent id and executable name."""
+
+        class Entry(ctypes.Structure):
+            _fields_ = (
+                ("dwSize", ctypes.c_uint32),
+                ("cntUsage", ctypes.c_uint32),
+                ("th32ProcessID", ctypes.c_uint32),
+                ("th32DefaultHeapID", ctypes.c_size_t),
+                ("th32ModuleID", ctypes.c_uint32),
+                ("cntThreads", ctypes.c_uint32),
+                ("th32ParentProcessID", ctypes.c_uint32),
+                ("pcPriClassBase", ctypes.c_long),
+                ("dwFlags", ctypes.c_uint32),
+                ("szExeFile", ctypes.c_wchar * 260),
+            )
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+        kernel32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+        snapshot = kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+        result: dict[int, tuple[int, str]] = {}
+        if not snapshot or snapshot == ctypes.c_void_p(-1).value:
+            return result
+        try:
+            entry = Entry()
+            entry.dwSize = ctypes.sizeof(Entry)
+            more = kernel32.Process32FirstW(ctypes.c_void_p(snapshot), ctypes.byref(entry))
+            while more:
+                result[int(entry.th32ProcessID)] = (int(entry.th32ParentProcessID), entry.szExeFile)
+                more = kernel32.Process32NextW(ctypes.c_void_p(snapshot), ctypes.byref(entry))
+        finally:
+            kernel32.CloseHandle(ctypes.c_void_p(snapshot))
+        return result
+
+
+@dataclass(slots=True)
+class RunWatch:
+    """Track phases, their durations, and silence for the heartbeat."""
+
+    clock: Callable[[], float] = time.monotonic
+    phase: str = "starting"
+    started: float = 0.0
+    phase_started: float = 0.0
+    last_output: float = 0.0
+
+    def begin(self) -> None:
+        """Start the clocks."""
+        self.started = self.phase_started = self.last_output = self.clock()
+
+    def saw(self, line: str) -> list[str]:
+        """Note an output line; return phase-timing lines when the phase changes."""
+        now = self.clock()
+        self.last_output = now
+        for pattern, phase in PHASES:
+            if pattern.search(line) and phase != self.phase:
+                note = f"({self.phase} took {self.format(now - self.phase_started)})"
+                self.phase, self.phase_started = phase, now
+                return [note]
+        return []
+
+    def silent_for(self) -> float:
+        """Seconds since the last output line or heartbeat."""
+        return self.clock() - self.last_output
+
+    def heartbeat(self, processes: Sequence[tuple[str, int]]) -> str:
+        """A line saying what is still going on."""
+        now = self.clock()
+        self.last_output = now
+        text = f"… still {self.phase}, {self.format(now - self.phase_started)} in this step"
+        text += f", {self.format(now - self.started)} in all"
+        if processes:
+            text += "; running: " + ", ".join(f"{name} (pid {pid})" for name, pid in processes[:4])
+        return text
+
+    def total(self) -> str:
+        """The elapsed time since the start."""
+        return self.format(self.clock() - self.started)
+
+    @staticmethod
+    def format(seconds: float) -> str:
+        """``42s`` or ``2m10s`` or ``1h03m``."""
+        whole = int(seconds)
+        if whole < 60:  # noqa: PLR2004 - one minute
+            return f"{whole}s"
+        if whole < 3600:  # noqa: PLR2004 - one hour
+            return f"{whole // 60}m{whole % 60:02d}s"
+        return f"{whole // 3600}h{whole % 3600 // 60:02d}m"
+
+
+@dataclass(frozen=True, slots=True)
+class WingetLogs:
+    """Find the diagnostic log WinGet wrote for one command.
+
+    winget.exe ignores ``--log`` for its own log (that flag only reaches
+    installers that take a log path) and always writes
+    ``WinGet-<time>.log`` to its DiagOutputDir. The log names its command
+    line in the header, which identifies the item's log among the others.
+    """
+
+    folder: Path
+
+    @classmethod
+    def default(cls) -> WingetLogs:
+        """The DiagOutputDir of the packaged WinGet for the current user."""
+        local = os.environ.get("LOCALAPPDATA", "")
+        return cls(Path(local) / "Packages" / WINGET_PACKAGE / "LocalState" / "DiagOutputDir")
+
+    @staticmethod
+    def marker(item: PlanItem) -> re.Pattern[str]:
+        """Match the command line of ``item``'s winget run, on either route."""
+        return WingetLogs.marker_for(str(item.action), item.package.id)
+
+    @staticmethod
+    def marker_for(action: str, package_id: str) -> re.Pattern[str]:
+        """Match a winget command line that runs ``action`` on exactly ``package_id``."""
+        words = f"{action} --exact --id {package_id}"
+        return re.compile(rf"(?:^|\s){re.escape(words)}(?:\s|$)", re.IGNORECASE)
+
+    def find(self, marker: re.Pattern[str], since: float) -> Path | None:
+        """Return the newest log written since ``since`` whose command line matches."""
+        try:
+            candidates = [
+                (stat.st_mtime, path)
+                for path in self.folder.glob(LOG_GLOB)
+                if (stat := path.stat()).st_mtime >= since - LOG_CLOCK_SLACK
+            ]
+        except OSError:
+            return None
+        for _, path in sorted(candidates, reverse=True):
+            try:
+                with path.open("rb") as handle:
+                    header = OutputDecoder.decode(handle.read(LOG_HEADER_BYTES))
+            except OSError:
+                continue
+            match = COMMAND_LINE.search(header)
+            if match is not None and marker.search(match.group("args").strip()):
+                return path
+        return None
+
+
+@dataclass(slots=True)
+class DiagnosticTail:
+    """Follow the item's diagnostic log once WinGet has created it."""
+
+    logs: WingetLogs
+    marker: re.Pattern[str]
+    since: float
+    _tail: LogTail | None = None
+
+    @property
+    def path(self) -> Path | None:
+        """The log, once found."""
+        return self._tail.path if self._tail is not None else None
+
+    def read(self) -> list[str]:
+        """Return the highlights written since the last read."""
+        if self._tail is None:
+            found = self.logs.find(self.marker, self.since)
+            if found is None:
+                return []
+            self._tail = LogTail(found)
+        return self._tail.read()
+
+
+class ItemRelay:
+    """Turn one winget run's bytes and silences into progress lines."""
+
+    def __init__(  # noqa: PLR0913 - every argument is one injectable part of the relay
+        self,
+        seq: int,
+        progress: ProgressSink,
+        *,
+        tail: DiagnosticTail | None = None,
+        heartbeat: float = HEARTBEAT_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+        processes: Callable[[], list[tuple[str, int]]] = list,
+    ) -> None:
+        self._seq = seq
+        self._progress = progress
+        self._tail = tail
+        self._heartbeat = heartbeat
+        self._processes = processes
+        self._console = ConsoleLines(clock=clock)
+        self._watch = RunWatch(clock=clock)
+        self._recent: deque[str] = deque(maxlen=OUTPUT_LINES)
+        self._watch.begin()
+
+    @property
+    def log_path(self) -> str | None:
+        """The diagnostic log, once found."""
+        path = self._tail.path if self._tail is not None else None
+        return str(path) if path is not None else None
+
+    def emit(self, line: str) -> None:
+        """Relay one line and keep it for the result."""
+        self._recent.append(line)
+        self._progress(Progress(self._seq, ItemStatus.RUNNING, output=line))
+
+    def feed(self, chunk: bytes) -> None:
+        """Relay the console lines ``chunk`` completes, with phase changes."""
+        self._lines(self._console.feed(chunk))
+
+    def poll(self) -> None:
+        """Relay new log highlights, and a heartbeat after a long silence."""
+        for line in self._tail.read() if self._tail is not None else []:
+            self.emit(line)
+        if self._watch.silent_for() >= self._heartbeat:
+            self.emit(self._watch.heartbeat(self._processes()))
+
+    def finish(self) -> list[str]:
+        """Relay what is left and return the last lines for the result."""
+        self._lines(self._console.flush())
+        for line in self._tail.read() if self._tail is not None else []:
+            self.emit(line)
+        self.emit(f"(winget finished after {self._watch.total()})")
+        return list(self._recent)
+
+    def _lines(self, lines: Sequence[str]) -> None:
+        for line in lines:
+            for note in self._watch.saw(line):
+                self.emit(note)
+                self._progress(Progress(self._seq, ItemStatus.RUNNING, self._watch.phase))
+            self.emit(line)
+
+
+class RunOutcome:
+    """Map winget's exit code, and the installer's when it printed one, to a result."""
+
+    @staticmethod
+    def result(  # noqa: PLR0913 - the parts of one finished run
+        seq: int,
+        code: int,
+        lines: Sequence[str],
+        *,
+        winget_log: str | None = None,
+        installer_log: str | None = None,
+        reboot: bool = False,
+    ) -> ItemResult:
+        """Return the item result for a finished winget run."""
+        output = "\n".join(lines)
+        if ExitCodes.is_success(code):
+            return ItemResult(
+                seq,
+                ItemStatus.SUCCEEDED,
+                exit_code=code,
+                reboot_required=reboot or ExitCodes.needs_reboot(code),
+                output=output,
+                winget_log=winget_log,
+                installer_log=installer_log,
+            )
+        installer = RunOutcome.installer_code(lines)
+        message = f"winget exited with {ExitCodes.describe(code)}"
+        if installer is not None:
+            message += f"; installer exit code {installer}"
+        return ItemResult(
+            seq,
+            ItemStatus.FAILED,
+            exit_code=installer if installer is not None else code,
+            message=message,
+            reboot_required=ExitCodes.unsigned(code) == ExitCodes.REBOOT_FAILED,
+            output=output,
+            winget_log=winget_log,
+            installer_log=installer_log,
+        )
+
+    @staticmethod
+    def installer_code(lines: Sequence[str]) -> int | None:
+        """The installer's own exit code, when winget printed it."""
+        for line in reversed(lines):
+            if "installer" in line.lower() and (match := INSTALLER_EXIT.search(line)):
+                return int(match.group(1))
+        return None

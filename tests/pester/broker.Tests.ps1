@@ -139,19 +139,33 @@ Describe 'BrokerRules' {
     }
 }
 
-Describe 'BrokerSession output tail' {
-    It 'keeps the final state of progress-bar redraws and drops blank lines' {
-        $text = "Found Contoso Widget`r`n  10%`r  55%`r 100%`r`n`r`nSuccessfully installed"
-        [BrokerSession]::Tail($text, 8000) | Should -Be "Found Contoso Widget`n 100%`nSuccessfully installed"
+Describe 'BrokerSession output streaming' {
+    BeforeEach {
+        $session = [BrokerSession]::new($false)
+        $script:Sent = [System.IO.MemoryStream]::new()
+        $session._Writer = [System.IO.StreamWriter]::new($script:Sent, [System.Text.UTF8Encoding]::new($false))
+        $session._Writer.NewLine = "`n"
+        $session._Writer.AutoFlush = $true
+        # chcp.com takes no arguments, prints one line, and exits 0: a harmless stand-in for winget.
+        $session._Winget.Path = [System.IO.Path]::Combine([System.Environment]::SystemDirectory, 'chcp.com')
+        $messages = {
+            [System.Text.Encoding]::UTF8.GetString($script:Sent.ToArray()).Split("`n") |
+                Where-Object { $_ } | ForEach-Object { $script:Json.Read($_) }
+        }
     }
 
-    It 'keeps only the last characters of long output' {
-        $tail = [BrokerSession]::Tail(('x' * 9000) + 'end', 100)
-        $tail.Length | Should -Be 100
-        $tail | Should -BeLike '*end'
-    }
-
-    It 'returns nothing for empty output' {
-        [BrokerSession]::Tail('', 100) | Should -Be ''
+    It 'relays the console bytes as base64 output messages and returns the exit code' {
+        $session._Stream(7, [string[]]@()) | Should -Be 0
+        $sent = @(& $messages)
+        $sent.Count | Should -BeGreaterThan 0
+        foreach ($message in $sent) {
+            $message['type'] | Should -BeIn @('output', 'progress')
+            $message['seq'] | Should -Be 7
+        }
+        $output = @($sent | Where-Object { $_['type'] -eq 'output' })
+        $bytes = [System.Convert]::FromBase64String($output[0]['data'])
+        $bytes.Length | Should -BeGreaterThan 0
+        $bytes.Length | Should -BeLessOrEqual ([BrokerRules]::ChunkBytes)
+        @($output[0].Keys) | Sort-Object | Should -Be @('data', 'seq', 'type')
     }
 }

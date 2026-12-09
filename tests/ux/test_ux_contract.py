@@ -401,12 +401,12 @@ class GatedRunner(FakeRunner):
 
     @override
     def run(
-        self, item: PlanItem, progress: ProgressSink, winget_log: str | None = None
+        self, item: PlanItem, progress: ProgressSink, installer_log: str | None = None
     ) -> ItemResult:
         self.started.set()
         if not self.release.wait(timeout=10):
             self.killed = True
-        return super().run(item, progress, winget_log)
+        return super().run(item, progress, installer_log)
 
 
 async def test_ux_06_cancel_stops_after_current_item() -> None:
@@ -741,6 +741,7 @@ async def test_ux_16_run_logs_are_visible_during_and_after(tmp_path: Path) -> No
         assert "1603" in text
         assert "meaning:" in text
         assert "WinGet log:" in text
+        assert "--- WinGet Log ---" in text
         assert static_text(rig.app, "#log-command").startswith("$ winget upgrade --exact --id")
 
         await pilot.press("o")

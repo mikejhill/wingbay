@@ -42,7 +42,7 @@ Chosen option: "`winget.exe` from Python", because it removes the spinning wait,
 
 The relay adds what a redirected console lacks:
 
-- WinGet prints no progress bars when its output is redirected, so the relay tails the diagnostic log WinGet writes for the item (`--log`) and shows its errors, warnings, and installer steps.
+- WinGet prints no progress bars when its output is redirected, so the relay tails the diagnostic log WinGet writes for the item and shows its errors, warnings, and installer steps. (Corrected 2026-12-08: `--log` only reaches installers that take a log path; WinGet's own log is always `WinGet-<time>.log` in its `DiagOutputDir`, found by its command line.)
 - Each phase change (downloading, verified, installer running, finished) shows how long the previous phase took.
 - After 15 silent seconds, a heartbeat line names the phase, the time in that phase and in total, and the installer processes WinGet started.
 - Output is decoded as UTF-8 when valid and as the ANSI code page otherwise, because WinGet's redirected output is not always UTF-8.

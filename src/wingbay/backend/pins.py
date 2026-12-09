@@ -20,11 +20,11 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
-from wingbay.backend.winget import OutputDecoder
 from wingbay.core.commands import WingetCommand
 from wingbay.core.pins import Pin, PinKind, PinOutcome
 from wingbay.exceptions import PinError
 from wingbay.models import DisplayText, ExitCodes, Package
+from wingbay.relay import OutputDecoder
 
 logger = logging.getLogger(__name__)
 
