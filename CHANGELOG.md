@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.4](https://github.com/mikejhill/wingbay/compare/v0.4.3...v0.4.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* follow interface casing in cli output ([#26](https://github.com/mikejhill/wingbay/issues/26)) ([ca2f6c1](https://github.com/mikejhill/wingbay/commit/ca2f6c16163aef9bc8ead21f02c86702e0285694))
+
 ## [0.4.3](https://github.com/mikejhill/wingbay/compare/v0.4.2...v0.4.3) (2026-12-09)
 
 
