@@ -19,8 +19,14 @@ Releases are automated with Release Please from Conventional Commits on `main`. 
 1. Contributors merge pull requests into `main` with squash merge. Each pull request title is a Conventional Commit, so each commit on `main` is one too.
 2. Release Please reads the commits since the last release and opens or updates a release pull request. It bumps the version in `pyproject.toml` and writes `CHANGELOG.md`.
 3. The release pull request runs the same required checks as any other pull request.
-4. Merging the release pull request tags the commit (`v<version>`) and creates a draft GitHub release.
-5. The release workflow (`.github/workflows/release.yml`) builds the wheel and source archive with `uv build`, checks that both carry the tag's version, installs the wheel on Windows and checks `wingbay --version`, attests build provenance, attaches the files, and publishes the release.
+4. Merging the release pull request tags the commit (`v<version>`) as the release App and creates a draft GitHub release.
+5. The App's tag push starts the release workflow (`.github/workflows/release.yml`) on the tag. It checks that the tag is a SemVer tag on `main` with a GitHub release, then builds the wheel and source archive with `uv build`, checks that both carry the tag's version, installs the wheel on Windows and checks `wingbay --version`, attests build provenance, attaches the files, and publishes the release. Runs on `main` only run Release Please; they never build or publish.
+
+## Repository Setup
+
+- **Release tags**: version tags `v*` cannot be moved or deleted ([tags.json](../.github/rulesets/tags.json)), and only the release App may create them. A tag run loads `release.yml` from the tagged commit, so the creation rule is what keeps tag runs to commits the App released.
+- **Recovery**: to rerun a release, dispatch the workflow on its tag: `gh workflow run release.yml --ref vX.Y.Z`. It rebuilds the tagged commit, keeps files already attached, and stops if a rebuilt file differs. A dispatch runs the `release.yml` stored at the tag. Tags with the `tags: ['v*']` trigger, and earlier tags (`v0.2.0` through `v0.5.1`, whose workflow also builds a dispatched tag), all support it. Only tags pushed with this trigger start a run on their own. If the tagged source or build is at fault, fix it on `main` and ship a new patch release instead.
+- **Auto-merge**: before setting the repository variable `RELEASE_AUTO_MERGE` to `true`, add a **Release branch writer** ruleset that lets only the release App create or update `release-please--branches--*`. Auto-merge checks the release pull request's head only when it is armed; without the ruleset, a later push by any writer can merge.
 
 ## Version Rules
 
