@@ -44,6 +44,7 @@ jobs:
             revert
           requireScope: false
           # The subject starts lowercase, per the project's commit conventions.
-          subjectPattern: ^(?![A-Z]).+$
+          # Dependabot capitalizes its verb ("Bump", "Update") whatever the prefix.
+          subjectPattern: ^(?:(?![A-Z])|(?:Bump|Update) ).+$
           subjectPatternError: |
             The subject "{subject}" in "{title}" must start with a lowercase letter.
