@@ -23,7 +23,7 @@ Releases were attached to GitHub releases only. Installing or upgrading meant `u
 - Users install and upgrade with one standard command, without knowing a version or URL.
 - The files on PyPI are byte-identical to the files attached to the GitHub release, built once from the tagged commit and verified on Windows first.
 - No long-lived publishing credential exists anywhere: a leaked token must not be able to publish.
-- A release made while publishing is off, or a failed upload, can be published later without a new version.
+- A release whose upload was skipped or failed can be published later without a new version.
 
 ## Considered Options
 
@@ -46,7 +46,7 @@ Chosen option: "publish to PyPI from the tag run with trusted publishing", becau
 - **Good**: No token to rotate or leak; publishing is tied to this workflow, the `pypi` environment, and release tags.
 - **Bad**: PyPI versions are permanent: a bad release cannot be replaced, only yanked and followed by a patch release.
 - **Bad**: The README is also PyPI's project page, so its links and images must be absolute URLs.
-- **Neutral**: Releases made before publishing was enabled stay on GitHub only unless dispatched again.
+- **Neutral**: A dispatch runs the `release.yml` stored at the tag, so `v0.5.1` and earlier releases stay on GitHub only; the first PyPI version is the next release.
 
 ### Confirmation
 
