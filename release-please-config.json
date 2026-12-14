@@ -32,5 +32,6 @@
     { "type": "refactor", "section": "Refactoring", "hidden": true },
     { "type": "test", "section": "Tests", "hidden": true },
     { "type": "chore", "section": "Miscellaneous", "hidden": true }
-  ]
+  ],
+  "always-update": true
 }

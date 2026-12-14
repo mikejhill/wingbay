@@ -27,119 +27,21 @@ concurrency:
   group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
-env:
-  # Release Please identity; the release App is required (see docs/releasing.md).
-  RELEASE_IDENTITY: app
-
 jobs:
   release-please:
     name: Version and changelog
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    # Holds RELEASE_APP_PRIVATE_KEY; its branch policy releases it only to runs on main.
-    environment: main
-    timeout-minutes: 15
+    # Shared: App token from environment main (fail fast), Release Please, release
+    # PR kept current, auto-merge at the validated head. See the workflow's README.
+    uses: mikejhill/workflows/.github/workflows/release-please.yml@2eb5e5935544c5edb62bd22b323f20a9c6da3bbc # v1.0.0
     permissions:
-      contents: write # release commits, tags, and releases
-      pull-requests: write # open and update the release PR
-      issues: write # release labels
-    steps:
-      # Every attempt, re-runs included: an older commit's run would write with that
-      # commit's workflow against today's main.
-      - name: Require the current main
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tip=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
-          [ "$tip" = "$GITHUB_SHA" ] || { echo "::error::main moved to $tip; run the workflow for that commit"; exit 1; }
-      # Release identity: the owner's release App, so release PR events start every check.
-      - id: app-token
-        if: env.RELEASE_IDENTITY == 'app'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-          permission-issues: write
-      # Exactly the declared credential is available; the release steps below use
-      # the App token, and GITHUB_TOKEN is used only when declared.
-      - name: Require the release identity
-        env:
-          APP_TOKEN: ${{ steps.app-token.outputs.token }}
-          PAT: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-        run: |
-          case "$RELEASE_IDENTITY" in
-            app)
-              if [ -z "$APP_TOKEN" ]; then
-                echo "::error::release App not configured: set repository variable RELEASE_APP_CLIENT_ID and secret RELEASE_APP_PRIVATE_KEY in environment main"
-                exit 1
-              fi ;;
-            pat)
-              if [ -z "$PAT" ]; then
-                echo "::error::RELEASE_PLEASE_TOKEN not configured: store it as a secret in environment main"
-                exit 1
-              fi ;;
-            github-token)
-              if [ -n "$PAT" ]; then
-                echo "::error::RELEASE_PLEASE_TOKEN is set; declare RELEASE_IDENTITY pat or delete the secret"
-                exit 1
-              fi ;;
-            *)
-              echo "::error::RELEASE_IDENTITY must be app, pat, or github-token"
-              exit 1 ;;
-          esac
-      # The release App token makes the release PR's events start every required check.
-      - id: release
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
-        with:
-          token: ${{ steps.app-token.outputs.token }}
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
-      # Runs even when this push also created a release: one invocation can
-      # release and open the next release PR.
-      - name: Find the release PR and bring it up to date
-        id: pr
-        env:
-          GH_TOKEN: ${{ github.token }}
-          # Same identity that opened the PR, so a branch update keeps PR events.
-          PR_TOKEN: ${{ steps.app-token.outputs.token }}
-          CREATED_PR: ${{ steps.release.outputs.pr }}
-          BASE: ${{ github.event.repository.default_branch }}
-        run: |
-          repo=$GITHUB_REPOSITORY
-          # Prefer the PR Release Please just reported; otherwise find the one
-          # open release PR from this repository into the default branch.
-          number=$(jq -r 'select(type == "object") | .number // empty' <<< "${CREATED_PR:-null}" 2>/dev/null || true)
-          if [ -z "$number" ]; then
-            number=$(gh pr list --repo "$repo" --state open --base "$BASE" --label "autorelease: pending" \
-              --json number,headRefName,isCrossRepository \
-              --jq '[.[] | select(.isCrossRepository | not) | select(.headRefName | startswith("release-please--"))] | .[0].number // empty')
-          fi
-          [ -z "$number" ] && { echo "No open release PR"; exit 0; }
-          branch=$(gh api "repos/$repo/pulls/$number" --jq .head.ref)
-          # A push with nothing releasable leaves the PR on an older base.
-          if [ "$(gh api "repos/$repo/compare/$branch...$GITHUB_SHA" --jq .ahead_by)" != "0" ]; then
-            GH_TOKEN=$PR_TOKEN gh api -X PUT "repos/$repo/pulls/$number/update-branch" --silent
-            sleep 15
-          fi
-          { echo "number=$number"; echo "branch=$branch"; } >> "$GITHUB_OUTPUT"
-      # Opt-in (repository variable RELEASE_AUTO_MERGE=true): the release PR
-      # merges itself once its required checks pass, as the release App: a merge
-      # made with GITHUB_TOKEN would not start this workflow, so nothing would build.
-      - name: Arm auto-merge on the release PR
-        if: steps.pr.outputs.number != '' && vars.RELEASE_AUTO_MERGE == 'true' && env.RELEASE_IDENTITY != 'github-token'
-        # Optional: a failure here must not fail the job that gates this run's release.
-        continue-on-error: true
-        env:
-          BOT_TOKEN: ${{ steps.app-token.outputs.token }}
-          NUMBER: ${{ steps.pr.outputs.number }}
-        run: |
-          export GH_TOKEN=$BOT_TOKEN
-          # Arm only for the head this run saw. A writer's later push keeps auto-merge
-          # armed, so the "Release branch writer" ruleset lets only the App write it.
-          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .head.sha)
-          gh pr merge "$NUMBER" --repo "$GITHUB_REPOSITORY" --auto --match-head-commit "$head" --squash
+      contents: read
+      pull-requests: read
+    with:
+      app-client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+      auto-merge: ${{ vars.RELEASE_AUTO_MERGE == 'true' }}
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
   target:
     name: Check the release tag
