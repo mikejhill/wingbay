@@ -24,5 +24,10 @@ updates:
         dependency-type: production
       dev-tools:
         dependency-type: development
+    ignore:
+      # 1.1.x pins syrupy==4.8.0, which needs pytest<9; this project needs pytest>=9.2.
+      # The conflict fails every dev-tools update. Drop this once upstream lifts the pin.
+      - dependency-name: pytest-textual-snapshot
+        versions: ["1.1.x"]
     cooldown:
       default-days: 7
