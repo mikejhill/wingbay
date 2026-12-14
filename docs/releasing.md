@@ -9,7 +9,7 @@ review:
 
 # Releasing
 
-Releases are automated with Release Please from Conventional Commits on `main`. Wheels and source archives are attached to GitHub releases only; WinGBay is not published to PyPI.
+Releases are automated with Release Please from Conventional Commits on `main`. Each release's wheel and source archive are attached to its GitHub release and published to [PyPI](https://pypi.org/project/wingbay/) ([ADR-0017](decisions/0017-publish-releases-to-pypi-with-trusted-publishing.md)).
 
 > [!NOTE]
 > The release workflow acts as the owner's release GitHub App: repository variable `RELEASE_APP_CLIENT_ID` and secret `RELEASE_APP_PRIVATE_KEY` in the `main` environment, which only the `main` branch can use. The App is required (the workflow declares `RELEASE_IDENTITY: app`): without its token the Release job fails, because a release pull request opened with the workflow token would start no checks. Installing the App and storing its key are steps for the repository owner: confirm the `main` environment allows only the `main` branch before storing the key, and set `RELEASE_APP_CLIENT_ID` last. A missing variable or key fails the token step, and Release Please does not run.
@@ -20,12 +20,16 @@ Releases are automated with Release Please from Conventional Commits on `main`. 
 2. Release Please reads the commits since the last release and opens or updates a release pull request. It bumps the version in `pyproject.toml` and writes `CHANGELOG.md`.
 3. The release pull request runs the same required checks as any other pull request.
 4. Merging the release pull request tags the commit (`v<version>`) as the release App and creates a draft GitHub release.
-5. The App's tag push starts the release workflow (`.github/workflows/release.yml`) on the tag. It checks that the tag is a SemVer tag on `main` with a GitHub release, then builds the wheel and source archive with `uv build`, checks that both carry the tag's version, installs the wheel on Windows and checks `wingbay --version`, attests build provenance, attaches the files, and publishes the release. Runs on `main` only run Release Please; they never build or publish.
+5. The App's tag push starts the release workflow (`.github/workflows/release.yml`) on the tag. It checks that the tag is a SemVer tag on `main` with a GitHub release, then builds the wheel and source archive with `uv build`, checks that both carry the tag's version, installs the wheel on Windows and checks `wingbay --version`, attests build provenance, attaches the files, and publishes the release. Then the `pypi` job uploads the same files to PyPI with trusted publishing and PEP 740 attestations. Runs on `main` only run Release Please; they never build or publish.
 
 ## Repository Setup
 
 - **Release tags**: version tags `v*` cannot be moved or deleted ([tags.json](../.github/rulesets/tags.json)), and only the release App may create them. A tag run loads `release.yml` from the tagged commit, so the creation rule is what keeps tag runs to commits the App released.
-- **Recovery**: to rerun a release, dispatch the workflow on its tag: `gh workflow run release.yml --ref vX.Y.Z`. It rebuilds the tagged commit, keeps files already attached, and stops if a rebuilt file differs. A dispatch runs the `release.yml` stored at the tag. Tags with the `tags: ['v*']` trigger, and earlier tags (`v0.2.0` through `v0.5.1`, whose workflow also builds a dispatched tag), all support it. Only tags pushed with this trigger start a run on their own. If the tagged source or build is at fault, fix it on `main` and ship a new patch release instead.
+- **Recovery**: to rerun a release, dispatch the workflow on its tag: `gh workflow run release.yml --ref vX.Y.Z`. It rebuilds the tagged commit, keeps files already attached, stops if a rebuilt file differs, and uploads to PyPI only the files PyPI does not have yet (`skip-existing`). Use it to publish a release made before PyPI publishing was enabled. A dispatch runs the `release.yml` stored at the tag. Tags with the `tags: ['v*']` trigger, and earlier tags (`v0.2.0` through `v0.5.1`, whose workflow also builds a dispatched tag), all support it. Only tags pushed with this trigger start a run on their own. If the tagged source or build is at fault, fix it on `main` and ship a new patch release instead.
+- **PyPI**: the `pypi` job uses trusted publishing (OIDC); no API token is stored. It needs:
+  - a PyPI trusted publisher (a pending publisher before the first upload) for owner `mikejhill`, repository `wingbay`, workflow `release.yml`, and environment `pypi`;
+  - the GitHub environment `pypi`, whose deployment policy admits only tags matching `v*`;
+  - repository variable `PYPI_ENABLED` set to `true`. Without it the job is skipped and the GitHub release still publishes.
 - **Auto-merge**: before setting the repository variable `RELEASE_AUTO_MERGE` to `true`, add a **Release branch writer** ruleset that lets only the release App create or update `release-please--branches--*`. Auto-merge checks the release pull request's head only when it is armed; without the ruleset, a later push by any writer can merge.
 
 ## Version Rules
@@ -47,4 +51,4 @@ A change to the CLI exit codes, a removed CLI option, or a change to the setting
 
 ## Install a Release
 
-Users install a release wheel with uv; see the [root README](../README.md#quick-start).
+Users install from PyPI with `uv tool install wingbay` (or `pipx install wingbay`) and upgrade with `uv tool upgrade wingbay`; see the [root README](../README.md#quick-start).
