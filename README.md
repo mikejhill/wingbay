@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-dark.svg">
-  <img alt="WinGBay" src="docs/brand/wordmark-light.svg" height="72">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mikejhill/wingbay/main/docs/brand/wordmark-dark.svg">
+  <img alt="WinGBay" src="https://raw.githubusercontent.com/mikejhill/wingbay/main/docs/brand/wordmark-light.svg" height="72">
 </picture>
 
 # WinGBay
@@ -8,7 +8,8 @@
 [![CI](https://github.com/mikejhill/wingbay/actions/workflows/ci.yml/badge.svg)](https://github.com/mikejhill/wingbay/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/mikejhill/wingbay/actions/workflows/codeql.yml/badge.svg)](https://github.com/mikejhill/wingbay/actions/workflows/codeql.yml)
 [![Release](https://img.shields.io/github/v/release/mikejhill/wingbay?include_prereleases)](https://github.com/mikejhill/wingbay/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/wingbay)](https://pypi.org/project/wingbay/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/mikejhill/wingbay/blob/main/LICENSE)
 
 WinGBay (say "wing bay") is a keyboard-driven terminal app and CLI for bulk WinGet installs, upgrades, and uninstalls on Windows. Pick packages from a list, review exactly what will run and why, then run the whole batch. With the optional elevated broker, a run that needs administrator rights asks for one UAC prompt instead of one per installer.
 
@@ -21,7 +22,7 @@ The command is `wingbay`, with the short alias `wgb`.
 > - **It cannot:** take free-form arguments, run anything other than Microsoft's signed `winget.exe`, accept a plan from any process other than the WinGBay process that started it, run an item twice, or stay running after the run (it exits when the pipe closes, the app exits, or after 120 seconds idle).
 > - **Without it:** WinGBay still works. Each installer that needs administrator rights shows its own UAC prompt.
 >
-> Read the [threat model and residual risks](docs/security.md) before you install the broker. Remove it with `wingbay broker uninstall`.
+> Read the [threat model and residual risks](https://github.com/mikejhill/wingbay/blob/main/docs/security.md) before you install the broker. Remove it with `wingbay broker uninstall`.
 
 ## Requirements
 
@@ -38,19 +39,15 @@ The command is `wingbay`, with the short alias `wgb`.
 
 ## Quick Start
 
-WinGBay is not on PyPI. Install it from the GitHub repository or from a wheel attached to a [GitHub release](https://github.com/mikejhill/wingbay/releases).
+WinGBay is published on [PyPI](https://pypi.org/project/wingbay/).
 
-1. Install from the repository:
-
-   ```powershell
-   uv tool install git+https://github.com/mikejhill/wingbay
-   ```
-
-   Or install a release wheel. Replace `<version>` with the release version:
+1. Install it as a tool with uv (or `pipx install wingbay`):
 
    ```powershell
-   uv tool install https://github.com/mikejhill/wingbay/releases/download/v<version>/wingbay-<version>-py3-none-any.whl
+   uv tool install wingbay
    ```
+
+   Upgrade later with `uv tool upgrade wingbay`. To try unreleased changes, install from the repository: `uv tool install git+https://github.com/mikejhill/wingbay`.
 
 2. Try it with synthetic packages. Nothing on the PC changes:
 
@@ -72,7 +69,7 @@ WinGBay is not on PyPI. Install it from the GitHub repository or from a wheel at
    wingbay
    ```
 
-5. Optional: install the elevated broker after reading the [security notice](docs/security.md):
+5. Optional: install the elevated broker after reading the [security notice](https://github.com/mikejhill/wingbay/blob/main/docs/security.md):
 
    ```powershell
    wingbay broker install
@@ -91,7 +88,7 @@ You build a queue of changes across any packages, review it, then run it all at 
    - `p` pin (a dialog asks for the kind) and `P` unpin.
 
    Rows a step does not fit are skipped with a note that says why, and so are contradictions: a package takes one install, upgrade, or uninstall and one pin or unpin, and a package being uninstalled cannot be pinned. A package with a Pinning pin can be upgraded; a Blocking or Gating pin refuses the upgrade unless you also queue its unpin. The **Queue** column shows each row's steps, such as `Unpin, Upgrade`, and the status line shows how many are queued. Press the same key again to dequeue that step, or `x` (or `Backspace`) to dequeue everything for the selected or highlighted rows.
-4. Press `Enter` to open **Review**. It lists every queued step in the order it runs: unpins, uninstalls, installs, upgrades, then pins ([ADR-0016](docs/decisions/0016-queue-changes-and-run-them-in-a-fixed-order.md) explains why), each with its version, route (user or admin), and the reason for the route, plus the number of UAC prompts to expect. Nothing changes before Review, and `Escape` goes back to the grid with the queue kept. Adjust routes if needed: `D` moves an admin item to the user route, and `U` or `A` chooses user or admin for items with no elevation data. Review shows the plain `winget` command for the highlighted step; `C` copies it, here and on the grid, so you can run it yourself.
+4. Press `Enter` to open **Review**. It lists every queued step in the order it runs: unpins, uninstalls, installs, upgrades, then pins ([ADR-0016](https://github.com/mikejhill/wingbay/blob/main/docs/decisions/0016-queue-changes-and-run-them-in-a-fixed-order.md) explains why), each with its version, route (user or admin), and the reason for the route, plus the number of UAC prompts to expect. Nothing changes before Review, and `Escape` goes back to the grid with the queue kept. Adjust routes if needed: `D` moves an admin item to the user route, and `U` or `A` chooses user or admin for items with no elevation data. Review shows the plain `winget` command for the highlighted step; `C` copies it, here and on the grid, so you can run it yourself.
 5. Press `Enter` to run. If the queue uninstalls anything, a confirmation names the packages. Focus starts on **No**; `Enter` and `Escape` keep the packages. Only `Y`, or a click on **Yes, Uninstall**, proceeds.
 6. While the run is in progress, press `C` to stop after the current item. A running installer is never killed; the remaining steps are marked skipped. If an unpin fails, that package's upgrade is skipped; if an install fails, its pin is skipped. The log below the steps shows each command and WinGet's own output as it runs, with the time on every line, how long each phase took, and a heartbeat naming the installer process while an install is quiet. `L` hides or shows it.
 7. **Summary** lists every step's result, pins included, and keeps the whole run log below them; `Tab` moves into it to scroll. Press `Enter` on an item to see its full log: the command, WinGet's output, the exit code and what it means, and WinGet's own log. `O` opens the run's log folder, `C` copies the step's `winget` command, and `R` retries the failed installs, upgrades, and uninstalls. A banner says when Windows needs a restart to finish. The queue is empty after a run.
@@ -193,15 +190,15 @@ sources = ["winget"]
 
 ## Documentation
 
-- [Documentation index](docs/README.md)
-- [Design philosophy](docs/design/philosophy.md) and [UX contract](docs/design/ux-contract.md)
-- [Architecture](docs/architecture.md)
-- [Security and the elevated broker](docs/security.md)
-- [Testing](docs/testing.md) and [releasing](docs/releasing.md)
-- [Architecture decisions](docs/decisions/README.md)
-- [Brand assets](docs/brand/README.md)
-- [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
+- [Documentation index](https://github.com/mikejhill/wingbay/blob/main/docs/README.md)
+- [Design philosophy](https://github.com/mikejhill/wingbay/blob/main/docs/design/philosophy.md) and [UX contract](https://github.com/mikejhill/wingbay/blob/main/docs/design/ux-contract.md)
+- [Architecture](https://github.com/mikejhill/wingbay/blob/main/docs/architecture.md)
+- [Security and the elevated broker](https://github.com/mikejhill/wingbay/blob/main/docs/security.md)
+- [Testing](https://github.com/mikejhill/wingbay/blob/main/docs/testing.md) and [releasing](https://github.com/mikejhill/wingbay/blob/main/docs/releasing.md)
+- [Architecture decisions](https://github.com/mikejhill/wingbay/blob/main/docs/decisions/README.md)
+- [Brand assets](https://github.com/mikejhill/wingbay/blob/main/docs/brand/README.md)
+- [Contributing](https://github.com/mikejhill/wingbay/blob/main/CONTRIBUTING.md) and [security policy](https://github.com/mikejhill/wingbay/blob/main/SECURITY.md)
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/mikejhill/wingbay/blob/main/LICENSE)
