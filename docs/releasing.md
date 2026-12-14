@@ -12,7 +12,7 @@ review:
 Releases are automated with Release Please from Conventional Commits on `main`. Each release's wheel and source archive are attached to its GitHub release and published to [PyPI](https://pypi.org/project/wingbay/) ([ADR-0017](decisions/0017-publish-releases-to-pypi-with-trusted-publishing.md)).
 
 > [!NOTE]
-> The release workflow acts as the owner's release GitHub App: repository variable `RELEASE_APP_CLIENT_ID` and secret `RELEASE_APP_PRIVATE_KEY` in the `main` environment, which only the `main` branch can use. The App is required (the workflow declares `RELEASE_IDENTITY: app`): without its token the Release job fails, because a release pull request opened with the workflow token would start no checks. Installing the App and storing its key are steps for the repository owner: confirm the `main` environment allows only the `main` branch before storing the key, and set `RELEASE_APP_CLIENT_ID` last. A missing variable or key fails the token step, and Release Please does not run.
+> The release workflow acts as the owner's release GitHub App: repository variable `RELEASE_APP_CLIENT_ID` and secret `RELEASE_APP_PRIVATE_KEY` in the `main` environment, which only the `main` branch can use. The App is required (the default identity of the shared `mikejhill/workflows` Release Please workflow, which `release.yml` calls): without its token the Release job fails, because a release pull request opened with the workflow token would start no checks. Installing the App and storing its key are steps for the repository owner: confirm the `main` environment allows only the `main` branch before storing the key, and set `RELEASE_APP_CLIENT_ID` last. A missing variable or key fails the token step, and Release Please does not run.
 
 ## How a Release Happens
 
