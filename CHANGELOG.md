@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/mikejhill/wingbay/compare/v0.5.1...v0.5.2) (2026-12-14)
+
+
+### Documentation
+
+* note pre-pypi tags cannot be republished ([#36](https://github.com/mikejhill/wingbay/issues/36)) ([4fb883b](https://github.com/mikejhill/wingbay/commit/4fb883be976885ead553023947d23955902e64e7))
+
 ## [0.5.1](https://github.com/mikejhill/wingbay/compare/v0.5.0...v0.5.1) (2026-12-09)
 
 
