@@ -1488,10 +1488,18 @@ async def test_ux_27_details_describe_the_highlighted_package() -> None:
 
     async with rig.app.run_test(size=SIZE) as pilot:
         await settle(pilot)
-        main_screen(rig.app).detail_delay = 0.05
+        screen = main_screen(rig.app)
+        # The cursor never rests during the sweep, however slow the runner is.
+        screen.detail_delay = 60
         catalog.asked.clear()
         for package_id in (second, local, first):
             await highlight(pilot, rig.app, package_id)
+        await settle(pilot)
+        assert catalog.asked == [], "moving the cursor reads nothing"
+
+        screen.detail_delay = 0.05
+        await highlight(pilot, rig.app, local)
+        await highlight(pilot, rig.app, first)
         await wait_for(pilot, lambda: "Publisher: " in static_text(rig.app, "#details"))
         text = static_text(rig.app, "#details")
         assert "synthetic demo package" in text
