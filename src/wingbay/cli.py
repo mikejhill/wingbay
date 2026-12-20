@@ -12,7 +12,7 @@ from enum import IntEnum
 from pathlib import Path
 from typing import TextIO, override
 
-from wingbay import VERSION, labels
+from wingbay import VERSION, labels, messages
 from wingbay.core.commands import WingetCommand
 from wingbay.core.planner import Request
 from wingbay.core.ports import BrokerState, CancelToken, Progress
@@ -329,7 +329,7 @@ class Cli:
         if args.dry_run:
             return ExitCode.OK
         self._confirm(proposal, args)
-        summary = self._service.run(proposal.plan, self._progress(args.json), CancelToken())
+        summary = self._service.run_queue(proposal, self._progress(args.json), CancelToken())
         self._show_summary(summary, as_json=args.json)
         return ExitCode.OK if summary.all_succeeded else ExitCode.ITEMS_FAILED
 
@@ -500,11 +500,14 @@ class Cli:
         for note in (proposal.blocked_note, proposal.broker_note):
             if note is not None:
                 self._say(f"Note: {note}", error=to_err)
+        if proposal.needs_fallback and (problem := proposal.broker_problem) is not None:
+            why = messages.BROKER_PROBLEM.format(reason=problem.reason)
+            self._say(f"Warning: {why} {problem.fix}".rstrip(), error=to_err)
         self._say(labels.CLI_PROMPTS.format(prompts=proposal.expected_prompts), error=to_err)
 
     def _show_commands(self, proposal: Proposal, *, to_err: bool) -> None:
         """Print the plain winget command for each item."""
-        self._say(labels.CLI_COMMANDS, error=to_err)
+        self._say(messages.CLI_COMMANDS, error=to_err)
         for item in proposal.plan.items:
             if item.route is Route.ADMIN:
                 self._say("  # needs a terminal opened as administrator", error=to_err)

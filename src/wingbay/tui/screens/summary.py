@@ -10,7 +10,7 @@ from textual.binding import Binding, BindingType
 from textual.screen import Screen
 from textual.widgets import DataTable, Footer, RichLog, Static
 
-from wingbay import labels
+from wingbay import labels, messages
 from wingbay.core.commands import WingetCommand
 from wingbay.core.planner import Request
 from wingbay.models import DisplayText, ItemStatus, PinStepResult, PlanItem, RunSummary, Step
@@ -56,12 +56,14 @@ class SummaryScreen(Screen[list[Request] | None]):
 
     def on_mount(self) -> None:
         """Fill in the result."""
+        if not self.query("#summary-headline"):  # the app is closing
+            return
         summary = self.summary
         done = summary.count(ItemStatus.SUCCEEDED)
         failed = summary.count(ItemStatus.FAILED)
         skipped = summary.count(ItemStatus.SKIPPED)
         if summary.all_succeeded:
-            headline = labels.SUMMARY_ALL.format(items=labels.counted(done, "Step"))
+            headline = messages.SUMMARY_ALL.format(items=labels.counted(done, "step"))
         else:
             headline = labels.SUMMARY_COUNTS.format(done=done, failed=failed, skipped=skipped)
             if summary.cancelled:

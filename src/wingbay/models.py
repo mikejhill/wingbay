@@ -250,7 +250,8 @@ class RouteReason(StrEnum):
     UNKNOWN_DEFAULT = "no elevation data; may prompt"
     UNKNOWN_ADMIN = "no elevation data; settings route it to admin"
     UNKNOWN_ASK = "no elevation data; choose a route"
-    DEMOTED = "demoted to user by you; may prompt"
+    DEMOTED = "you chose user; may prompt"
+    CHOSEN_ADMIN = "you chose admin"
     NO_INSTALLER = "no installer applies to this PC; will be skipped"
 
 
@@ -269,6 +270,15 @@ class RouteDecision:
     def is_admin(self) -> bool:
         """True when the item needs administrator rights."""
         return self.route is Route.ADMIN
+
+    @property
+    def is_unknown(self) -> bool:
+        """True when WinGet gave no elevation data, so either route may be right."""
+        return self.reason in {
+            RouteReason.UNKNOWN_DEFAULT,
+            RouteReason.UNKNOWN_ADMIN,
+            RouteReason.UNKNOWN_ASK,
+        }
 
 
 class Privilege(StrEnum):

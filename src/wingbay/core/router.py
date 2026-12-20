@@ -68,12 +68,12 @@ class ElevationRouter:
 
     @staticmethod
     def choose(decision: RouteDecision, route: Route) -> RouteDecision:
-        """Resolve an item that needs a choice, honouring promotion limits."""
+        """Route an item without elevation data as the user chose, honouring promotion limits."""
         if decision.blocked or (route is Route.ADMIN and not decision.can_promote):
             return decision
         if route is Route.ADMIN:
-            return RouteDecision(Route.ADMIN, RouteReason.UNKNOWN_ADMIN)
-        return RouteDecision(Route.USER, RouteReason.UNKNOWN_DEFAULT, may_prompt=True)
+            return RouteDecision(Route.ADMIN, RouteReason.CHOSEN_ADMIN)
+        return RouteDecision(Route.USER, RouteReason.DEMOTED, may_prompt=True)
 
     # Internals
 

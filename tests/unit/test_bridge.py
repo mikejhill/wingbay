@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sys
+import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -195,3 +197,29 @@ def test_rows_must_be_a_list() -> None:
     assert BridgeRows.rows(None) == []
     with pytest.raises(BridgeError, match="malformed list"):
         BridgeRows.rows({"a": 1})
+
+
+def test_close_ends_a_read_in_progress_and_starts_no_more() -> None:
+    bridge = BridgeProcess([sys.executable, "-c", "import time; time.sleep(60)"])
+    errors: list[str] = []
+
+    def read() -> None:
+        try:
+            bridge.request("list", 60)
+        except BridgeError as err:
+            errors.append(str(err))
+
+    reader = threading.Thread(target=read)
+    reader.start()
+    deadline = time.monotonic() + 10
+    while bridge.pid is None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    started = time.monotonic()
+    bridge.close()
+    reader.join(timeout=10)
+
+    assert not reader.is_alive()
+    assert time.monotonic() - started < 10, "closing does not wait for the answer"
+    assert len(errors) == 1
+    with pytest.raises(BridgeError, match="closed"):
+        bridge.request("list", 1)

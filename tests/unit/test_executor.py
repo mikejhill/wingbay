@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from tests.support.builders import ADMIN, USER, ProgressLog, item
 from wingbay.core.executor import Executor
-from wingbay.core.ports import BrokerState, CancelToken, ProgressSink
+from wingbay.core.ports import BrokerProblem, BrokerState, CancelToken, ProgressSink
 from wingbay.exceptions import BrokerError, CatalogError
 from wingbay.models import ItemResult, ItemStatus, Plan, PlanItem
 
@@ -25,6 +25,7 @@ class RecordingRunner:
         item: PlanItem,
         progress: ProgressSink,  # noqa: ARG002 - protocol signature
         installer_log: str | None = None,  # noqa: ARG002 - protocol signature
+        cancel: CancelToken | None = None,  # noqa: ARG002 - protocol signature
     ) -> ItemResult:
         self.ran.append(item.seq)
         if self.cancel_after is not None:
@@ -48,7 +49,12 @@ class RecordingSession:
     def accepts(self, seq: int) -> bool:
         return seq in self.accepted
 
-    def run(self, seq: int, progress: ProgressSink) -> ItemResult:  # noqa: ARG002
+    def run(
+        self,
+        seq: int,
+        progress: ProgressSink,  # noqa: ARG002 - protocol signature
+        cancel: CancelToken | None = None,  # noqa: ARG002 - protocol signature
+    ) -> ItemResult:
         if seq == self._explode_on:
             msg = "pipe broke"
             raise BrokerError(msg)
@@ -76,6 +82,9 @@ class RecordingGateway:
 
     def state(self) -> BrokerState:
         return self._state
+
+    def problem(self) -> BrokerProblem | None:
+        return None
 
     def can_run(self, item: PlanItem) -> bool:
         return self.session.accepts(item.seq)

@@ -7,11 +7,18 @@ import os
 import secrets
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final, Protocol
 
-from wingbay.core.ports import BrokerState, Progress, ProgressSink
+from wingbay.core.ports import (
+    BrokerProblem,
+    BrokerState,
+    CancelToken,
+    Progress,
+    ProgressSink,
+)
 from wingbay.elevation.installation import BrokerInstallation
+from wingbay.elevation.preflight import BrokerPreflight
 from wingbay.elevation.protocol import (
     MAX_LINE_BYTES,
     PROTOCOL_VERSION,
@@ -46,6 +53,7 @@ REPLY_TIMEOUT_MS: Final = 90_000  # plan validation runs two short winget querie
 WRITE_TIMEOUT_MS: Final = 10_000
 EXIT_WAIT_MS: Final = 5_000
 NO_TIMEOUT: Final = 0xFFFFFFFF
+LEFT_RUNNING: Final = "interrupted; WinGet runs as administrator and may still finish"
 
 
 class BrokerStarter(Protocol):
@@ -87,16 +95,19 @@ class LaunchSettings:
 class BrokerLauncher:
     """BrokerGateway adapter: one elevated broker per run, admin items only."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - every argument is one injectable part of a launch
         self,
         win32: Win32,
         installation: BrokerInstallation,
         starter: BrokerStarter,
         rules: PlanRules,
         settings: LaunchSettings | None = None,
+        *,
+        preflight: BrokerPreflight | None = None,
     ) -> None:
         self._win32 = win32
         self._installation = installation
+        self._preflight = preflight or BrokerPreflight()
         self._starter = starter
         self._rules = rules
         self._settings = settings or LaunchSettings()
@@ -104,6 +115,10 @@ class BrokerLauncher:
     def state(self) -> BrokerState:
         """Return whether the installed broker is present and trusted."""
         return self._installation.state()
+
+    def problem(self) -> BrokerProblem | None:
+        """Why the broker would refuse every plan now, from the same checks it makes."""
+        return self._preflight.problem()
 
     def can_run(self, item: PlanItem) -> bool:
         """True when the plan rules produce a broker entry for ``item``."""
@@ -236,15 +251,24 @@ class BrokerPipeSession:
         """True when the broker froze ``seq`` and it has not run yet."""
         return seq in self._entries and seq not in self._done and not self._closed
 
-    def run(self, seq: int, progress: ProgressSink) -> ItemResult:
-        """Ask the broker to run ``seq``, relay its output, and wait for its result."""
+    def run(
+        self, seq: int, progress: ProgressSink, cancel: CancelToken | None = None
+    ) -> ItemResult:
+        """Ask the broker to run ``seq``, relay its output, and wait for its result.
+
+        The broker sends something at least every two seconds. Once interrupted,
+        the next message ends the wait: this process cannot end an elevated
+        WinGet, so the item may still finish.
+        """
         if self._channel is None or not self.accepts(seq):
             msg = f"Seq {seq} is not in the broker's frozen plan"
             raise BrokerError(msg)
         self._done.add(seq)
         entry = self._entries[seq]
-        progress(Progress(seq, ItemStatus.RUNNING, "elevated"))
-        progress(Progress(seq, ItemStatus.RUNNING, output="running elevated through the broker"))
+        progress(Progress(seq, ItemStatus.RUNNING, "Running as administrator"))
+        progress(
+            Progress(seq, ItemStatus.RUNNING, output="Running as administrator through the broker")
+        )
         relay = ItemRelay(
             seq,
             progress,
@@ -255,6 +279,8 @@ class BrokerPipeSession:
         self._channel.send(MessageParser.run_message(seq))
         while True:
             message = self._channel.receive(NO_TIMEOUT)
+            if cancel is not None and cancel.is_interrupted and not isinstance(message, Outcome):
+                return replace(relay.interrupted(), message=LEFT_RUNNING)
             match message:
                 case OutputChunk(seq=got, data=data) if got == seq:
                     relay.feed(data)

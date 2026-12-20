@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -11,7 +12,7 @@ from tests.support import fake_winget
 from tests.support.builders import item, package
 from wingbay.backend.winget import WingetRunner
 from wingbay.core.commands import WingetCommand
-from wingbay.core.ports import Progress
+from wingbay.core.ports import CancelToken, Progress
 from wingbay.models import Action, ItemStatus
 from wingbay.relay import (
     ConsoleLines,
@@ -72,16 +73,23 @@ def test_output_decoder_falls_back_when_bytes_are_not_utf8() -> None:
 @pytest.mark.parametrize(
     ("line", "shown"),
     [
-        ("2026-01-01 00:00:00.000 <E> [CORE] Something broke", "log <E> [CORE] Something broke"),
-        ("2026-01-01 00:00:00.000 <W> [CORE] Careful", "log <W> [CORE] Careful"),
+        ("2026-01-01 00:00:00.000 <E> [CORE] Something broke", "WinGet error: Something broke"),
+        ("2026-01-01 00:00:00.000 <W> [CORE] Careful", "WinGet warning: Careful"),
         (
             "2026-01-01 00:00:00.000 <I> [CORE] Installer exit code: 0",
-            "log <I> [CORE] Installer exit code: 0",
+            "WinGet log: Installer exit code: 0",
         ),
         ("2026-01-01 00:00:00.000 <I> [CLI ] Opening source", None),
+        ("2026-01-01 00:00:00.000 <I> [CLI ] Installer hash verified", None),
+        ("2026-01-01 00:00:00.000 <I> [REPO] Reading MSI UpgradeCodes", None),
+        ("2026-01-01 00:00:00.000 <I> [CORE] Started applying motw to C:\\installer.exe", None),
+        (
+            "2026-01-01 00:00:00.000 <I> [CLI ] Installer args: /quiet",
+            "WinGet log: Installer args: /quiet",
+        ),
         (
             "2026-01-01 00:00:00.000 [CORE] Downloading to path: C:\\Temp\\a.exe",
-            "log <I> [CORE] Downloading to path: C:\\Temp\\a.exe",
+            "WinGet log: Downloading to path: C:\\Temp\\a.exe",
         ),
         ("2026-01-01 00:00:00.000 [CORE] Default proxy is not set", None),
         ("2026-01-01 00:00:00.000 <I> [CORE] Package: Microsoft.DesktopAppInstaller v1", None),
@@ -102,10 +110,10 @@ def test_log_tail_reads_only_new_complete_lines(tmp_path: Path) -> None:
 
     assert tail.read() == []  # not written yet
     path.write_text("2026-01-01 00:00:00.000 <E> [CORE] first\n2026-01-01 00:00", encoding="utf-8")
-    assert tail.read() == ["log <E> [CORE] first"]
+    assert tail.read() == ["WinGet error: first"]
     with path.open("a", encoding="utf-8") as handle:
         handle.write(":01.000 <W> [CORE] second\n")
-    assert tail.read() == ["log <W> [CORE] second"]
+    assert tail.read() == ["WinGet warning: second"]
     assert tail.read() == []
 
 
@@ -129,10 +137,10 @@ def test_run_watch_reports_how_long_each_phase_took() -> None:
     clock.now = 12.0
     second = watch.saw("Starting package install...")
 
-    assert first == ["(starting took 2s)"]
+    assert first == [], "starting is not worth a line"
     assert same == []
-    assert second == ["(downloading took 10s)"]
-    assert watch.phase == "installer running"
+    assert second == ["Download took 10s"]
+    assert watch.phase == "Installer running"
 
 
 def test_heartbeat_names_the_phase_elapsed_time_and_processes() -> None:
@@ -144,9 +152,7 @@ def test_heartbeat_names_the_phase_elapsed_time_and_processes() -> None:
 
     beat = watch.heartbeat([("setup.exe", 42)])
 
-    assert beat == (
-        "… still installer running, 2m10s in this step, 2m10s in all; running: setup.exe (pid 42)"
-    )
+    assert beat == "Installer still running after 2m10s, waiting for setup.exe (PID 42)"
     assert watch.silent_for() == 0
 
 
@@ -210,15 +216,15 @@ def test_runner_relays_output_and_succeeds(tmp_path: Path, diag: Path) -> None:
 
     output = [event.output for event in events if event.output]
     assert result.status is ItemStatus.SUCCEEDED, result.message
-    assert output[0] == "running with: --silent --disable-interactivity " + WingetCommand.join(
+    assert output[0] == "Running with: --silent --disable-interactivity " + WingetCommand.join(
         ["--accept-source-agreements", "--accept-package-agreements", "--log", log]
     )
     assert "Successfully verified installer hash" in output
-    assert "log <I> [CORE] Installer type: zip" in output
-    assert any(line.startswith("(downloading took ") for line in output)
-    assert output[-1].startswith("(winget finished after ")
+    assert "WinGet log: Installer type: zip" in output
+    assert any(line.startswith("Download took ") for line in output)
+    assert output[-1].startswith("WinGet finished in ")
     assert not any(line.strip() in {"-", "\\", "|", "/"} for line in output)
-    assert "installer running" in [event.detail for event in events]
+    assert "Installer running" in [event.detail for event in events]
     assert result.installer_log == log
     assert result.winget_log is not None
     assert Path(result.winget_log).parent == diag
@@ -240,7 +246,7 @@ def test_runner_sends_a_heartbeat_while_silent(monkeypatch: pytest.MonkeyPatch, 
 
     fake_runner(diag, heartbeat=0.2).run(item(pkg=package("Contoso.Widget")), events.append)
 
-    assert any(event.output.startswith("… still installer running") for event in events)
+    assert any(event.output.startswith("Installer still running after") for event in events)
 
 
 def test_runner_without_winget_fails_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -333,7 +339,7 @@ def test_diagnostic_tail_waits_for_the_log_then_follows_it(tmp_path: Path) -> No
     assert tail.path is None
     path = write_log(tmp_path, "WinGet-1.log", "install --exact --id A.B")
 
-    assert tail.read() == ["log <E> [CORE] trouble"]
+    assert tail.read() == ["WinGet error: trouble"]
     assert tail.path == path
 
 
@@ -350,8 +356,48 @@ def test_relay_without_a_tail_still_times_phases_and_finishes() -> None:
     lines = relay.finish()
 
     assert relay.log_path is None
-    assert lines[0] == "(starting took 0s)"
+    assert lines[0] == "Downloading x"
     assert "part" in lines
-    assert any(line.startswith("… still downloading") and "a.exe (pid 9)" in line for line in lines)
-    assert lines[-1] == "(winget finished after 6s)"
-    assert "downloading" in [event.detail for event in events]
+    assert any(line.startswith("Still downloading") and "a.exe (PID 9)" in line for line in lines)
+    assert lines[-1] == "WinGet finished in 6s"
+    assert "Downloading" in [event.detail for event in events]
+
+
+def test_heartbeat_gives_the_total_when_it_differs_and_skips_console_hosts() -> None:
+    clock = Clock()
+    watch = RunWatch(clock=clock)
+    watch.begin()
+    clock.now = 11.0
+    watch.saw("Starting package install...")
+    clock.now = 86.0
+
+    beat = watch.heartbeat([("conhost.exe", 33632)])
+
+    assert beat == "Installer still running after 1m15s (1m26s in total)"
+
+
+def test_interrupting_ends_winget_but_says_the_installer_may_finish(
+    monkeypatch: pytest.MonkeyPatch, diag: Path
+) -> None:
+    monkeypatch.setenv("FAKE_WINGET_MODE", "hang")
+    cancel = CancelToken()
+
+    def stop_once_installing(event: Progress) -> None:
+        if event.output.startswith("Starting package install"):
+            cancel.interrupt()
+
+    started = time.monotonic()
+    result = fake_runner(diag).run(
+        item(pkg=package("Contoso.Widget")), stop_once_installing, None, cancel
+    )
+
+    assert time.monotonic() - started < 20, "the hung command was ended"
+    assert result.status is ItemStatus.FAILED
+    assert result.message == ("interrupted; the installer had already started and may still finish")
+
+
+def test_interrupting_before_the_installer_says_so() -> None:
+    relay = ItemRelay(1, lambda _event: None)
+    relay.feed(b"Downloading x\r\n")
+
+    assert relay.interrupted().message == "interrupted; the installer had not started"

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from wingbay.core.commands import WingetCommand
 from wingbay.core.ports import (
     BrokerGateway,
+    BrokerProblem,
     BrokerSession,
     BrokerState,
     CancelToken,
@@ -16,7 +19,7 @@ from wingbay.core.ports import (
     ProgressSink,
     RunJournal,
 )
-from wingbay.exceptions import AppError, BrokerError
+from wingbay.exceptions import AppError, BrokerError, RunDeclinedError
 from wingbay.models import (
     DisplayText,
     ItemResult,
@@ -27,6 +30,17 @@ from wingbay.models import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Asks whether to run without the broker; False goes back and runs nothing.
+type BrokerFallback = Callable[[BrokerProblem], bool]
+
+
+@dataclass(frozen=True, slots=True)
+class OpenedBroker:
+    """The broker for one run: its session, or why the run goes on without one."""
+
+    session: BrokerSession | None = None
+    warning: str | None = None
 
 
 class Executor:
@@ -48,19 +62,23 @@ class Executor:
         progress: ProgressSink,
         cancel: CancelToken,
         journal: RunJournal | None = None,
+        opened: OpenedBroker | None = None,
     ) -> RunSummary:
         """Run every item of ``plan`` and return the summary.
 
-        Cancelling stops the queue after the current item; a running
-        installer is never killed. Remaining items are marked skipped.
+        Cancelling stops the queue after the current item; interrupting also
+        ends the current WinGet command. A running installer is never killed.
+        Remaining items are marked skipped.
         The journal, when given, keeps a log of the run and of each item.
         """
         log = journal or NullJournal()
         summary = RunSummary(plan, log_dir=log.folder)
         log.begin(plan)
         report = self._journaled(progress, log)
-        opened = self._open_broker(plan, summary)
-        session = opened
+        broker = opened or self.open_broker(plan)
+        if broker.warning is not None:
+            summary.warnings.append(broker.warning)
+        session = broker.session
         try:
             for item in plan.items:
                 log.started(item, WingetCommand.text(item))
@@ -74,42 +92,58 @@ class Executor:
                     self._finish(summary, report, log, item, self._unrunnable(item))
                     continue
                 report(Progress(item.seq, ItemStatus.RUNNING))
-                result, session = self._run_one(item, session, summary, report, log)
+                result, session = self._run_one(
+                    item, session, summary=summary, progress=report, log=log, cancel=cancel
+                )
                 self._finish(summary, report, log, item, result)
         finally:
-            if opened is not None:
-                opened.close()
+            if broker.session is not None:
+                broker.session.close()
             log.end(summary)
         return summary
 
-    # Internals
+    def open_broker(self, plan: Plan, fallback: BrokerFallback | None = None) -> OpenedBroker:
+        """Start the broker when the plan has admin items and it is ready.
 
-    def _open_broker(self, plan: Plan, summary: RunSummary) -> BrokerSession | None:
-        """Start the broker when the plan has admin items and it is ready."""
+        When it does not start, ``fallback`` decides whether to run without it;
+        without a ``fallback`` the run goes on.
+
+        Raises:
+            RunDeclinedError: If ``fallback`` says not to run.
+        """
         if self._broker is None or not plan.admin_items:
-            return None
+            return OpenedBroker()
         if self._broker.state() is not BrokerState.READY:
-            return None
+            return OpenedBroker()
         try:
-            return self._broker.open(plan.admin_items)
+            return OpenedBroker(self._broker.open(plan.admin_items))
         except BrokerError as err:
             logger.warning("Broker unavailable: %s", err)
-            summary.warnings.append(f"Broker unavailable ({err}); admin items prompt one by one.")
-            return None
+            if fallback is not None and not fallback(BrokerProblem(str(err))):
+                msg = "Nothing ran: the broker did not start"
+                raise RunDeclinedError(msg) from err
+            return OpenedBroker(
+                warning=f"Broker unavailable ({err}); admin items prompt one by one."
+            )
 
-    def _run_one(
+    # Internals
+
+    def _run_one(  # noqa: PLR0913 - the parts of one run
         self,
         item: PlanItem,
         session: BrokerSession | None,
+        *,
         summary: RunSummary,
         progress: ProgressSink,
         log: RunJournal,
+        cancel: CancelToken,
     ) -> tuple[ItemResult, BrokerSession | None]:
         """Run one item and return its result and the session to keep using."""
         try:
             if session is not None and item.decision.is_admin and session.accepts(item.seq):
-                return session.run(item.seq, progress), session
-            return self._runner.run(item, progress, log.installer_log(item.seq)), session
+                return session.run(item.seq, progress, cancel), session
+            path = log.installer_log(item.seq)
+            return self._runner.run(item, progress, path, cancel), session
         except BrokerError as err:
             logger.warning("Broker failed on item %d: %s", item.seq, err)
             summary.warnings.append(f"Broker stopped ({err}); later admin items prompt one by one.")

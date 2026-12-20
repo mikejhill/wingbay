@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Final
 
 from wingbay.core.pins import Pin, PinKind, PinOutcome
-from wingbay.core.ports import BrokerState, Progress, ProgressSink
+from wingbay.core.ports import BrokerProblem, BrokerState, CancelToken, Progress, ProgressSink
 from wingbay.exceptions import BrokerError, CatalogError, PinError
 from wingbay.models import (
     Action,
@@ -271,18 +271,24 @@ class FakeRunner:
         self.ran: list[int] = []
 
     def run(
-        self, item: PlanItem, progress: ProgressSink, installer_log: str | None = None
+        self,
+        item: PlanItem,
+        progress: ProgressSink,
+        installer_log: str | None = None,
+        cancel: CancelToken | None = None,
     ) -> ItemResult:
         """Pretend to run ``item``, with output lines and a WinGet-style log."""
         self.ran.append(item.seq)
-        progress(Progress(item.seq, ItemStatus.RUNNING, "downloading"))
+        progress(Progress(item.seq, ItemStatus.RUNNING, "Downloading"))
         progress(Progress(item.seq, ItemStatus.RUNNING, output=f"Found {item.package.id} [demo]"))
         if self._delay:
             time.sleep(self._delay / 2)
-        progress(Progress(item.seq, ItemStatus.RUNNING, f"{item.action}"))
+        progress(Progress(item.seq, ItemStatus.RUNNING, "Installer running"))
         progress(Progress(item.seq, ItemStatus.RUNNING, output="Starting package install..."))
         if self._delay:
             time.sleep(self._delay / 2)
+        if cancel is not None and cancel.is_interrupted:
+            return ItemResult(item.seq, ItemStatus.FAILED, message="interrupted")
         result = FakeOutcome.apply(self._world, item)
         if installer_log is None:
             return result
@@ -339,13 +345,18 @@ class FakeBrokerSession:
         """True for frozen seqs that have not run."""
         return seq in self._items and seq not in self._done and not self.closed
 
-    def run(self, seq: int, progress: ProgressSink) -> ItemResult:
+    def run(
+        self,
+        seq: int,
+        progress: ProgressSink,
+        cancel: CancelToken | None = None,  # noqa: ARG002 - fake items finish at once
+    ) -> ItemResult:
         """Pretend to run the frozen item ``seq`` elevated."""
         if not self.accepts(seq):
             msg = f"Seq {seq} is not in the broker's frozen plan"
             raise BrokerError(msg)
         self._done.add(seq)
-        progress(Progress(seq, ItemStatus.RUNNING, "elevated"))
+        progress(Progress(seq, ItemStatus.RUNNING, "Running as administrator"))
         return FakeOutcome.apply(self._world, self._items[seq])
 
     def close(self) -> None:
@@ -361,6 +372,11 @@ class FakeBrokerGateway:
         self._state = state
         self.prompts = 0
         self.fail_open = False
+        self.refusal: BrokerProblem | None = None
+
+    def problem(self) -> BrokerProblem | None:
+        """Return the configured refusal."""
+        return self.refusal
 
     def state(self) -> BrokerState:
         """Return the configured state."""

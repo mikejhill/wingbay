@@ -92,7 +92,7 @@ class Planner:
         decision = self._router.classify(request.action, facts)
         if override is None:
             return decision
-        if decision.needs_choice:
+        if decision.is_unknown:
             return self._router.choose(decision, override)
         if override is Route.USER:
             return self._router.demote(decision)

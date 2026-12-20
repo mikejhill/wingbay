@@ -37,7 +37,7 @@ from wingbay.backend.fake import (
 from wingbay.backend.journal import FileJournal
 from wingbay.cli import Cli, ExitCode, Parser
 from wingbay.core.pins import Pin, PinKind
-from wingbay.core.ports import BrokerState, ProgressSink
+from wingbay.core.ports import BrokerProblem, BrokerState, CancelToken, ProgressSink
 from wingbay.core.service import PackageService
 from wingbay.exceptions import AppError, ConfigurationError
 from wingbay.models import (
@@ -49,11 +49,13 @@ from wingbay.models import (
     Package,
     PackageDetails,
     PlanItem,
+    Route,
     RunSummary,
     Step,
 )
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import GridState, TypeFilter
+from wingbay.tui.screens.broker import BrokerDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.details import DetailsDialog
 from wingbay.tui.screens.help import GLOBAL, KEYS, HelpScreen
@@ -64,7 +66,7 @@ from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.summary import SummaryScreen
 from wingbay.tui.themes import BLACK, DARK, LIGHT
-from wingbay.tui.widgets import FitTable
+from wingbay.tui.widgets import FitTable, LiveLog
 
 pytestmark = pytest.mark.ux
 
@@ -211,12 +213,17 @@ async def test_ux_01_first_frame_and_background_load() -> None:
         try:
             await pilot.pause()
             table = grid(rig.app)
-            await wait_for(pilot, lambda: table.loading, then_settle=False)
             assert "Loading packages" in static_text(rig.app, "#info")
+            assert table.has_focus, "the list has focus before it has rows"
+            theme = rig.app.theme
+            await pilot.press("t")
+            assert rig.app.theme != theme, "keys work while the list loads"
+            await pilot.press("slash", "escape")
+            assert table.has_focus, "Escape returns to the empty list"
         finally:
             catalog.gate.set()
         await settle(pilot)
-        assert not table.loading
+        assert table.has_focus
         assert table.row_count > 0
 
 
@@ -263,7 +270,17 @@ async def test_ux_01_lists_say_loading_until_they_load() -> None:
         try:
             await pilot.pause()
             table = grid(rig.app)
-            await wait_for(pilot, lambda: table.loading, then_settle=False)
+            await wait_for(
+                pilot,
+                lambda: empty_text(rig.app) == "Loading installed packages…",
+                then_settle=False,
+            )
+            assert table.has_focus, "the list has focus before it has rows"
+            theme = rig.app.theme
+            await pilot.press("t")
+            assert rig.app.theme != theme, "keys work while the list loads"
+            await pilot.press("slash", "escape")
+            assert table.has_focus, "Escape returns to the empty list"
             assert empty_text(rig.app) == "Loading installed packages…"
             assert await empty_for(pilot, rig.app, TypeFilter.UPGRADES) == "Loading updates…"
             assert await empty_for(pilot, rig.app, TypeFilter.PINNED) == "Loading pins…"
@@ -524,12 +541,21 @@ class GatedRunner(FakeRunner):
 
     @override
     def run(
-        self, item: PlanItem, progress: ProgressSink, installer_log: str | None = None
+        self,
+        item: PlanItem,
+        progress: ProgressSink,
+        installer_log: str | None = None,
+        cancel: CancelToken | None = None,
     ) -> ItemResult:
         self.started.set()
-        if not self.release.wait(timeout=10):
-            self.killed = True
-        return super().run(item, progress, installer_log)
+        deadline = time.monotonic() + 10
+        while not self.release.wait(timeout=0.01):
+            if cancel is not None and cancel.is_interrupted:
+                break
+            if time.monotonic() > deadline:
+                self.killed = True
+                break
+        return super().run(item, progress, installer_log, cancel)
 
 
 async def test_ux_06_cancel_stops_after_current_item() -> None:
@@ -554,6 +580,115 @@ async def test_ux_06_cancel_stops_after_current_item() -> None:
         assert summary.count(ItemStatus.SKIPPED) == total - 1
         assert len(runner.ran) == 1
         await settle(pilot)
+
+
+async def start_gated_run(pilot: Pilot[int], runner: GatedRunner) -> RunScreen:
+    """Run every upgrade; return the Run screen while its first item is held."""
+    await open_review(pilot, "a", "u")
+    await pilot.press("enter")
+    await wait_for(pilot, runner.started.is_set, then_settle=False)
+    screen = pilot.app.screen
+    assert isinstance(screen, RunScreen)
+    return screen
+
+
+async def test_ux_06_ctrl_c_interrupts_the_run() -> None:
+    world = FakeWorld.generate(40)
+    runner = GatedRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await start_gated_run(pilot, runner)
+        await pilot.press("ctrl+c")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        summary = summary_of(rig.app)
+        assert len(runner.ran) == 1, "nothing else started"
+        assert summary.count(ItemStatus.FAILED) == 1
+        assert summary.cancelled
+        assert rig.app.is_running, "one Ctrl+C does not quit"
+
+
+async def test_ux_06_ctrl_c_twice_quits_even_during_a_run() -> None:
+    world = FakeWorld.generate(40)
+    runner = GatedRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await start_gated_run(pilot, runner)
+        await pilot.press("ctrl+c", "ctrl+c")
+        await wait_for(pilot, lambda: not rig.app.is_running, then_settle=False)
+    assert len(runner.ran) <= 1
+
+
+async def test_ux_06_ctrl_c_copies_selected_text_first() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("slash", *"atlas")
+        rig.app.screen.query_one("#filter", Input).select_all()
+        await pilot.press("ctrl+c")
+        assert rig.desktop.copied == ["atlas"]
+        assert notes_of(rig.app) == []
+        await pilot.press("escape", "ctrl+c")
+        assert notes_of(rig.app) == ["Press Ctrl+C again to quit."]
+        rig.app.action_interrupt()
+        await wait_for(pilot, lambda: not rig.app.is_running, then_settle=False)
+
+
+async def test_ux_16_the_log_follows_only_from_the_end() -> None:
+    world = FakeWorld.generate(40)
+    runner = GatedRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        run = await start_gated_run(pilot, runner)
+        log = run.query_one(LiveLog)
+        for number in range(60):
+            log.add(f"line {number}")
+        # New lines show while the log is at its end.
+        await wait_for(pilot, lambda: log.max_scroll_y > 0, then_settle=False)
+        await wait_for(pilot, lambda: log.is_vertical_scroll_end, then_settle=False)
+        log.focus()
+        await pilot.press("home")
+        await wait_for(pilot, lambda: log.scroll_y == 0, then_settle=False)
+        for number in range(20):
+            log.add(f"more {number}")
+        await pilot.pause()
+        assert log.scroll_y == 0 < log.max_scroll_y, "reading back is not disturbed"
+        await pilot.press("end")
+        await wait_for(pilot, lambda: log.is_vertical_scroll_end, then_settle=False)
+        end = log.max_scroll_y
+        log.add("last")
+        # End follows again.
+        await wait_for(pilot, lambda: log.max_scroll_y > end, then_settle=False)
+        await wait_for(pilot, lambda: log.is_vertical_scroll_end, then_settle=False)
+        runner.release.set()
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+
+
+async def test_ux_16_the_log_can_be_maximized_and_progress_fills_the_width() -> None:
+    world = FakeWorld.generate(40)
+    runner = GatedRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        run = await start_gated_run(pilot, runner)
+        assert run.query_one("#run-progress Bar").size.width > SIZE[0] * 0.8
+        log, items = run.query_one(LiveLog), run.query_one("#run-items")
+        height = log.size.height
+        await pilot.press("m")
+        await pilot.pause()
+        assert not items.display
+        assert log.has_focus
+        assert log.size.height > height * 2
+        await pilot.press("escape")
+        await pilot.pause()
+        assert items.display
+        assert items.has_focus
+        assert log.size.height == height
+        runner.release.set()
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
 
 
 # UX-07
@@ -629,12 +764,12 @@ def test_ux_09_every_action_has_a_key(screen: type[Screen[object]]) -> None:
     documented = help_keys(screen.__name__)
     for binding in screen.BINDINGS:
         assert not isinstance(binding, tuple)
-        if binding.action == "hold":
+        if binding.action in {"hold", "restore"}:
             continue
         keys = {KEY_NAMES.get(k, k).casefold() for k in binding.key.split(",")}
         in_help = bool(keys & documented)
         assert binding.show or in_help, f"{screen.__name__}: {binding.key} is in neither"
-    assert {k for k, _ in GLOBAL} == {"?", "T", "Q"}
+    assert {k for k, _ in GLOBAL} == {"?", "T", "Q", "Ctrl+C twice"}
 
 
 async def test_ux_09_help_lists_the_current_screen() -> None:
@@ -731,30 +866,35 @@ async def test_ux_13_every_theme_legible(theme: str) -> None:
 async def test_ux_13_a_picked_theme_is_remembered() -> None:
     rig = Rig()
     saved: list[str] = []
-    app = WingbayApp(rig.service, theme_name="light", demo=True, save_theme=saved.append)
+    app = WingbayApp(
+        rig.service,
+        theme_name="light",
+        demo=True,
+        save_setting=lambda key, value: saved.append(f"{key}={value}"),
+    )
 
     async with app.run_test(size=SIZE) as pilot:
         await settle(pilot)
         assert app.theme == LIGHT.name
         assert saved == [], "starting up saves nothing"
         await pilot.press("t", "t")
-        assert saved == ["black", "dark"]
+        assert saved == ["theme=black", "theme=dark"]
 
 
 async def test_ux_13_a_theme_that_cannot_be_saved_still_applies_and_says_so() -> None:
     rig = Rig()
 
-    def refuse(_theme: str) -> None:
+    def refuse(_key: str, _value: str) -> None:
         msg = "Cannot save the theme in [config.toml]: access denied"
         raise ConfigurationError(msg)
 
-    app = WingbayApp(rig.service, demo=True, save_theme=refuse, notices=["theme must be one of"])
+    app = WingbayApp(rig.service, demo=True, save_setting=refuse, notices=["theme must be one of"])
     async with app.run_test(size=SIZE) as pilot:
         await settle(pilot)
         assert notes_of(app) == ["theme must be one of"], "a bad saved theme is reported"
         await pilot.press("t")
         assert app.theme == LIGHT.name
-        assert "lasts until you quit" in notes_of(app)[-1]
+        assert "not saved for next time" in notes_of(app)[-1]
         assert "access denied" in notes_of(app)[-1]
 
 
@@ -809,13 +949,118 @@ async def test_ux_14_broker_fallback_is_announced() -> None:
     async with rig.app.run_test(size=SIZE) as pilot:
         review = await open_review(pilot, "a", "u")
         assert review.proposal.plan.admin_items
+        before = rig.snapshot()
         await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, BrokerDialog), then_settle=False)
+        assert "declined" in static_text(rig.app, "#broker-reason")
+        assert rig.snapshot() == before, "nothing runs before the answer"
+        await pilot.press("escape")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, ReviewScreen))
+        assert rig.snapshot() == before, "going back runs nothing"
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, BrokerDialog), then_settle=False)
+        await pilot.press("y")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         summary = summary_of(rig.app)
         assert summary.results, "the run continued without the broker"
         warning = rig.app.screen.query_one("#summary-warnings", Static)
         assert warning.display
         assert "prompt one by one" in str(warning.render())
+
+
+async def test_ux_14_a_broker_that_would_refuse_is_never_called_ready() -> None:
+    rig = Rig()
+    rig.gateway.refusal = BrokerProblem("the WinGet admin setting X is on", "Turn it off.")
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        review = await open_review(pilot, "a", "u")
+        prompts = len(review.proposal.plan.admin_items)
+        summary = static_text(rig.app, "#review-summary")
+        assert f"UAC Prompts: {prompts} (Broker Blocked)" in summary
+        assert "admin setting X is on" in static_text(rig.app, "#review-warning")
+        before = rig.snapshot()
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(rig.app.screen, BrokerDialog)
+        assert "Turn it off." in static_text(rig.app, "#broker-fix")
+        await pilot.press("enter")
+        await settle(pilot)
+        assert rig.app.screen is review, "Enter goes back"
+        assert rig.snapshot() == before
+        await pilot.press("enter")
+        await pilot.pause()
+        await pilot.press("y")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        assert rig.gateway.prompts == 0, "a broker that would refuse is not started"
+        assert "Broker not used" in static_text(rig.app, "#summary-warnings")
+
+
+async def test_ux_14_no_warning_when_no_step_needs_the_broker() -> None:
+    rig = Rig()
+    rig.gateway.refusal = BrokerProblem("the WinGet admin setting X is on")
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        review = await open_review(pilot, "a", "u")
+        for row, item in enumerate(review.proposal.plan.items):
+            if item.decision.is_admin:
+                review.query_one("#plan", DataTable).move_cursor(row=row)
+                await pilot.press("u")
+        assert not review.proposal.plan.admin_items
+        assert not review.query_one("#review-warning").display
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+
+
+async def test_ux_28_routes_can_be_changed_and_reset() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        review = await open_review(pilot, "a", "u")
+        table = review.query_one("#plan", DataTable)
+        items = review.proposal.plan.items
+        row = next(i for i, item in enumerate(items) if item.decision.is_admin)
+        table.move_cursor(row=row)
+        default = items[row].decision
+        await pilot.press("a")
+        assert "already runs as admin" in notes_of(rig.app)[-1]
+        await pilot.press("d")
+        assert "already uses its default route" in notes_of(rig.app)[-1]
+        await pilot.press("u")
+        assert review.proposal.plan.items[row].route is Route.USER
+        assert table.cursor_row == row
+        await pilot.press("d")
+        assert review.proposal.plan.items[row].decision == default
+        await pilot.press("u", "a")
+        assert review.proposal.plan.items[row].decision == default
+        assert not review.proposal.overrides, "back on the default leaves no override"
+        fixed = next(
+            i
+            for i, item in enumerate(items)
+            if not item.decision.is_admin and not item.decision.is_unknown
+        )
+        table.move_cursor(row=fixed)
+        await pilot.press("a")
+        assert "can only run as user" in notes_of(rig.app)[-1]
+
+
+async def test_ux_29_the_default_type_is_used_and_saved() -> None:
+    rig = Rig()
+    saved: list[tuple[str, str]] = []
+    app = WingbayApp(
+        rig.service,
+        demo=True,
+        default_type="upgrades",
+        save_setting=lambda key, value: saved.append((key, value)),
+    )
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        assert grid_state(app).type is TypeFilter.UPGRADES
+        await pilot.press("4")
+        assert saved == [], "switching types saves nothing"
+        await pilot.press("s")
+        assert saved == [("default_type", "available")]
+        assert notes_of(app)[-1] == "WinGBay now starts on Available."
 
 
 async def test_ux_14_missing_broker_is_announced_before_the_run() -> None:
@@ -849,7 +1094,7 @@ async def test_ux_15_demo_is_labelled() -> None:
 
     async with rig.app.run_test(size=SIZE) as pilot:
         await settle(pilot)
-        assert "Nothing Changes" in rig.app.sub_title
+        assert "nothing changes" in rig.app.sub_title
 
 
 # UX-16
@@ -922,7 +1167,7 @@ async def test_ux_17_winget_command_can_be_copied_everywhere() -> None:
         assert rig.desktop.copied[-1].startswith(f"winget upgrade --exact --id {target}")
 
         review = await open_review(pilot, "u")
-        assert static_text(rig.app, "#review-command").startswith("WinGet Command (C Copies):")
+        assert static_text(rig.app, "#review-command").startswith("WinGet Command:")
         await pilot.press("c")
         item = review.proposal.plan.items[0]
         assert rig.desktop.copied[-1].startswith(f"winget upgrade --exact --id {item.package.id}")
@@ -1266,7 +1511,7 @@ def status_cells(table: DataTable[str]) -> dict[str, str]:
 def label_problems(app: WingbayApp) -> dict[str, list[str]]:
     """Labels on the current screen that are not Title Case, by where they are."""
     screen = app.screen
-    found: dict[str, str] = {"sub-title": app.sub_title}
+    found: dict[str, str] = {}
     for name, active in screen.active_bindings.items():
         # Only keys WinGBay's classes declare; Textual's built-in keys keep its wording.
         owner = type(active.node)
@@ -1295,7 +1540,7 @@ async def test_ux_22_labels_are_title_case_on_every_screen() -> None:
             await pilot.press(*keys)
             await settle(pilot)
             seen.append(type(rig.app.screen).__name__)
-            assert label_problems(rig.app) == {}, f"after {keys} on {seen[-1]}"
+            assert label_problems(rig.app) == {}, f"after {keys} on {seen}"
 
         for kind in "12345":
             await check(kind)
@@ -1767,7 +2012,7 @@ async def test_ux_19_type_filter_bar_sits_at_the_bottom_with_its_keys() -> None:
         await pilot.press("5")
         await pilot.pause()
         assert (table.row_count, empty_text(rig.app)) == (0, ALL_PROMPT), "All needs a filter"
-        assert "Type to Search" in screen.query_one("#filter", Input).placeholder
+        assert "Type to search" in screen.query_one("#filter", Input).placeholder
         await pilot.press("slash", *"contoso", "enter")
         await settle(pilot)
         visible = screen.state.visible()

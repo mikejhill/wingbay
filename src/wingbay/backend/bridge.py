@@ -89,6 +89,7 @@ class BridgeProcess:
         self._lines: queue.Queue[str | None] = queue.Queue()
         self._stderr: deque[str] = deque(maxlen=STDERR_LINES)
         self._lock = threading.Lock()
+        self._closed = False
         self._next_id = 0
         self.hello: Mapping[str, object] = {}
 
@@ -116,8 +117,18 @@ class BridgeProcess:
             return self._exchange(op, timeout, on_event, fields)
 
     def close(self) -> None:
-        """Ask the bridge to quit, then make sure it is gone."""
-        with self._lock:
+        """End the bridge without waiting for a read in progress; it starts no more.
+
+        A read can take many seconds, above all the first one after Windows
+        starts, and only reads run here, so ending one half way is safe.
+        """
+        self._closed = True
+        if not self._lock.acquire(blocking=False):
+            process = self._process
+            if process is not None:
+                process.kill()
+            return
+        try:
             process = self._process
             if process is None:
                 return
@@ -127,11 +138,16 @@ class BridgeProcess:
             except BridgeError as err:
                 logger.debug("Bridge quit failed: %s", err)
             self._stop()
+        finally:
+            self._lock.release()
 
     # Internals
 
     def _ensure_started(self) -> None:
         """Start the process and check its hello when it is not running."""
+        if self._closed:
+            msg = "The catalog bridge is closed"
+            raise BridgeError(msg)
         if self._process is not None and self._process.poll() is None:
             return
         self._stop()
@@ -153,6 +169,8 @@ class BridgeProcess:
         self._lines = queue.Queue()
         self._stderr.clear()
         process = self._process
+        if self._closed:  # closed while the process was starting
+            process.kill()
         threading.Thread(target=self._pump_stdout, args=(process,), daemon=True).start()
         threading.Thread(target=self._pump_stderr, args=(process,), daemon=True).start()
         try:

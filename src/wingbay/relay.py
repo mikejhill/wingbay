@@ -34,14 +34,28 @@ PROGRESS_BAR: Final = re.compile(r"[█▒]")
 # A bare "1.00 MB / 2.00 MB" or "42%" line, matched whole.
 PROGRESS_TEXT: Final = re.compile(r"\s*(?:[\d.]+\s*[KMG]?B\s*/\s*[\d.]+\s*[KMG]?B|\d{1,3}%)\s*")
 INSTALLER_EXIT: Final = re.compile(r"exit code:?\s*(-?\d+)", re.IGNORECASE)
+STARTING: Final = "Starting"
+INSTALLING: Final = "Installer running"
 PHASES: Final = (
-    (re.compile(r"^Downloading\b"), "downloading"),
-    (re.compile(r"verified installer hash", re.IGNORECASE), "verified"),
-    (re.compile(r"^Extracting\b"), "extracting"),
-    (re.compile(r"^Starting package (?:install|uninstall)", re.IGNORECASE), "installer running"),
-    (re.compile(r"^Successfully (?:installed|uninstalled)", re.IGNORECASE), "finished"),
-    (re.compile(r"failed", re.IGNORECASE), "failed"),
+    (re.compile(r"^Downloading\b"), "Downloading"),
+    (re.compile(r"verified installer hash", re.IGNORECASE), "Download verified"),
+    (re.compile(r"^Extracting\b"), "Extracting"),
+    (re.compile(r"^Starting package (?:install|uninstall)", re.IGNORECASE), INSTALLING),
+    (re.compile(r"^Successfully (?:installed|uninstalled)", re.IGNORECASE), "Finished"),
+    (re.compile(r"failed", re.IGNORECASE), "Failed"),
 )
+# How the heartbeat says a phase goes on; any other phase reads as still working.
+STILL: Final = {
+    STARTING: "Still starting",
+    "Downloading": "Still downloading",
+    "Download verified": "Still preparing the installer",
+    "Extracting": "Still extracting",
+    INSTALLING: "Installer still running",
+}
+# What to call a finished phase when its time is worth a line.
+TOOK: Final = {"Downloading": "Download", "Extracting": "Extracting", INSTALLING: "Installer"}
+# Console hosts Windows starts for winget itself; naming them explains nothing.
+HOST_PROCESSES: Final = frozenset({"conhost.exe", "openconsole.exe"})
 # Recent WinGet versions write a level such as <I>; 1.11 writes none.
 LOG_LINE: Final = re.compile(
     r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} (?:<(?P<level>[A-Z])> )?(?P<text>.*)$"
@@ -51,7 +65,15 @@ LOG_KEYWORDS: Final = re.compile(
     r"archive|portable|elevat|arp |shortcut|symlink|dependenc",
     re.IGNORECASE,
 )
-
+# Routine log lines that repeat what the console lines already say.
+LOG_ROUTINE: Final = re.compile(
+    r"Reading MSI UpgradeCodes|\bmotw\b|renamed downloaded installer|Opening database|"
+    r"Installer hash verified|Download completed|changes to ARP|Removing installer",
+    re.IGNORECASE,
+)
+# The component that wrote a log line, such as ``[CLI ]``.
+LOG_CHANNEL: Final = re.compile(r"^\[[A-Z0-9]+\s*\]\s*")
+LOG_PREFIX: Final = {"E": "WinGet error", "W": "WinGet warning", "I": "WinGet log"}
 
 # WinGet writes one diagnostic log per winget.exe process here (packaged installs).
 WINGET_PACKAGE: Final = "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe"
@@ -148,15 +170,20 @@ class LogTail:
 
     @staticmethod
     def highlight(line: str) -> str | None:
-        """Return the part of a log line worth showing, or None to skip it."""
+        """Return a log line worth showing, in plain words, or None to skip it.
+
+        Nothing is lost: the item's full log ends with WinGet's whole log.
+        """
         match = LOG_LINE.match(line.strip())
         if match is None:
             return None
         level, text = match.group("level") or "I", match.group("text").strip()
         if LOG_HEADER.match(text):
             return None
-        if level in {"E", "W"} or (level == "I" and LOG_KEYWORDS.search(text)):
-            return DisplayText.clean(f"log <{level}> {text}", limit=400)
+        routine = LOG_KEYWORDS.search(text) is None or LOG_ROUTINE.search(text) is not None
+        if level in {"E", "W"} or (level == "I" and not routine):
+            words = LOG_CHANNEL.sub("", text)
+            return DisplayText.clean(f"{LOG_PREFIX[level]}: {words}", limit=400)
         return None
 
 
@@ -220,7 +247,7 @@ class RunWatch:
     """Track phases, their durations, and silence for the heartbeat."""
 
     clock: Callable[[], float] = time.monotonic
-    phase: str = "starting"
+    phase: str = STARTING
     started: float = 0.0
     phase_started: float = 0.0
     last_output: float = 0.0
@@ -230,14 +257,15 @@ class RunWatch:
         self.started = self.phase_started = self.last_output = self.clock()
 
     def saw(self, line: str) -> list[str]:
-        """Note an output line; return phase-timing lines when the phase changes."""
+        """Note an output line; return what to say about a phase it ends."""
         now = self.clock()
         self.last_output = now
         for pattern, phase in PHASES:
             if pattern.search(line) and phase != self.phase:
-                note = f"({self.phase} took {self.format(now - self.phase_started)})"
+                name = TOOK.get(self.phase)
+                took = self.format(now - self.phase_started)
                 self.phase, self.phase_started = phase, now
-                return [note]
+                return [] if name is None else [f"{name} took {took}"]
         return []
 
     def silent_for(self) -> float:
@@ -248,10 +276,14 @@ class RunWatch:
         """A line saying what is still going on."""
         now = self.clock()
         self.last_output = now
-        text = f"… still {self.phase}, {self.format(now - self.phase_started)} in this step"
-        text += f", {self.format(now - self.started)} in all"
-        if processes:
-            text += "; running: " + ", ".join(f"{name} (pid {pid})" for name, pid in processes[:4])
+        step, total = self.format(now - self.phase_started), self.format(now - self.started)
+        text = f"{STILL.get(self.phase, 'Still working')} after {step}"
+        if step != total:
+            text += f" ({total} in total)"
+        named = [(name, pid) for name, pid in processes if name.casefold() not in HOST_PROCESSES]
+        if named:
+            text += ", waiting for "
+            text += ", ".join(f"{name} (PID {pid})" for name, pid in named[:4])
         return text
 
     def total(self) -> str:
@@ -367,6 +399,23 @@ class ItemRelay:
         self._recent: deque[str] = deque(maxlen=OUTPUT_LINES)
         self._watch.begin()
 
+    def interrupted(self) -> ItemResult:
+        """The result of an item whose WinGet command was ended early."""
+        started = self._watch.phase == INSTALLING
+        detail = (
+            "the installer had already started and may still finish"
+            if started
+            else "the installer had not started"
+        )
+        lines = self.finish()
+        return ItemResult(
+            self._seq,
+            ItemStatus.FAILED,
+            message=f"interrupted; {detail}",
+            output="\n".join(lines),
+            winget_log=self.log_path,
+        )
+
     @property
     def log_path(self) -> str | None:
         """The diagnostic log, once found."""
@@ -394,13 +443,15 @@ class ItemRelay:
         self._lines(self._console.flush())
         for line in self._tail.read() if self._tail is not None else []:
             self.emit(line)
-        self.emit(f"(winget finished after {self._watch.total()})")
+        self.emit(f"WinGet finished in {self._watch.total()}")
         return list(self._recent)
 
     def _lines(self, lines: Sequence[str]) -> None:
         for line in lines:
+            before = self._watch.phase
             for note in self._watch.saw(line):
                 self.emit(note)
+            if self._watch.phase != before:
                 self._progress(Progress(self._seq, ItemStatus.RUNNING, self._watch.phase))
             self.emit(line)
 

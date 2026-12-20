@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from wingbay.elevation import protocol
+import pytest
+
+from wingbay.elevation import preflight, protocol
 from wingbay.models import ExitCodes
 
 RESOURCES = Path(__file__).resolve().parents[2] / "src" / "wingbay" / "resources"
@@ -62,3 +64,14 @@ def test_plan_limits_match() -> None:
         match = re.search(rf"\${ps_name}\s*=\s*(\d+)", BROKER)
         assert match is not None, ps_name
         assert int(match.group(1)) == value, ps_name
+
+
+@pytest.mark.parametrize(
+    ("name", "ours"),
+    [
+        ("UnsafeAdminSettings", preflight.UNSAFE_SETTINGS),
+        ("UnsafePolicies", preflight.UNSAFE_POLICIES),
+    ],
+)
+def test_the_preflight_checks_what_the_broker_refuses(name: str, ours: tuple[str, ...]) -> None:
+    assert tuple(re.findall(r"'([^']+)'", ps_block(name))) == ours

@@ -75,14 +75,20 @@ class PackageRunner(Protocol):
     """Run one plan item without elevation."""
 
     def run(
-        self, item: PlanItem, progress: ProgressSink, installer_log: str | None = None
+        self,
+        item: PlanItem,
+        progress: ProgressSink,
+        installer_log: str | None = None,
+        cancel: CancelToken | None = None,
     ) -> ItemResult:
-        """Run ``item`` to completion and return its result.
+        """Run ``item`` to completion, or until interrupted, and return its result.
 
         Args:
             item: The plan item.
             progress: Receives status changes and output lines.
             installer_log: Where an installer that takes a log path should write it.
+            cancel: Ends WinGet early once interrupted. An installer that already
+                started is never killed.
         """
 
 
@@ -173,14 +179,26 @@ class BrokerState(StrEnum):
     UNSUPPORTED = "unsupported on this system"
 
 
+@dataclass(frozen=True, slots=True)
+class BrokerProblem:
+    """Why an installed broker cannot run a plan, and what the user can do about it."""
+
+    # Part of a sentence, such as "the WinGet admin setting X is on".
+    reason: str
+    # A full sentence, which may hold a command on its own line; empty when there is none.
+    fix: str = ""
+
+
 class BrokerSession(Protocol):
     """An elevated broker holding one frozen plan of admin items."""
 
     def accepts(self, seq: int) -> bool:
         """True when ``seq`` is in the frozen plan the broker accepted."""
 
-    def run(self, seq: int, progress: ProgressSink) -> ItemResult:
-        """Run the frozen item ``seq`` and return its result."""
+    def run(
+        self, seq: int, progress: ProgressSink, cancel: CancelToken | None = None
+    ) -> ItemResult:
+        """Run the frozen item ``seq`` and return its result; stop waiting once interrupted."""
 
     def close(self) -> None:
         """Close the pipe so the broker exits; safe to call twice."""
@@ -191,6 +209,9 @@ class BrokerGateway(Protocol):
 
     def state(self) -> BrokerState:
         """Return whether the broker is installed and trusted."""
+
+    def problem(self) -> BrokerProblem | None:
+        """Why the installed broker would refuse every plan now, if anything is known to."""
 
     def can_run(self, item: PlanItem) -> bool:
         """True when the broker's rules allow ``item`` (source and argument checks)."""
@@ -207,14 +228,25 @@ class BrokerGateway(Protocol):
 
 
 class CancelToken:
-    """Cooperative cancellation: the executor stops after the current item."""
+    """Cooperative cancellation: stop after the current item, or end its WinGet now."""
 
     def __init__(self) -> None:
         self._cancelled = False
+        self._interrupted = False
 
     def cancel(self) -> None:
         """Ask the run to stop after the current item."""
         self._cancelled = True
+
+    def interrupt(self) -> None:
+        """Ask the run to end the current WinGet command too, and start nothing else."""
+        self._cancelled = True
+        self._interrupted = True
+
+    @property
+    def is_interrupted(self) -> bool:
+        """True once the current WinGet command should end."""
+        return self._interrupted
 
     @property
     def is_cancelled(self) -> bool:
