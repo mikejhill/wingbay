@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from tests.support.builders import ADMIN, USER, ProgressLog, item
 from wingbay.core.executor import Executor
-from wingbay.core.ports import BrokerProblem, BrokerState, CancelToken, ProgressSink
+from wingbay.core.ports import BrokerState, CancelToken, ProgressSink
 from wingbay.exceptions import BrokerError, CatalogError
 from wingbay.models import ItemResult, ItemStatus, Plan, PlanItem
 
@@ -82,9 +82,6 @@ class RecordingGateway:
 
     def state(self) -> BrokerState:
         return self._state
-
-    def problem(self) -> BrokerProblem | None:
-        return None
 
     def can_run(self, item: PlanItem) -> bool:
         return self.session.accepts(item.seq)

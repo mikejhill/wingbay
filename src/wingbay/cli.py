@@ -66,6 +66,8 @@ class Check:
     name: str
     ok: bool
     detail: str
+    # Worth knowing but not a failure; doctor still passes.
+    warn: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -349,7 +351,7 @@ class Cli:
     def _check(self) -> ExitCode:
         checks = self._doctor() if self._doctor is not None else []
         for check in checks:
-            mark = "OK  " if check.ok else "FAIL"
+            mark = "FAIL" if not check.ok else "WARN" if check.warn else "OK  "
             self._say(f"{mark}  {check.name}: {DisplayText.clean(check.detail)}")
         return ExitCode.OK if all(c.ok for c in checks) else ExitCode.ERROR
 
@@ -426,6 +428,8 @@ class Cli:
         if answer not in {"y", "yes"}:
             msg = "Cancelled; nothing changed."
             raise ConfirmationRequiredError(msg)
+        if not self._service.acknowledge(proposal.risks):
+            self._say(messages.RISK_NOT_SAVED, error=True)
 
     def _progress(self, quiet: bool) -> Callable[[Progress], None]:  # noqa: FBT001
         """Return a progress sink that prints final item states."""
@@ -503,7 +507,19 @@ class Cli:
         if proposal.needs_fallback and (problem := proposal.broker_problem) is not None:
             why = messages.BROKER_PROBLEM.format(reason=problem.reason)
             self._say(f"Warning: {why} {problem.fix}".rstrip(), error=to_err)
+        self._show_risks(proposal, to_err=to_err)
         self._say(labels.CLI_PROMPTS.format(prompts=proposal.expected_prompts), error=to_err)
+
+    def _show_risks(self, proposal: Proposal, *, to_err: bool) -> None:
+        """Explain each risky WinGet setting the user has not accepted yet (ADR-0018)."""
+        if not proposal.risks:
+            return
+        for risk in proposal.risks:
+            line = messages.RISK_ON.format(name=risk.name, allows=risk.allows, flag=risk.flag)
+            self._say(f"Warning: {line}", error=to_err)
+            self._say(f"  {' '.join(risk.fix.split())}", error=to_err)
+        self._say(messages.RISK_SAFE, error=to_err)
+        self._say(messages.RISK_CLI_ONCE, error=to_err)
 
     def _show_commands(self, proposal: Proposal, *, to_err: bool) -> None:
         """Print the plain winget command for each item."""

@@ -13,14 +13,18 @@ from pathlib import Path
 from typing import Final, override
 
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Location, Parser
-from wingbay.config import Settings, SettingsLoader, UiWriter
-from wingbay.core.ports import BrokerProblem, BrokerState
+from wingbay.config import AcknowledgementFile, Settings, SettingsLoader, UiWriter
+from wingbay.core.ports import BrokerState
 from wingbay.core.router import ElevationRouter
 from wingbay.core.service import PackageService
 from wingbay.exceptions import AppError, ConfigurationError
 from wingbay.paths import AppPaths
 
 logger = logging.getLogger(__name__)
+
+
+ACCEPTED: Final = "accepted"
+NOT_ACCEPTED: Final = "WinGBay asks before the next run"
 
 
 @dataclass(slots=True)
@@ -44,14 +48,16 @@ class Backends:
     """Build the demo or the real backend."""
 
     @staticmethod
-    def demo(settings: Settings, logs_dir: Path) -> Backend:
+    def demo(settings: Settings, paths: AppPaths) -> Backend:
         """Synthetic packages; nothing on this machine changes except demo logs."""
         from wingbay.backend.fake import (  # noqa: PLC0415 - keep startup lean
             FakeBrokerGateway,
             FakeCatalog,
             FakePins,
             FakeRunner,
+            FakeSettingsProbe,
             FakeWorld,
+            MemoryAcknowledgements,
         )
         from wingbay.backend.journal import FileJournal  # noqa: PLC0415
 
@@ -62,8 +68,10 @@ class Backends:
             FakeRunner(world, delay=0.8),
             gateway,
             ElevationRouter(settings.unknown_route),
-            journal=lambda: FileJournal(logs_dir / "demo"),
+            journal=lambda: FileJournal(paths.logs_dir / "demo"),
             pin_store=FakePins(world),
+            settings_probe=FakeSettingsProbe(),
+            acknowledgements=MemoryAcknowledgements(),
         )
 
         def doctor() -> list[Check]:
@@ -72,7 +80,7 @@ class Backends:
         return Backend(service, None, doctor, demo=True)
 
     @staticmethod
-    def real(settings: Settings, logs_dir: Path) -> Backend:
+    def real(settings: Settings, paths: AppPaths) -> Backend:
         """WinGet through the bridge, plus the broker when installed."""
         if sys.platform != "win32":
             msg = "WinGBay manages WinGet and needs Windows; try --demo to look around"
@@ -86,6 +94,7 @@ class Backends:
         from wingbay.backend.journal import FileJournal  # noqa: PLC0415
         from wingbay.backend.pins import WingetPins  # noqa: PLC0415
         from wingbay.backend.winget import WingetRunner  # noqa: PLC0415
+        from wingbay.backend.winget_settings import WingetSettingsProbe  # noqa: PLC0415
         from wingbay.elevation.installation import BrokerInstallation  # noqa: PLC0415
         from wingbay.elevation.launcher import BrokerLauncher, ElevatedStarter  # noqa: PLC0415
         from wingbay.elevation.protocol import PlanRules  # noqa: PLC0415
@@ -105,8 +114,10 @@ class Backends:
             WingetRunner(),
             launcher,
             ElevationRouter(settings.unknown_route),
-            journal=lambda: FileJournal(logs_dir),
+            journal=lambda: FileJournal(paths.logs_dir),
             pin_store=WingetPins(),
+            settings_probe=WingetSettingsProbe(),
+            acknowledgements=AcknowledgementFile(paths.acknowledged_file),
         )
         admin = BrokerAdmin(installation.state, installation.install, installation.uninstall)
 
@@ -125,9 +136,8 @@ class Backends:
                 checks.append(Check("Microsoft.WinGet.Client", ok=True, detail=str(module)))
             except AppError as err:
                 checks.append(Check("Microsoft.WinGet.Client", ok=False, detail=str(err)))
-            state = installation.state()
-            problem = launcher.problem() if state is BrokerState.READY else None
-            checks.append(Backends.broker_check(state, problem))
+            checks.append(Backends.broker_check(installation.state()))
+            checks.append(Backends.settings_check(service))
             return checks
 
         broker_files = [
@@ -137,11 +147,8 @@ class Backends:
         return Backend(service, admin, doctor, [bridge.close], locations=broker_files)
 
     @staticmethod
-    def broker_check(state: BrokerState, problem: BrokerProblem | None = None) -> Check:
+    def broker_check(state: BrokerState) -> Check:
         """The doctor line for the broker, with a hint that fits its state."""
-        if problem is not None:
-            fix = " ".join(problem.fix.split())
-            return Check("Broker", ok=False, detail=f"Blocked ({problem.reason}). {fix}".rstrip())
         details = {
             BrokerState.READY: "Ready (one UAC prompt per run)",
             BrokerState.NOT_INSTALLED: (
@@ -156,6 +163,19 @@ class Backends:
         }
         ok = state in {BrokerState.READY, BrokerState.NOT_INSTALLED, BrokerState.UNSUPPORTED}
         return Check("Broker", ok=ok, detail=details[state])
+
+    @staticmethod
+    def settings_check(service: PackageService) -> Check:
+        """The doctor line for risky WinGet settings: a warning, never a failure (ADR-0018)."""
+        risks = service.risky_settings()
+        if not risks:
+            return Check("WinGet Settings", ok=True, detail="No setting weakens WinGet's checks")
+        accepted = service.acknowledged()
+        parts = [
+            f"{risk.name} is on ({ACCEPTED if risk.name in accepted else NOT_ACCEPTED})"
+            for risk in risks
+        ]
+        return Check("WinGet Settings", ok=True, detail="; ".join(parts), warn=True)
 
 
 class AppLog(RotatingFileHandler):
@@ -203,7 +223,7 @@ class Application:
         try:
             settings = SettingsLoader.load(Path(args.config) if args.config else None)
             build = Backends.demo if args.demo else Backends.real
-            backend = build(settings, paths.logs_dir)
+            backend = build(settings, paths)
         except ConfigurationError as err:
             sys.stderr.write(f"Settings error: {err}\n")
             return ExitCode.ERROR
@@ -235,6 +255,7 @@ class Application:
         locations = [
             Location("settings file", settings.path or paths.config_file),
             Location("logs folder", paths.logs_dir),
+            Location("accepted WinGet settings", paths.acknowledged_file),
         ]
         if paths.legacy_config is not None and paths.legacy_config.exists():
             locations.append(

@@ -143,7 +143,7 @@ ToastRack {
     color: $warning;
 }
 
-BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog {
+BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog, RiskDialog {
     align: center middle;
     background: $background 60%;
 }
@@ -156,7 +156,7 @@ BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog {
     padding: 0 0 1 0;
 }
 
-#broker-dialog {
+#broker-dialog, #risk-dialog {
     width: 78;
     max-width: 96%;
     height: auto;
@@ -165,7 +165,7 @@ BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog {
     padding: 0 0 1 0;
 }
 
-#broker-banner {
+#broker-banner, #risk-banner {
     width: 100%;
     padding: 1 2;
     background: $warning;
@@ -173,18 +173,18 @@ BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog {
     text-style: bold;
 }
 
-#broker-reason, #broker-fix, #broker-without {
+#broker-reason, #broker-fix, #broker-without, .risk-line, #risk-safe, #risk-once {
     height: auto;
     padding: 1 2 0 2;
 }
 
-#broker-buttons {
+#broker-buttons, #risk-buttons {
     height: auto;
     padding: 1 2 0 2;
     align: right middle;
 }
 
-#broker-buttons Button {
+#broker-buttons Button, #risk-buttons Button {
     margin-left: 2;
 }
 
@@ -329,4 +329,9 @@ BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog {
 
 #pin-buttons Button {
     margin-left: 2;
+}
+
+#risk-list {
+    height: auto;
+    max-height: 16;
 }

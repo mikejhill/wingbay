@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import tempfile
 import tomllib
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final
@@ -266,3 +267,37 @@ class UiWriter:
             draft.replace(target)
         finally:
             draft.unlink(missing_ok=True)
+
+
+class AcknowledgementFile:
+    """Acknowledgements adapter: a small JSON file next to the settings file.
+
+    It only decides whether WinGBay warns again. The broker never reads it,
+    and nothing that runs elevated trusts it (ADR-0018).
+    """
+
+    KEY: Final = "winget_settings"
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def acknowledged(self) -> frozenset[str]:
+        """Names in the file; empty when it is missing, unreadable, or not the expected shape."""
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            return frozenset()
+        names = data.get(self.KEY) if isinstance(data, dict) else None
+        if not isinstance(names, list):
+            return frozenset()
+        return frozenset(name for name in names if isinstance(name, str))
+
+    def acknowledge(self, names: Iterable[str]) -> None:
+        """Add ``names`` and write the file in one step.
+
+        Raises:
+            OSError: If the file cannot be written.
+        """
+        merged = sorted(self.acknowledged() | set(names))
+        text = json.dumps({self.KEY: merged}, indent=2) + "\n"
+        UiWriter._replace(self.path.resolve(), text)

@@ -10,11 +10,19 @@ from typing import override
 import pytest
 
 from wingbay.__main__ import Application, Backends
-from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
+from wingbay.backend.fake import (
+    FakeBrokerGateway,
+    FakeCatalog,
+    FakeRunner,
+    FakeSettingsProbe,
+    FakeWorld,
+    MemoryAcknowledgements,
+)
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Parser, TableWriter
 from wingbay.config import Settings, SettingsLoader
-from wingbay.core.ports import BrokerState
+from wingbay.core.ports import BrokerState, RiskySetting
 from wingbay.core.service import PackageService
+from wingbay.paths import AppPaths
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.themes import DARK
 
@@ -37,7 +45,15 @@ class Harness:
     def __init__(self, stdin: Terminal | None = None) -> None:
         self.world = FakeWorld.generate(40)
         self.gateway = FakeBrokerGateway(self.world)
-        self.service = PackageService(FakeCatalog(self.world), FakeRunner(self.world), self.gateway)
+        self.probe = FakeSettingsProbe()
+        self.acknowledgements = MemoryAcknowledgements()
+        self.service = PackageService(
+            FakeCatalog(self.world),
+            FakeRunner(self.world),
+            self.gateway,
+            settings_probe=self.probe,
+            acknowledgements=self.acknowledgements,
+        )
         self.out = io.StringIO()
         self.err = io.StringIO()
         self.admin_calls: list[str] = []
@@ -148,6 +164,58 @@ def test_terminal_prompt_defaults_to_no() -> None:
 
     assert cli.run("upgrade", cli.upgradable()[0]) is ExitCode.NEEDS_CONFIRMATION
     assert "nothing changed" in cli.err.getvalue()
+
+
+RISK = RiskySetting(
+    "LocalManifestFiles", "--manifest", "install from a local manifest", "Turn it off."
+)
+
+
+def test_a_yes_at_the_prompt_accepts_risky_settings() -> None:
+    cli = Harness(Terminal("y\n", tty=True))
+    cli.probe.risks = (RISK,)
+
+    assert cli.run("upgrade", cli.upgradable()[0]) is ExitCode.OK
+    assert "Warning: LocalManifestFiles is on" in cli.out.getvalue()
+    assert "--manifest" in cli.out.getvalue()
+    assert cli.acknowledgements.names == {"LocalManifestFiles"}
+
+
+def test_the_yes_flag_warns_but_accepts_nothing() -> None:
+    cli = Harness()
+    cli.probe.risks = (RISK,)
+
+    assert cli.run("upgrade", cli.upgradable()[0], "--yes") is ExitCode.OK
+    assert "LocalManifestFiles is on" in cli.out.getvalue()
+    assert not cli.acknowledgements.names
+
+
+def test_an_accepted_setting_is_not_mentioned() -> None:
+    cli = Harness()
+    cli.probe.risks = (RISK,)
+    cli.acknowledgements.names.add("LocalManifestFiles")
+
+    assert cli.run("upgrade", cli.upgradable()[0], "--yes") is ExitCode.OK
+    assert "LocalManifestFiles" not in cli.out.getvalue()
+
+
+def test_an_acceptance_that_cannot_be_saved_says_so() -> None:
+    cli = Harness(Terminal("y\n", tty=True))
+    cli.probe.risks = (RISK,)
+    cli.acknowledgements.fail = True
+
+    assert cli.run("upgrade", cli.upgradable()[0]) is ExitCode.OK
+    assert "will ask again" in cli.err.getvalue()
+
+
+def test_doctor_marks_a_warning() -> None:
+    cli = Harness()
+    out = io.StringIO()
+    Cli(cli.service, doctor=lambda: [Check("X", ok=True, detail="d", warn=True)], out=out).run(
+        Parser.build().parse_args(["doctor"])
+    )
+
+    assert out.getvalue() == "WARN  X: d\n"
 
 
 def test_uninstall_needs_its_own_flag_even_with_yes() -> None:
@@ -330,7 +398,7 @@ def test_a_theme_picked_in_the_app_is_saved(
 
 
 def test_demo_backend_doctor(tmp_path: Path) -> None:
-    backend = Backends.demo(Settings(), tmp_path)
+    backend = Backends.demo(Settings(), AppPaths(tmp_path / "config", tmp_path / "state"))
 
     assert backend.doctor is not None
     assert backend.doctor()[0].ok

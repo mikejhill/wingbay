@@ -32,12 +32,14 @@ from wingbay.backend.fake import (
     FakeEntry,
     FakePins,
     FakeRunner,
+    FakeSettingsProbe,
     FakeWorld,
+    MemoryAcknowledgements,
 )
 from wingbay.backend.journal import FileJournal
 from wingbay.cli import Cli, ExitCode, Parser
 from wingbay.core.pins import Pin, PinKind
-from wingbay.core.ports import BrokerProblem, BrokerState, CancelToken, ProgressSink
+from wingbay.core.ports import BrokerState, CancelToken, ProgressSink, RiskySetting
 from wingbay.core.service import PackageService
 from wingbay.exceptions import AppError, ConfigurationError
 from wingbay.models import (
@@ -63,6 +65,7 @@ from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.screens.main import MainScreen
 from wingbay.tui.screens.pin import PinDialog
 from wingbay.tui.screens.review import ReviewScreen
+from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.summary import SummaryScreen
 from wingbay.tui.themes import BLACK, DARK, LIGHT
@@ -89,8 +92,16 @@ class Rig:
         self.runner = runner or FakeRunner(self.world)
         journal = None if logs is None else (lambda: FileJournal(logs))
         self.pins = FakePins(self.world)
+        self.probe = FakeSettingsProbe()
+        self.acknowledgements = MemoryAcknowledgements()
         self.service = PackageService(
-            FakeCatalog(self.world), self.runner, self.gateway, journal=journal, pin_store=self.pins
+            FakeCatalog(self.world),
+            self.runner,
+            self.gateway,
+            journal=journal,
+            pin_store=self.pins,
+            settings_probe=self.probe,
+            acknowledgements=self.acknowledgements,
         )
         self.desktop = RecordingDesktop()
         self.app = WingbayApp(self.service, demo=True, desktop=self.desktop)
@@ -968,21 +979,20 @@ async def test_ux_14_broker_fallback_is_announced() -> None:
         assert "prompt one by one" in str(warning.render())
 
 
-async def test_ux_14_a_broker_that_would_refuse_is_never_called_ready() -> None:
-    rig = Rig()
-    rig.gateway.refusal = BrokerProblem("the WinGet admin setting X is on", "Turn it off.")
+async def test_ux_14_an_outdated_broker_is_never_called_ready() -> None:
+    rig = Rig(broker=BrokerState.HASH_MISMATCH)
 
     async with rig.app.run_test(size=SIZE) as pilot:
         review = await open_review(pilot, "a", "u")
         prompts = len(review.proposal.plan.admin_items)
         summary = static_text(rig.app, "#review-summary")
-        assert f"UAC Prompts: {prompts} (Broker Blocked)" in summary
-        assert "admin setting X is on" in static_text(rig.app, "#review-warning")
+        assert f"UAC Prompts: {prompts} (Broker Outdated)" in summary
+        assert "does not match this version" in static_text(rig.app, "#review-warning")
         before = rig.snapshot()
         await pilot.press("enter")
         await pilot.pause()
         assert isinstance(rig.app.screen, BrokerDialog)
-        assert "Turn it off." in static_text(rig.app, "#broker-fix")
+        assert "wingbay broker install" in static_text(rig.app, "#broker-fix")
         await pilot.press("enter")
         await settle(pilot)
         assert rig.app.screen is review, "Enter goes back"
@@ -991,13 +1001,12 @@ async def test_ux_14_a_broker_that_would_refuse_is_never_called_ready() -> None:
         await pilot.pause()
         await pilot.press("y")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
-        assert rig.gateway.prompts == 0, "a broker that would refuse is not started"
+        assert rig.gateway.prompts == 0, "an outdated broker is not started"
         assert "Broker not used" in static_text(rig.app, "#summary-warnings")
 
 
 async def test_ux_14_no_warning_when_no_step_needs_the_broker() -> None:
-    rig = Rig()
-    rig.gateway.refusal = BrokerProblem("the WinGet admin setting X is on")
+    rig = Rig(broker=BrokerState.HASH_MISMATCH)
 
     async with rig.app.run_test(size=SIZE) as pilot:
         review = await open_review(pilot, "a", "u")
@@ -1276,6 +1285,36 @@ async def test_ux_19_j_and_k_move_the_row_but_type_in_the_filter() -> None:
         assert table.cursor_row == 0, "the top row stops K"
         await pilot.press("slash", "j", "k")
         assert rig.app.screen.query_one("#filter", Input).value == "jk"
+
+
+async def test_ux_19_escape_on_the_list_clears_the_filter_and_keeps_the_row() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        table = grid(rig.app)
+        everything = table.row_count
+        await pilot.press("slash", *"contoso", "escape")
+        await settle(pilot)
+        assert table.has_focus, "the first Escape leaves the filter box"
+        shown = table.row_count
+        assert 1 < shown < everything
+        await pilot.press("down")
+        package = main_screen(rig.app)._highlighted()
+        assert package is not None
+        await pilot.press("escape")
+        await settle(pilot)
+        box = rig.app.screen.query_one("#filter", Input)
+        assert box.value == "", "Escape on the list clears the filter"
+        assert table.has_focus
+        assert table.row_count == everything
+        highlighted = main_screen(rig.app)._highlighted()
+        assert highlighted is not None
+        assert highlighted.id == package.id, "the cursor stays on the same package"
+        await pilot.press("escape")
+        await settle(pilot)
+        assert isinstance(rig.app.screen, MainScreen), "Escape with no filter does nothing"
+        assert table.row_count == everything
 
 
 async def test_ux_19_a_narrow_bar_drops_counts_not_types() -> None:
@@ -2082,3 +2121,79 @@ async def test_ux_31_search_rows_show_first_and_versions_fill_in() -> None:
         await settle(pilot)
         assert remote.id in column(table, "id"), "network sources join the results"
         assert str(table.get_cell(remote.id, "available")) == remote.available_version
+
+
+# UX-32
+
+MANIFESTS = RiskySetting(
+    "LocalManifestFiles",
+    "--manifest",
+    "install from a manifest file on this PC, which no source has reviewed",
+    "To turn it off, run this in a terminal opened as administrator:\n"
+    "  winget settings --disable LocalManifestFiles",
+)
+HASHES = RiskySetting(
+    "InstallerHashOverride",
+    "--ignore-security-hash",
+    "run an installer whose hash does not match its manifest",
+    "To turn it off, run this in a terminal opened as administrator:\n"
+    "  winget settings --disable InstallerHashOverride",
+)
+
+
+async def test_ux_32_a_risky_setting_is_explained_once_before_a_run() -> None:
+    rig = Rig()
+    rig.probe.risks = (MANIFESTS,)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        review = await open_review(pilot, "a", "u")
+        assert "LocalManifestFiles" in static_text(rig.app, "#review-notes")
+        before = rig.snapshot()
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, RiskDialog), then_settle=False)
+        lines = " ".join(str(w.render()) for w in rig.app.screen.query(".risk-line"))
+        assert "--manifest" in lines
+        assert "winget settings --disable LocalManifestFiles" in lines
+        await pilot.press("enter")
+        await settle(pilot)
+        assert rig.app.screen is review, "Enter goes back"
+        assert rig.snapshot() == before, "going back runs nothing"
+        assert not rig.acknowledgements.names, "going back accepts nothing"
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, RiskDialog), then_settle=False)
+        await pilot.press("y")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        assert summary_of(rig.app).results, "the run went ahead"
+        assert rig.acknowledgements.names == {"LocalManifestFiles"}
+        assert rig.gateway.prompts == 1, "the broker runs with the setting on"
+
+    again = rig.service.propose(review.proposal.requests)
+    assert again.risks == (), "an accepted setting is not asked about again"
+
+
+async def test_ux_32_only_a_newly_enabled_setting_asks_again() -> None:
+    rig = Rig()
+    rig.probe.risks = (MANIFESTS, HASHES)
+    rig.acknowledgements.names.add("LocalManifestFiles")
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await open_review(pilot, "a", "u")
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, RiskDialog), then_settle=False)
+        lines = " ".join(str(w.render()) for w in rig.app.screen.query(".risk-line"))
+        assert "InstallerHashOverride" in lines
+        assert "LocalManifestFiles" not in lines
+
+
+async def test_ux_32_an_answer_that_cannot_be_saved_still_runs_and_says_so() -> None:
+    rig = Rig()
+    rig.probe.risks = (MANIFESTS,)
+    rig.acknowledgements.fail = True
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await open_review(pilot, "a", "u")
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, RiskDialog), then_settle=False)
+        await pilot.press("y")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        assert any("will ask again" in note for note in notes_of(rig.app))

@@ -15,7 +15,6 @@ from typing import Final
 REVIEW_BROKER_READY: Final = "Broker Ready"
 REVIEW_NO_BROKER: Final = "No Broker"
 REVIEW_BROKER_OUTDATED: Final = "Broker Outdated"
-REVIEW_BROKER_BLOCKED: Final = "Broker Blocked"
 
 # The bar under the package grid: the Type filter, then what is selected and queued.
 SELECTED_QUEUED: Final = "{selected} Selected · {queued} Queued"
@@ -65,6 +64,8 @@ CONFIRM_UNINSTALL: Final = "Yes, Uninstall (Y)"
 BROKER_TITLE: Final = "Broker Unavailable"
 GO_BACK: Final = "Go Back"
 CONTINUE_WITHOUT: Final = "Continue Without It (Y)"
+RISK_TITLE: Final = "Risky WinGet Settings"
+CONTINUE: Final = "Continue (Y)"
 HELP_KEYS: Final = "Keys"
 HELP_COLUMNS: Final = "Columns"
 HELP_TYPES: Final = "Types"

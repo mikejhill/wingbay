@@ -80,24 +80,26 @@ Before it reads a plan, the broker:
 When the plan arrives, the broker:
 
 1. Resolves `winget.exe` from the installed App Installer package (`Microsoft.DesktopAppInstaller_8wekyb3d8bbwe`) under `%ProgramFiles%\WindowsApps`, requires a Store or System package signature, and requires that `winget.exe` has a valid Authenticode signature (checked by Windows, so a timestamped signature stays valid after its certificate expires) from a `CN=Microsoft Corporation` certificate. It never uses `PATH`.
-2. Refuses to run when App Installer group policies `EnableLocalManifestFiles`, `EnableHashOverride`, or `EnableLocalArchiveMalwareScanOverride` are enabled, or when `winget settings export` shows the admin settings `LocalManifestFiles`, `InstallerHashOverride`, or `LocalArchiveMalwareScanOverride` enabled. [Why It Refuses WinGet Settings](#why-it-refuses-winget-settings) explains the choice.
+2. Does not check WinGet's admin settings or App Installer policies. Three of them allow flags that skip a check, and the broker never passes those flags; [WinGet Settings That Skip a Check](#winget-settings-that-skip-a-check) explains why it runs with them on.
 3. Intersects the sources from `winget source export` with its allowlist: `%ProgramFiles%\WinGBay\allowlist.json` (administrators only) when present, otherwise `winget`. The app applies the `broker.sources` setting before it sends the plan; the broker's allowlist is the final word.
 4. Validates every field with strict `\A...\z` patterns: ids and versions start with a letter or digit and contain only letters, digits, `.`, `+`, `_`, and `-`; ops are `install`, `upgrade`, or `uninstall`; scopes are `machine` or `user`; unknown or missing keys, repeated seqs, more than 500 items, and lines over 65,536 characters are refused. The app applies the same rules in `wingbay.elevation.protocol`, and both sides share contract vectors.
 5. Freezes the plan and replies with the accepted seqs.
 
-### Why It Refuses WinGet Settings
+### WinGet Settings That Skip a Check
 
-These settings and policies do not change how WinGet installs a package by id. Each one only allows a flag that skips a check:
+These admin settings, and the App Installer group policies that force them, do not change how WinGet installs a package by id. Each one only allows a flag that skips a check:
 
-| Setting | What it allows | Can the broker use it? |
+| Setting (policy) | What it allows | Can the broker use it? |
 | --- | --- | --- |
-| `LocalManifestFiles` | `--manifest`: install from a manifest file on the PC instead of a source | No. The broker never builds the flag and refuses it. |
-| `InstallerHashOverride` | `--ignore-security-hash`: run an installer that does not match its manifest | No. The broker never builds the flag and refuses it. |
-| `LocalArchiveMalwareScanOverride` | `--ignore-local-archive-malware-scan`: skip the malware scan of an archive from a local manifest | No. The broker never builds the flag and refuses it. |
+| `LocalManifestFiles` (`EnableLocalManifestFiles`) | `--manifest`: install from a manifest file on the PC instead of a source | No. The broker never builds the flag and refuses it. |
+| `InstallerHashOverride` (`EnableHashOverride`) | `--ignore-security-hash`: run an installer that does not match its manifest | No. The broker never builds the flag and refuses it. |
+| `LocalArchiveMalwareScanOverride` (`EnableLocalArchiveMalwareScanOverride`) | `--ignore-local-archive-malware-scan`: skip the malware scan of an archive from a local manifest | No. The broker never builds the flag and refuses it. |
 
-Only an administrator can turn them on. The refusal is therefore defense in depth: it protects against a mistake in the broker's own argument checks, not against a known attack. It costs the single UAC prompt on a PC where someone turned a setting on, for example to test their own manifests. The broker keeps refusing until that trade-off is decided otherwise, because a change here widens what an elevated process accepts and every user would have to replace the broker.
+Up to version 0.8.0 the broker refused to run while any of them was on. Since [ADR-0018](decisions/0018-run-the-broker-with-winget-settings-that-skip-a-check.md) it runs with them, because its own argument checks already keep every one of those flags out, and a contract test keeps that true: each flag in the table must be in the broker's `ForbiddenFlags`. The refusal guarded only against a mistake in those checks, and it cost the single UAC prompt on any PC where someone tests their own manifests.
 
-The app makes the same checks unelevated (`BrokerPreflight` in `src/wingbay/elevation/preflight.py`; a contract test keeps the lists equal), so Review shows `Broker Blocked` with the setting and the fix before anything runs. That check is advice only: the broker checks again and decides.
+The user still hears about each setting once. Before a run, WinGBay reads them unelevated (`WingetSettingsProbe` in `src/wingbay/backend/winget_settings.py`) and, for each one that is on and not yet accepted, explains what it allows and how to turn it off. Review shows a dialog whose default answer is Go Back; the CLI prints the warning, and a typed yes at its prompt accepts it (`--yes` warns but accepts nothing). The accepted names go to `acknowledged.json` in the settings folder (`~/.config/wingbay/` or `$XDG_CONFIG_HOME/wingbay/`), so a setting turned on later is explained again. `wingbay doctor` lists the settings that are on with a warning, never a failure.
+
+That file only decides whether WinGBay warns again. The broker never reads it, nothing elevated trusts it, and anything running as the user can edit it, which changes nothing the broker does.
 
 ### Running Items
 
@@ -115,9 +117,10 @@ Text from catalogs, installers, the bridge, and the broker passes through `Displ
 
 | Risk | Status and mitigation |
 | --- | --- |
-| The elevated `winget.exe` reads the user's WinGet `settings.json`, which the user (or malware running as the user) can edit. | Mitigated by the settings and policy checks above, which refuse the unsafe settings. Other settings can still change WinGet behavior within its normal, signed code paths. |
+| The elevated `winget.exe` reads the user's WinGet `settings.json`, which the user (or malware running as the user) can edit. | Settings there change WinGet behavior only within its normal, signed code paths. The admin settings that allow skipping a check need an administrator to turn on, and the flags they allow are ones the broker never passes. |
+| A setting that skips a check is on, so other programs running as the user can install from an unreviewed manifest or skip a hash or malware check. | WinGBay cannot prevent this and does not make it worse; it explains each such setting once before a run and how to turn it off, and `wingbay doctor` keeps listing it. An installer that needs administrator rights still shows its own UAC prompt. |
 | Over-the-shoulder elevation: a standard user approves the UAC prompt with a different administrator account. | The broker then runs as that administrator; its owner SID differs from the pipe server's and the pipe DACL does not grant it access, so the broker refuses. WinGBay says so before any step runs and asks whether to go back or continue with per-item prompts. |
-| Parent process verification of an elevated process under real UAC (spike S3). | `ShellExecuteEx` with `runas` may give the broker a parent other than the app process, which would make the broker refuse every run. The Windows pipe tests cover the check with a non-elevated harness only. One real run under UAC has passed this check (the broker went on to refuse a WinGet setting, which it reads later). A full manual check under real UAC is required before 1.0. |
+| Parent process verification of an elevated process under real UAC (spike S3). | `ShellExecuteEx` with `runas` may give the broker a parent other than the app process, which would make the broker refuse every run. The Windows pipe tests cover the check with a non-elevated harness only. One real run under UAC has passed this check (the broker went on to refuse a WinGet setting, as versions up to 0.8.0 did). A full manual check under real UAC is required before 1.0. |
 | The bridge runs unelevated from user-writable `site-packages`. | It is inside the user's own trust boundary: anything that can change it can already act as the user. It never runs elevated, and the broker does not trust it. |
 | Package installers run as administrator. | WinGet's own controls (manifest hash, signature checks, and the sources you configured) apply; WinGBay does not add trust in packages. Review shows every item before it runs. |
 

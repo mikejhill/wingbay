@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from wingbay.elevation import preflight, protocol
+from wingbay.backend.winget_settings import RISKS
+from wingbay.elevation import protocol
 from wingbay.models import ExitCodes
 
 RESOURCES = Path(__file__).resolve().parents[2] / "src" / "wingbay" / "resources"
@@ -66,12 +67,7 @@ def test_plan_limits_match() -> None:
         assert int(match.group(1)) == value, ps_name
 
 
-@pytest.mark.parametrize(
-    ("name", "ours"),
-    [
-        ("UnsafeAdminSettings", preflight.UNSAFE_SETTINGS),
-        ("UnsafePolicies", preflight.UNSAFE_POLICIES),
-    ],
-)
-def test_the_preflight_checks_what_the_broker_refuses(name: str, ours: tuple[str, ...]) -> None:
-    assert tuple(re.findall(r"'([^']+)'", ps_block(name))) == ours
+@pytest.mark.parametrize("flag", [flag for _setting, _policy, flag, _allows in RISKS])
+def test_the_broker_forbids_every_flag_a_risky_setting_allows(flag: str) -> None:
+    # The broker runs with these settings on (ADR-0018) only because it never passes the flag.
+    assert flag in re.findall(r"'([^']+)'", ps_block("ForbiddenFlags"))

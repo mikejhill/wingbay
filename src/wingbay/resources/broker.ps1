@@ -524,47 +524,9 @@ class WingetHost {
 
 <#
 .SYNOPSIS
-Refuses to run when WinGet settings or policies would weaken what the broker runs.
+Reads which allowlisted WinGet sources this machine has configured.
 #>
 class EnvironmentGuard {
-    static [string[]]$UnsafeAdminSettings = @('LocalManifestFiles', 'InstallerHashOverride', 'LocalArchiveMalwareScanOverride')
-    static [string[]]$UnsafePolicies = @('EnableLocalManifestFiles', 'EnableHashOverride', 'EnableLocalArchiveMalwareScanOverride')
-
-    <#
-    .SYNOPSIS
-    Check "winget settings export" output.
-    #>
-    static [void] CheckSettings([BrokerJson]$json, [string]$exported) {
-        $settings = $json.Read($exported.Trim())
-        if ($settings -isnot [System.Collections.Generic.IDictionary[string, object]] -or -not $settings.ContainsKey('adminSettings')) {
-            throw [BrokerRefusal]::new('cannot read WinGet admin settings')
-        }
-        $admin = $settings['adminSettings']
-        foreach ($name in [EnvironmentGuard]::UnsafeAdminSettings) {
-            if ($admin.ContainsKey($name) -and $admin[$name] -eq $true) {
-                throw [BrokerRefusal]::new("WinGet admin setting $name is enabled")
-            }
-        }
-    }
-
-    <#
-    .SYNOPSIS
-    Check App Installer group policies in the machine registry.
-    #>
-    static [void] CheckPolicies() {
-        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\Policies\Microsoft\Windows\AppInstaller')
-        if ($null -eq $key) { return }
-        try {
-            foreach ($name in [EnvironmentGuard]::UnsafePolicies) {
-                if ([int]$key.GetValue($name, 0) -eq 1) {
-                    throw [BrokerRefusal]::new("App Installer policy $name is enabled")
-                }
-            }
-        } finally {
-            $key.Dispose()
-        }
-    }
-
     <#
     .SYNOPSIS
     Return the configured source names from "winget source export" output.
@@ -718,8 +680,6 @@ class BrokerSession {
         if ($null -eq $line) { throw [BrokerRefusal]::new('pipe closed before a plan arrived') }
         $message = $this._Message($line, @('type', 'items'), 'plan')
         $this._Winget.Resolve()
-        [EnvironmentGuard]::CheckPolicies()
-        [EnvironmentGuard]::CheckSettings($this._Json, $this._Winget.Invoke(@('settings', 'export'), [BrokerRules]::ToolTimeoutMilliseconds).Output)
         $configured = [EnvironmentGuard]::Sources($this._Json, $this._Winget.Invoke(@('source', 'export'), [BrokerRules]::ToolTimeoutMilliseconds).Output)
         $allowed = [EnvironmentGuard]::Allowed([BrokerSession]::Allowlist(), $configured)
         $entries = [PlanValidator]::new($allowed).Validate($message['items'])

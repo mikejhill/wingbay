@@ -271,7 +271,13 @@ class MainScreen(Screen[None]):
         self.query_one("#filter", Input).focus()
 
     def action_leave_filter(self) -> None:
-        """Return focus to the grid."""
+        """Leave the filter box for the grid; on the grid, clear the filter text.
+
+        Clearing keeps the cursor on the same package when it is still listed.
+        """
+        box = self.query_one("#filter", Input)
+        if not box.has_focus and box.value:
+            box.value = ""
         self._grid().focus()
 
     def action_show_type(self, kind: str) -> None:

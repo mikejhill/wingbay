@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
@@ -189,6 +189,45 @@ class BrokerProblem:
     fix: str = ""
 
 
+@dataclass(frozen=True, slots=True)
+class RiskySetting:
+    """A WinGet setting or policy that lets a WinGet flag skip a safety check.
+
+    WinGBay and its broker never pass the flag, so the setting does not change
+    what WinGBay runs; the user still hears about it once before a run.
+    """
+
+    # The setting or policy name, such as "LocalManifestFiles"; also the acknowledgement key.
+    name: str
+    # The flag it allows, such as "--manifest".
+    flag: str
+    # Part of a sentence: what the flag lets WinGet do.
+    allows: str
+    # A full sentence, which may hold a command on its own line.
+    fix: str
+
+
+class SettingsProbe(Protocol):
+    """Read the WinGet settings and policies that weaken WinGet's own checks."""
+
+    def risky(self) -> tuple[RiskySetting, ...]:
+        """The risky settings and policies that are on now; empty when none or unreadable."""
+
+
+class Acknowledgements(Protocol):
+    """The risky settings the user has already been warned about and accepted."""
+
+    def acknowledged(self) -> frozenset[str]:
+        """Names the user accepted; empty when nothing is stored or it cannot be read."""
+
+    def acknowledge(self, names: Iterable[str]) -> None:
+        """Add ``names`` to the accepted ones.
+
+        Raises:
+            OSError: If the record cannot be written.
+        """
+
+
 class BrokerSession(Protocol):
     """An elevated broker holding one frozen plan of admin items."""
 
@@ -209,9 +248,6 @@ class BrokerGateway(Protocol):
 
     def state(self) -> BrokerState:
         """Return whether the broker is installed and trusted."""
-
-    def problem(self) -> BrokerProblem | None:
-        """Why the installed broker would refuse every plan now, if anything is known to."""
 
     def can_run(self, item: PlanItem) -> bool:
         """True when the broker's rules allow ``item`` (source and argument checks)."""

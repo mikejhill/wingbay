@@ -7,13 +7,13 @@ from __future__ import annotations
 
 import random
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final
 
 from wingbay.core.pins import Pin, PinKind, PinOutcome
-from wingbay.core.ports import BrokerProblem, BrokerState, CancelToken, Progress, ProgressSink
+from wingbay.core.ports import BrokerState, CancelToken, Progress, ProgressSink, RiskySetting
 from wingbay.exceptions import BrokerError, CatalogError, PinError
 from wingbay.models import (
     Action,
@@ -372,11 +372,6 @@ class FakeBrokerGateway:
         self._state = state
         self.prompts = 0
         self.fail_open = False
-        self.refusal: BrokerProblem | None = None
-
-    def problem(self) -> BrokerProblem | None:
-        """Return the configured refusal."""
-        return self.refusal
 
     def state(self) -> BrokerState:
         """Return the configured state."""
@@ -440,3 +435,33 @@ class FakePins:
             self._world.installed[package_id] = replace(
                 entry, package=replace(entry.package, pinned=pinned)
             )
+
+
+class FakeSettingsProbe:
+    """SettingsProbe for demos and tests: the risky settings it is given."""
+
+    def __init__(self, *risks: RiskySetting) -> None:
+        self.risks = risks
+
+    def risky(self) -> tuple[RiskySetting, ...]:
+        """Return the configured settings."""
+        return self.risks
+
+
+class MemoryAcknowledgements:
+    """Acknowledgements kept in memory; ``fail`` makes saving raise."""
+
+    def __init__(self, *names: str) -> None:
+        self.names = set(names)
+        self.fail = False
+
+    def acknowledged(self) -> frozenset[str]:
+        """Return the accepted names."""
+        return frozenset(self.names)
+
+    def acknowledge(self, names: Iterable[str]) -> None:
+        """Add ``names``, or raise when ``fail`` is set."""
+        if self.fail:
+            msg = "read-only"
+            raise OSError(msg)
+        self.names.update(names)

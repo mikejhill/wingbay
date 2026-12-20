@@ -35,3 +35,4 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0015](0015-manage-every-package-in-one-grid.md) | Manage every package in one grid with a Type filter and search on the text filter | proposed |
 | [0016](0016-queue-changes-and-run-them-in-a-fixed-order.md) | Queue changes across packages and run them in a fixed order: unpin, uninstall, install, upgrade, pin | proposed |
 | [0017](0017-publish-releases-to-pypi-with-trusted-publishing.md) | Publish releases to PyPI with trusted publishing | proposed |
+| [0018](0018-run-the-broker-with-winget-settings-that-skip-a-check.md) | Run the broker with WinGet settings that skip a check | accepted |

@@ -1,9 +1,9 @@
-"""Find out, before a run, whether the installed broker would refuse it.
+"""Read the WinGet settings and policies that let a WinGet flag skip a safety check.
 
-The broker itself refuses to run while WinGet settings or policies weaken what
-it runs (``EnvironmentGuard`` in ``broker.ps1``), but it only says so after its
-UAC prompt. These are the same checks, made unelevated, so Review can warn
-first. They are advice: the broker checks again and has the final word.
+Each one only allows a flag (``--manifest``, ``--ignore-security-hash``, or
+``--ignore-local-archive-malware-scan``) that WinGBay never passes and the broker
+refuses, so WinGBay runs the same either way. The user still hears about each
+one once, before a run (ADR-0018).
 """
 
 from __future__ import annotations
@@ -16,27 +16,44 @@ import sys
 from collections.abc import Callable
 from typing import Final
 
-from wingbay.core.ports import BrokerProblem
+from wingbay.core.ports import RiskySetting
 
 logger = logging.getLogger(__name__)
 
-# The lists in broker.ps1; a contract test keeps them equal.
-UNSAFE_SETTINGS: Final = (
-    "LocalManifestFiles",
-    "InstallerHashOverride",
-    "LocalArchiveMalwareScanOverride",
-)
-UNSAFE_POLICIES: Final = (
-    "EnableLocalManifestFiles",
-    "EnableHashOverride",
-    "EnableLocalArchiveMalwareScanOverride",
-)
 POLICY_KEY: Final = r"SOFTWARE\Policies\Microsoft\Windows\AppInstaller"
 EXPORT_TIMEOUT: Final = 15.0
+ADMIN_FIX: Final = (
+    "To turn it off, run this in a terminal opened as administrator:\n"
+    "  winget settings --disable {name}"
+)
+POLICY_FIX: Final = (
+    "Group Policy turned it on; to turn it off, change the policy or ask whoever manages this PC."
+)
+# Admin setting, the group policy that forces it, the flag it allows, and what the flag does.
+RISKS: Final = (
+    (
+        "LocalManifestFiles",
+        "EnableLocalManifestFiles",
+        "--manifest",
+        "install from a manifest file on this PC, which no source has reviewed",
+    ),
+    (
+        "InstallerHashOverride",
+        "EnableHashOverride",
+        "--ignore-security-hash",
+        "run an installer whose hash does not match its manifest",
+    ),
+    (
+        "LocalArchiveMalwareScanOverride",
+        "EnableLocalArchiveMalwareScanOverride",
+        "--ignore-local-archive-malware-scan",
+        "skip the malware scan of an archive installer",
+    ),
+)
 
 
-class BrokerPreflight:
-    """Read the WinGet settings and policies the broker refuses to run with."""
+class WingetSettingsProbe:
+    """SettingsProbe adapter: ``winget settings export`` and the App Installer policies."""
 
     def __init__(
         self,
@@ -46,23 +63,16 @@ class BrokerPreflight:
         self._export = export or self.exported_settings
         self._policy = policy or self.policy_enabled
 
-    def problem(self) -> BrokerProblem | None:
-        """Why the broker would refuse, or None when nothing is known to stop it."""
-        for name in UNSAFE_POLICIES:
-            if self._policy(name):
-                return BrokerProblem(
-                    f"the App Installer policy {name} is on",
-                    "Turn the policy off in Group Policy, or ask whoever manages this PC.",
-                )
+    def risky(self) -> tuple[RiskySetting, ...]:
+        """The risky settings and policies that are on, in a fixed order."""
         enabled = self.enabled(self._export() or "")
-        for name in UNSAFE_SETTINGS:
-            if name in enabled:
-                return BrokerProblem(
-                    f"the WinGet admin setting {name} is on",
-                    "To fix it, run this in a terminal opened as administrator:\n"
-                    f"  winget settings --disable {name}",
-                )
-        return None
+        found: list[RiskySetting] = []
+        for setting, policy, flag, allows in RISKS:
+            if self._policy(policy):
+                found.append(RiskySetting(policy, flag, allows, POLICY_FIX))
+            if setting in enabled:
+                found.append(RiskySetting(setting, flag, allows, ADMIN_FIX.format(name=setting)))
+        return tuple(found)
 
     @staticmethod
     def enabled(exported: str) -> frozenset[str]:
