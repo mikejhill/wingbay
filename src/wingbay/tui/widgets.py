@@ -232,7 +232,6 @@ class Interruptible(Protocol):
 
     def interrupt(self) -> None:
         """End the work as soon as it is safe."""
-        ...
 
 
 class SolidScrollBar(ScrollBarRender):
