@@ -97,6 +97,9 @@ jobs:
         run: uv build --out-dir release-files
       - name: Check package metadata
         run: uvx twine check --strict release-files/*
+      - name: Check that the source archive is in the pax format
+        shell: bash
+        run: uv run --no-project python scripts/check_sdist.py release-files/*.tar.gz
       - name: Version matches the tag
         env:
           VERSION: ${{ needs.target.outputs.version }}
