@@ -20,7 +20,7 @@ Releases are automated with Release Please from Conventional Commits on `main`. 
 2. Release Please reads the commits since the last release and opens or updates a release pull request. It bumps the version in `pyproject.toml` and writes `CHANGELOG.md`.
 3. The release pull request runs the same required checks as any other pull request.
 4. Merging the release pull request tags the commit (`v<version>`) as the release App and creates a draft GitHub release.
-5. The App's tag push starts the release workflow (`.github/workflows/release.yml`) on the tag. It checks that the tag is a SemVer tag on `main` with a GitHub release, then builds the wheel and source archive with `uv build`, checks that both carry the tag's version, installs the wheel on Windows and checks `wingbay --version`, attests build provenance, attaches the files, and publishes the release. Then the `pypi` job uploads the same files to PyPI with trusted publishing and PEP 740 attestations. Runs on `main` only run Release Please; they never build or publish.
+5. The App's tag push starts the release workflow (`.github/workflows/release.yml`) on the tag. It checks that the tag is a SemVer tag on `main` with a GitHub release, then builds the wheel and source archive with `uv build`, checks that the source archive uses the pax tar format PyPI requires (`scripts/check_sdist.py`) and that both carry the tag's version, installs the wheel on Windows and checks `wingbay --version`, attests build provenance, attaches the files, and publishes the release. Then the `pypi` job uploads the same files to PyPI with trusted publishing and PEP 740 attestations. Runs on `main` only run Release Please; they never build or publish.
 
 ## Repository Setup
 
