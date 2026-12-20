@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
+import re
+import tempfile
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final
 
@@ -12,6 +15,7 @@ from wingbay.exceptions import ConfigurationError
 from wingbay.paths import AppPaths
 
 THEMES: Final = ("dark", "light", "black")
+DEFAULT_THEME: Final = "dark"
 KNOWN: Final = {
     "routing": {"unknown"},
     "ui": {"theme"},
@@ -45,10 +49,12 @@ class Settings:
     """Validated settings with defaults."""
 
     unknown_route: UnknownRoutePolicy = UnknownRoutePolicy.USER
-    theme: str = "dark"
+    theme: str = DEFAULT_THEME
     broker_sources: tuple[str, ...] = ("winget",)
     module_path: str | None = None
     path: Path | None = field(default=None, compare=False)
+    # Problems that did not stop the load, for the user.
+    warnings: tuple[str, ...] = ()
 
 
 class SettingsLoader:
@@ -100,7 +106,7 @@ class SettingsLoader:
         unknown = cls._choice(
             routing, "unknown", [p.value for p in UnknownRoutePolicy], "user", where
         )
-        theme = cls._choice(ui, "theme", list(THEMES), "dark", where)
+        theme, warnings = cls._theme(ui, where)
         sources = broker.get("sources", ["winget"])
         if not isinstance(sources, list) or not all(
             isinstance(s, str) and s.strip() for s in sources
@@ -117,7 +123,16 @@ class SettingsLoader:
             broker_sources=tuple(s.strip().lower() for s in sources),
             module_path=module_path,
             path=path,
+            warnings=warnings,
         )
+
+    @classmethod
+    def _theme(cls, ui: dict[str, object], where: str) -> tuple[str, tuple[str, ...]]:
+        """The theme, or the default and a warning: a wrong color never stops the app."""
+        try:
+            return cls._choice(ui, "theme", list(THEMES), DEFAULT_THEME, where), ()
+        except ConfigurationError as err:
+            return DEFAULT_THEME, (f"{err}; using {DEFAULT_THEME}",)
 
     @staticmethod
     def _check_keys(data: dict[str, object], where: str) -> None:
@@ -153,3 +168,87 @@ class SettingsLoader:
             msg = f"{where}: {key} must be one of {', '.join(allowed)}"
             raise ConfigurationError(msg)
         return value
+
+
+class ThemeWriter:
+    """Save the theme in the settings file, leaving every other line as the user wrote it."""
+
+    _HEADER: Final = re.compile(r"\s*\[")
+    _UI: Final = re.compile(r"\s*\[\s*ui\s*\]")
+    _THEME: Final = re.compile(r"""(\s*theme\s*=\s*)("[^"]*"|'[^']*'|[^\s#]+)""")
+
+    @classmethod
+    def save(cls, theme: str, path: Path) -> None:
+        """Write ``theme`` to ``path``, creating the file when there is none.
+
+        Raises:
+            ConfigurationError: If the file is not valid settings, cannot be
+                changed safely, or cannot be written.
+        """
+        # Follow a link, such as one into a dotfiles repository, instead of replacing it.
+        target = path.resolve()
+        try:
+            # Bytes, so the line endings stay as they are.
+            text = target.read_bytes().decode("utf-8") if target.exists() else ""
+            updated = cls.updated(text, theme, path)
+            if updated != text:
+                cls._replace(target, updated)
+        except (OSError, UnicodeDecodeError) as err:
+            msg = f"Cannot save the theme in {path}: {err}"
+            raise ConfigurationError(msg) from err
+
+    @classmethod
+    def updated(cls, text: str, theme: str, path: Path | None = None) -> str:
+        """``text`` with ``ui.theme`` set to ``theme`` and nothing else changed.
+
+        Raises:
+            ConfigurationError: If ``text`` is not valid settings, or sets the
+                theme in a form this cannot edit.
+        """
+        before = SettingsLoader.parse(text, path)
+        newline = "\r\n" if "\r\n" in text else "\n"
+        setting = f'theme = "{theme}"{newline}'
+        lines = text.splitlines(keepends=True)
+        header = next((i for i, line in enumerate(lines) if cls._UI.match(line)), None)
+        if header is None:
+            gap = "" if not text else newline if text.endswith("\n") else newline * 2
+            result = f"{text}{gap}[ui]{newline}{setting}"
+        else:
+            if not lines[header].endswith("\n"):
+                lines[header] += newline
+            cls._set(lines, header + 1, theme, setting)
+            result = "".join(lines)
+        # The edit works on lines, so check what it means before anything is written.
+        expected = replace(before, theme=theme, warnings=())
+        try:
+            safe = SettingsLoader.parse(result, path) == expected
+        except ConfigurationError:
+            safe = False
+        if not safe:
+            msg = f"Cannot edit the theme in {path or 'settings'}; set ui.theme there yourself"
+            raise ConfigurationError(msg)
+        return result
+
+    @classmethod
+    def _set(cls, lines: list[str], start: int, theme: str, setting: str) -> None:
+        """Change the theme line of the table whose keys begin at ``start``, or add one."""
+        for index in range(start, len(lines)):
+            if cls._HEADER.match(lines[index]):
+                break
+            if (found := cls._THEME.match(lines[index])) is not None:
+                lines[index] = f'{found[1]}"{theme}"{lines[index][found.end() :]}'
+                return
+        lines.insert(start, setting)
+
+    @staticmethod
+    def _replace(target: Path, text: str) -> None:
+        """Write ``target`` in one step, so a crash leaves the old or the new file."""
+        target.parent.mkdir(parents=True, exist_ok=True)
+        handle, name = tempfile.mkstemp(dir=target.parent, prefix=f"{target.name}.")
+        draft = Path(name)
+        try:
+            with os.fdopen(handle, "wb") as file:
+                file.write(text.encode("utf-8"))
+            draft.replace(target)
+        finally:
+            draft.unlink(missing_ok=True)

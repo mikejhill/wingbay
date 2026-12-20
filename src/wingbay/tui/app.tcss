@@ -55,7 +55,7 @@ DataTable:focus {
 #status {
     width: auto;
     height: 1;
-    padding: 0 2;
+    padding: 0 1;
     color: $foreground;
 }
 
@@ -173,8 +173,10 @@ ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog {
     padding-bottom: 1;
 }
 
+/* Tall enough for every row, so only the dialog scrolls. */
 #help-keys, #help-types, #help-legend, #help-pins {
     height: auto;
+    max-height: 100;
     margin: 0;
     border: none;
 }

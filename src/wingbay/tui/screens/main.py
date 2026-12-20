@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, ClassVar, Final, cast, override
 
+from rich.cells import cell_len
 from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
@@ -85,14 +86,14 @@ LOADING: Final = {
     TypeFilter.INSTALLED: "Loading installed packages…",
     TypeFilter.PINNED: "Loading pins…",
 }
-# New and All list search results, so without filter text they say how to get some.
+# Available and All list search results, so without filter text they say how to get some.
 SEARCH_PROMPT: Final = {
-    TypeFilter.NEW: "Press / and type a name to find packages that are not installed.",
-    TypeFilter.ALL: "Press / and type a name to search every package, installed or new.",
+    TypeFilter.AVAILABLE: "Press / and type a name to find packages that are not installed.",
+    TypeFilter.ALL: "Press / and type a name to search every package, installed or available.",
 }
 ONLY_QUEUED: Final = "Only queued packages show until then."
 PLACEHOLDERS: Final = {
-    TypeFilter.NEW: labels.FILTER_NEW,
+    TypeFilter.AVAILABLE: labels.FILTER_AVAILABLE,
     TypeFilter.ALL: labels.FILTER_ALL,
 }
 SEARCHING: Final = "Searching the sources…"
@@ -131,7 +132,7 @@ class MainScreen(Screen[None]):
         Binding("1", "show_type('installed')", "Installed", show=False),
         Binding("2", "show_type('upgrades')", "Upgrades", show=False),
         Binding("3", "show_type('pinned')", "Pinned", show=False),
-        Binding("4", "show_type('new')", "New", show=False),
+        Binding("4", "show_type('available')", "Available", show=False),
         Binding("5", "show_type('all')", "All", show=False),
         Binding("escape", "leave_filter", "Back", show=False),
         # Priority, so Tab switches the Type filter from the filter box too, not focus.
@@ -322,6 +323,10 @@ class MainScreen(Screen[None]):
 
     # Events
 
+    def on_resize(self, _event: events.Resize) -> None:
+        """Refit the Type filter bar's counts to the new width."""
+        self._render_types()
+
     @on(events.ScreenSuspend)
     def _left(self) -> None:
         """Drop dequeued rows once another screen opens; dialogs about a row keep them."""
@@ -456,6 +461,8 @@ class MainScreen(Screen[None]):
         self.state.replace_installed(packages)
         self.state.replace_pins(pins, pin_error)
         dropped = self.state.revalidate_queue()
+        if not self._showing:
+            return
         self._grid().loading = False
         self._show_rows(rebuild=True)
         self._load_privileges(packages, group="privileges-installed")
@@ -684,19 +691,35 @@ class MainScreen(Screen[None]):
     def _render_types(self) -> None:
         """Show the Type filter bar: each filter's key, name, and row count.
 
-        New and All count only once they list something. A click on a filter picks it.
+        Available and All count only once they list something. A click on a filter picks it.
         """
         self.query_one("#types", Static).update(self.type_bar())
 
     def type_bar(self) -> Content:
-        """The Type filter bar's text, with the current filter highlighted."""
+        """The Type filter bar's text, with the current filter highlighted.
+
+        A terminal too narrow for every count shows only the current filter's,
+        or none.
+        """
         counts = self.state.counts()
+        # Both halves of the bar have a one-cell margin at each end.
+        room = self.size.width - cell_len(self.state.summary()) - 4
+        for counted in (tuple(TypeFilter), (self.state.type,)):
+            bar = self._type_items(counts, counted)
+            if bar.cell_length <= room:
+                return bar
+        return self._type_items(counts, ())
+
+    def _type_items(
+        self, counts: dict[TypeFilter, int], counted: tuple[TypeFilter, ...]
+    ) -> Content:
+        """Every filter's key and name, with the row count of those in ``counted``."""
         parts: list[Content] = []
         for kind in TypeFilter:
             idle = kind.searches and not counts[kind] and self.state.search is Load.IDLE
             text = (
                 labels.TYPE_ITEM.format(key=kind.key, label=kind.label)
-                if idle or self.state.load is not Load.LOADED
+                if idle or self.state.load is not Load.LOADED or kind not in counted
                 else labels.TYPE_COUNTED.format(key=kind.key, label=kind.label, count=counts[kind])
             )
             style = "bold reverse $primary" if kind is self.state.type else ""
@@ -709,7 +732,7 @@ class MainScreen(Screen[None]):
         state = self.state
         if state.type is TypeFilter.PINNED and state.pin_error is not None:
             return f"Pins are unavailable: {DisplayText.clean(state.pin_error, limit=300)}"
-        if state.load is Load.FAILED and state.type is not TypeFilter.NEW:
+        if state.load is Load.FAILED and state.type is not TypeFilter.AVAILABLE:
             return state.error
         query = DisplayText.clean(state.query.strip(), limit=40)
         if state.type.searches:
@@ -722,7 +745,7 @@ class MainScreen(Screen[None]):
         return EMPTY[state.type]
 
     def _search_text(self, query: str) -> str:
-        """The New and All empty text: a prompt, progress, an error, or no match."""
+        """The Available and All empty text: a prompt, progress, an error, or no match."""
         state = self.state
         if not query:
             prompt = SEARCH_PROMPT[state.type]
@@ -732,7 +755,7 @@ class MainScreen(Screen[None]):
         if state.search is not Load.LOADED or self._searching:
             return SEARCHING
         if state.type is TypeFilter.ALL:
-            return f"No packages match “{query}”, installed or new."
+            return f"No packages match “{query}”, installed or available."
         return f"Every package in the sources that matches “{query}” is installed."
 
     def _render_empty(self) -> None:
@@ -874,8 +897,8 @@ class MainScreen(Screen[None]):
 
     @property
     def _showing(self) -> bool:
-        """False once the screen is closing and its widgets are gone."""
-        return bool(self.query("#grid"))
+        """False once the screen is closing: its widgets go one by one."""
+        return all(self.query(part) for part in ("#grid", "#empty", "#info", "#types", "#status"))
 
     def _grid(self) -> DataTable[str]:
         return self.query_one("#grid", DataTable)

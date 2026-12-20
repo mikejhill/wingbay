@@ -17,7 +17,7 @@ REVIEW_NO_BROKER: Final = "No Broker"
 REVIEW_BROKER_OUTDATED: Final = "Broker Outdated"
 
 # The bar under the package grid: the Type filter, then what is selected and queued.
-SELECTED_QUEUED: Final = "{selected} Selected  ·  {queued} Queued"
+SELECTED_QUEUED: Final = "{selected} Selected · {queued} Queued"
 TYPE_ITEM: Final = "{key} {label}"
 TYPE_COUNTED: Final = "{key} {label} ({count})"
 # Review's count per step, such as ``3 Upgrade``.
@@ -73,8 +73,8 @@ HELP_PINS: Final = "Pin Kinds"
 # Title bar and filter boxes.
 DEMO_SUBTITLE: Final = "Demo · Synthetic Packages, Nothing Changes"
 FILTER: Final = "Filter by Name or ID  (/)"
-FILTER_NEW: Final = "Type to Search for New Packages  (/)"
-FILTER_ALL: Final = "Type to Search All Packages, Installed and New  (/)"
+FILTER_AVAILABLE: Final = "Type to Search Available Packages  (/)"
+FILTER_ALL: Final = "Type to Search All Packages, Installed and Available  (/)"
 
 # CLI.
 CLI_PROMPTS: Final = "UAC Prompts Expected: {prompts}"
