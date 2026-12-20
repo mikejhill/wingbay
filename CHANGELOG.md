@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/mikejhill/wingbay/compare/v0.7.0...v0.8.0) (2026-12-20)
+
+
+### Features
+
+* warn before a run the broker cannot do ([#49](https://github.com/mikejhill/wingbay/issues/49)) ([686f97e](https://github.com/mikejhill/wingbay/commit/686f97ed4999c077fe0675a95170477d0f6f27c1))
+
+
+### Bug Fixes
+
+* build source archives in the pax format ([#50](https://github.com/mikejhill/wingbay/issues/50)) ([1f0f086](https://github.com/mikejhill/wingbay/commit/1f0f08619e2b013c41c41d005b8e77d3d64edeb3))
+
 ## [0.7.0](https://github.com/mikejhill/wingbay/compare/v0.6.0...v0.7.0) (2026-12-20)
 
 
