@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.3](https://github.com/mikejhill/wingbay/compare/v0.5.2...v0.5.3) (2026-12-20)
+
+
+### Documentation
+
+* prefer rerunning the original release run ([#43](https://github.com/mikejhill/wingbay/issues/43)) ([bcda076](https://github.com/mikejhill/wingbay/commit/bcda0764a945f926bb337197f772bb4f5a800997))
+
 ## [0.5.2](https://github.com/mikejhill/wingbay/compare/v0.5.1...v0.5.2) (2026-12-14)
 
 
