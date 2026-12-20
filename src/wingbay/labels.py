@@ -11,25 +11,24 @@ from __future__ import annotations
 
 from typing import Final
 
-# Status line and Review: the broker state.
-BROKER_READY: Final = "Broker Ready: One UAC Prompt per Run"
-BROKER_MISSING: Final = "No Broker: Admin Items Prompt One by One"
-BROKER_OUTDATED: Final = "Broker Outdated: Run 'wingbay broker install'"
-BROKER_UNSUPPORTED: Final = "Broker Unsupported Here"
+# Review: the broker state.
 REVIEW_BROKER_READY: Final = "Broker Ready"
 REVIEW_NO_BROKER: Final = "No Broker"
+REVIEW_BROKER_OUTDATED: Final = "Broker Outdated"
 
-# Status line parts on the package grid, and the Type filter tabs.
-NOTHING_SELECTED: Final = "Nothing Selected"
-SELECTED: Final = "{count} Selected"
-SELECTION: Final = "{count} {action}"
-SHOWN: Final = "{count} Shown"
-NOTHING_QUEUED: Final = "Nothing Queued"
-QUEUED: Final = "{count} Queued"
+# The bar under the package grid: the Type filter, then what is selected and queued.
+SELECTED_QUEUED: Final = "{selected} Selected  ·  {queued} Queued"
 TYPE_ITEM: Final = "{key} {label}"
 TYPE_COUNTED: Final = "{key} {label} ({count})"
+# Review's count per step, such as ``3 Upgrade``.
+SELECTION: Final = "{count} {action}"
 
-# The detail area under the grid.
+# The details dialog.
+DETAIL_ID: Final = "ID"
+DETAIL_STATE: Final = "State"
+DETAIL_INSTALLED: Final = "Installed"
+DETAIL_AVAILABLE: Final = "Available"
+DETAIL_SOURCE: Final = "Source"
 DETAIL_PUBLISHER: Final = "Publisher"
 DETAIL_HOMEPAGE: Final = "Homepage"
 DETAIL_LICENSE: Final = "License"
@@ -68,11 +67,14 @@ KEEP_PACKAGES: Final = "No, Keep Them"
 CONFIRM_UNINSTALL: Final = "Yes, Uninstall (Y)"
 HELP_KEYS: Final = "Keys"
 HELP_COLUMNS: Final = "Columns"
+HELP_TYPES: Final = "Types"
 HELP_PINS: Final = "Pin Kinds"
 
 # Title bar and filter boxes.
 DEMO_SUBTITLE: Final = "Demo · Synthetic Packages, Nothing Changes"
-FILTER: Final = "Filter or Search by Name or ID  (/)"
+FILTER: Final = "Filter by Name or ID  (/)"
+FILTER_NEW: Final = "Type to Search for New Packages  (/)"
+FILTER_ALL: Final = "Type to Search All Packages, Installed and New  (/)"
 
 # CLI.
 CLI_PROMPTS: Final = "UAC Prompts Expected: {prompts}"

@@ -72,7 +72,6 @@ async def test_rendering_300_rows_under_150_ms() -> None:
     app = make_app()
     async with app.run_test(size=(120, 36)) as pilot:
         await settle(pilot)
-        await pilot.press("3")
         screen = main_screen(app)
         assert screen.state.type is TypeFilter.INSTALLED
         assert len(screen.state.visible()) == ROWS

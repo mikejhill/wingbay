@@ -46,7 +46,7 @@ class RowState(StrEnum):
     INSTALLED = "Installed"
     PINNED = "Pinned"
     UNKNOWN_VERSION = "Unknown Version"
-    AVAILABLE = "Available"
+    NEW = "New"
     # WinGet keeps a pin for a package that is not installed: a stale pin.
     STALE_PIN = "Pin Only"
 
@@ -56,7 +56,7 @@ class RowState(StrEnum):
         if package.pinned:
             return cls.PINNED if package.is_installed else cls.STALE_PIN
         if not package.is_installed:
-            return cls.AVAILABLE
+            return cls.NEW
         if package.has_unknown_version:
             return cls.UNKNOWN_VERSION
         if package.is_upgradable:
@@ -67,11 +67,12 @@ class RowState(StrEnum):
 class TypeFilter(StrEnum):
     """The Type filter, in the order the grid offers it."""
 
-    ALL = "all"
-    UPGRADES = "upgrades"
     INSTALLED = "installed"
+    UPGRADES = "upgrades"
     PINNED = "pinned"
-    AVAILABLE = "available"
+    # Packages the sources offer that are not installed.
+    NEW = "new"
+    ALL = "all"
 
     @property
     def label(self) -> str:
@@ -83,6 +84,11 @@ class TypeFilter(StrEnum):
         """The number key that picks this filter."""
         return str(list(TypeFilter).index(self) + 1)
 
+    @property
+    def searches(self) -> bool:
+        """True for New and All, which list search results and so need filter text."""
+        return self in {TypeFilter.NEW, TypeFilter.ALL}
+
     def includes(self, package: Package) -> bool:
         """Whether a row for ``package`` belongs under this filter."""
         if self is TypeFilter.UPGRADES:
@@ -91,29 +97,22 @@ class TypeFilter(StrEnum):
             return package.is_installed
         if self is TypeFilter.PINNED:
             return package.pinned
-        if self is TypeFilter.AVAILABLE:
+        if self is TypeFilter.NEW:
             return not package.is_installed and not package.pinned
         return True
 
 
 class Hints:
-    """Status-line explanations for rows that bulk selection skips."""
+    """Short explanations for rows that bulk selection skips."""
 
-    UNKNOWN_VERSION: Final = (
-        "Unknown installed version: WinGet cannot compare versions, so A skips it; "
-        "Space still selects it."
-    )
+    UNKNOWN_VERSION: Final = "Unknown installed version: A skips it; Space still selects it."
     PIN: Final = {
-        PinKind.PINNING: "Pinned (Pinning): A skips it, and 'upgrade all' leaves it out; "
-        "u still upgrades it. P unpins it.",
-        PinKind.BLOCKING: "Pinned (Blocking): A skips it, and WinGet will not upgrade it "
-        "until you unpin it (P).",
-        PinKind.GATING: "Pinned (Gating {range}): A skips it, and WinGet will not upgrade "
-        "it past the range until you unpin it (P).",
+        PinKind.PINNING: "Pinned (Pinning): 'upgrade all' and A skip it; u still upgrades it.",
+        PinKind.BLOCKING: "Pinned (Blocking): A skips it; unpin it (P) to upgrade it.",
+        PinKind.GATING: "Pinned (Gating {range}): A skips it; unpin it (P) to upgrade past "
+        "the range.",
     }
-    STALE_PIN: Final = (
-        "Pin only: WinGet keeps a pin for a package that is not installed. Only P (unpin) applies."
-    )
+    STALE_PIN: Final = "Pinned but not installed: only P (unpin) applies."
 
     @classmethod
     def of(cls, package: Package, pin: Pin | None) -> str | None:
@@ -174,7 +173,7 @@ class Rules:
 
     @staticmethod
     def primary(package: Package) -> Action | None:
-        """The row's main action: upgrade with an update, install when available."""
+        """The row's main action: upgrade with an update, install when new."""
         if package.is_upgradable:
             return Action.UPGRADE
         if package.is_installed:
@@ -186,11 +185,16 @@ class Rules:
 
 @dataclass(slots=True)
 class Queued:
-    """What one key press did to the queue: rows it queued, dequeued, and skipped."""
+    """What one key press did to the queue: rows it queued, replaced steps on, and skipped."""
 
     step: Step
     added: list[Package] = field(default_factory=list[Package])
+    # Queued rows that had an earlier, contradicting step, which this one replaced.
+    replaced: list[Package] = field(default_factory=list[Package])
+    # Rows the step was dequeued from, because every target had it, and how many
+    # of them lost another step that needed it.
     removed: list[Package] = field(default_factory=list[Package])
+    followed: int = 0
     split: Split = field(default_factory=Split)
 
     def message(self) -> str:
@@ -200,9 +204,14 @@ class Queued:
         if self.added:
             parts.append(f"Queued {name} for {labels.counted(len(self.added), 'package').lower()}.")
         if self.removed:
-            parts.append(
-                f"Dequeued {name} for {labels.counted(len(self.removed), 'package').lower()}."
-            )
+            count = labels.counted(len(self.removed), "package").lower()
+            parts.append(f"Dequeued {name} for {count}.")
+        if self.followed:
+            count = labels.counted(self.followed, "package").lower()
+            parts.append(f"This also dequeued a step that needed it for {count}.")
+        if self.replaced:
+            count = labels.counted(len(self.replaced), "package").lower()
+            parts.append(f"This replaced an earlier step for {count}.")
         note = self.split.note(self.step.value)
         return " ".join([*parts, note] if note else parts)
 
@@ -215,7 +224,7 @@ class GridState:
     # Search results that are not installed, plus selected results of earlier searches.
     found: list[Package] = field(default_factory=list[Package])
     pins: list[Pin] = field(default_factory=list[Pin])
-    type: TypeFilter = TypeFilter.ALL
+    type: TypeFilter = TypeFilter.INSTALLED
     query: str = ""
     selection: Selection = field(default_factory=Selection)
     load: Load = Load.IDLE
@@ -235,6 +244,8 @@ class GridState:
     latest_query: str = ""
     # Changes queued across packages, run together from Review.
     queue: ActionQueue = field(default_factory=ActionQueue)
+    # Rows dequeued under New or All, which stay listed until the user moves on.
+    dequeued: set[str] = field(default_factory=set[str])
     # Search rows whose Available version is still loading.
     versions_pending: set[str] = field(default_factory=set[str])
     # What each package is, by id, or the note shown when it cannot be read.
@@ -359,13 +370,32 @@ class GridState:
         return [*self.installed, *orphans, *found]
 
     def visible(self) -> list[Package]:
-        """Rows matching the Type filter and the text filter, in row order."""
-        return [p for p in self.rows() if self.type.includes(p) and self._matches(p)]
+        """Rows the Type filter and the text filter show, in row order."""
+        return [p for p in self.rows() if self._shows(self.type, p)]
 
     def counts(self) -> dict[TypeFilter, int]:
-        """How many rows match the text filter under each Type filter."""
-        matching = [p for p in self.rows() if self._matches(p)]
-        return {kind: sum(1 for p in matching if kind.includes(p)) for kind in TypeFilter}
+        """How many rows each Type filter shows with the current text filter."""
+        rows = self.rows()
+        return {kind: sum(1 for p in rows if self._shows(kind, p)) for kind in TypeFilter}
+
+    @property
+    def needs_text(self) -> bool:
+        """True when the Type filter lists search results and there is no filter text."""
+        return self.type.searches and not self.query.strip()
+
+    def _shows(self, kind: TypeFilter, package: Package) -> bool:
+        """Whether ``kind`` lists ``package``.
+
+        New and All list what matches the filter text, so nothing without text,
+        plus every queued row they include, so the queue is always in view there.
+        A row just dequeued stays until the user moves on, so it can be queued again.
+        """
+        if not kind.includes(package):
+            return False
+        if not kind.searches:
+            return self._matches(package)
+        kept = package.id in self.queue or package.id in self.dequeued
+        return kept or (bool(self.query.strip()) and self._matches(package))
 
     def _matches(self, package: Package) -> bool:
         """Whether ``package`` matches the text filter.
@@ -387,8 +417,10 @@ class GridState:
         self.selection.retain(p.id for p in self.rows())
 
     def _kept(self, package: Package) -> bool:
-        """Whether a search row outlives its search: it is selected or queued."""
-        return package.id in self.selection or package.id in self.queue
+        """Whether a search row outlives its search: it is selected, queued, or just dequeued."""
+        return (
+            package.id in self.selection or package.id in self.queue or package.id in self.dequeued
+        )
 
     # Cells
 
@@ -446,60 +478,73 @@ class GridState:
             return chosen
         return [highlighted] if highlighted is not None else []
 
-    def toggle_step(
+    def queue_step(
         self, step: Step, packages: Sequence[Package], request: PinRequest | None = None
     ) -> Queued:
-        """Queue ``step`` for each package, or dequeue it where it is queued already.
+        """Queue ``step`` for each package, or dequeue it when every one has it.
 
-        Rows the step does not fit are skipped with the reason. A pin step
-        needs ``request`` for the kind; each package gets its own copy.
+        Queueing replaces the steps it contradicts, and a package that already
+        has the step keeps it. Rows the step does not fit are skipped with the
+        reason. A pin step needs ``request`` for the kind; each package gets its
+        own copy.
         """
         queued = Queued(step)
-        for package in packages:
-            pin = self.pin_of(package)
-            if self.queue.has(package.id, step):
-                self.queue.remove(package.id, step, pin)
+        if self.all_have(step, packages):
+            for package in packages:
+                gone = self.queue.remove(package.id, step, self.pin_of(package))
+                queued.followed += len(gone) > 1
                 queued.removed.append(package)
                 queued.split.chosen.append(package)
-                continue
+            self._remember(packages)
+            return queued
+        for package in packages:
+            before = self.queue.steps(package.id)
             mine = None if request is None else replace(request, package=package)
-            reason = self.queue.add(step, package, pin, mine)
-            if reason is None:
-                queued.added.append(package)
-                queued.split.chosen.append(package)
-            else:
+            reason = self.queue.add(step, package, self.pin_of(package), mine)
+            if reason is not None:
                 queued.split.skipped.append(Skip(package, reason))
+                continue
+            queued.added.append(package)
+            queued.split.chosen.append(package)
+            if set(before) - set(self.queue.steps(package.id)):
+                queued.replaced.append(package)
         return queued
 
-    def eligible(self, step: Step, packages: Sequence[Package]) -> tuple[list[Package], Split]:
-        """Rows with ``step`` queued already, and a split of the rest by whether it fits."""
-        queued = [p for p in packages if self.queue.has(p.id, step)]
+    def all_have(self, step: Step, packages: Sequence[Package]) -> bool:
+        """True when every one of ``packages`` has ``step`` queued, so its key dequeues it."""
+        return bool(packages) and all(step in self.queue.steps(p.id) for p in packages)
+
+    def eligible(self, step: Step, packages: Sequence[Package]) -> Split:
+        """Split ``packages`` by whether ``step`` fits them."""
         split = Split()
         for package in packages:
-            if package in queued:
-                continue
             reason = self.queue.reason(step, package, self.pin_of(package))
             if reason is None:
                 split.chosen.append(package)
             else:
                 split.skipped.append(Skip(package, reason))
-        return queued, split
+        return split
 
     def dequeue(self, packages: Sequence[Package]) -> int:
         """Dequeue everything queued for ``packages``; return how many steps went."""
-        return sum(len(self.queue.remove(p.id)) for p in packages)
+        count = sum(len(self.queue.remove(p.id)) for p in packages)
+        self._remember(packages)
+        return count
+
+    def _remember(self, packages: Sequence[Package]) -> None:
+        """Keep dequeued rows listed under New and All until :meth:`forget_dequeued`."""
+        if self.type.searches:
+            self.dequeued.update(p.id for p in packages if p.id not in self.queue)
+
+    def forget_dequeued(self) -> None:
+        """Let dequeued rows leave New and All: the user has moved on."""
+        self.dequeued.clear()
 
     def revalidate_queue(self) -> list[tuple[Package, Step]]:
         """Check the queue against fresh rows after a refresh; return the steps dropped."""
         rows = {p.id: p for p in self.rows()}
         return self.queue.revalidate(rows.get, self.pin_of)
 
-    def queue_summary(self) -> str:
-        """Short text such as ``3 Queued``."""
-        count = len(self.queue)
-        return labels.QUEUED.format(count=count) if count else labels.NOTHING_QUEUED
-
     def summary(self) -> str:
-        """Short text such as ``3 Selected``."""
-        count = len(self.selection)
-        return labels.SELECTED.format(count=count) if count else labels.NOTHING_SELECTED
+        """What is selected and queued, such as ``3 Selected  ·  33 Queued``."""
+        return labels.SELECTED_QUEUED.format(selected=len(self.selection), queued=len(self.queue))

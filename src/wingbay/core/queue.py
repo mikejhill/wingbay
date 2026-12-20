@@ -1,9 +1,10 @@
 """The action queue: changes queued across packages, the rules they meet, and their order.
 
 A package holds at most one package action (install, upgrade, or uninstall)
-and at most one pin change (pin or unpin). Contradictions are refused when
-they are queued, and again when the queue becomes a plan, so the run order
-of ADR-0016 (unpin, uninstall, install, upgrade, pin) can always hold.
+and at most one pin change (pin or unpin). The newest step wins: queueing one
+replaces whatever it contradicts, so the run order of ADR-0016 (unpin,
+uninstall, install, upgrade, pin) can always hold. A queue that becomes a plan
+is checked again.
 """
 
 from __future__ import annotations
@@ -25,11 +26,6 @@ NO_SOURCE: Final = "no source to install from"
 NOT_PINNED: Final = "not pinned"
 PIN_REFUSES: Final = "{kind} pin; queue an unpin (P) first"
 STALE_PIN: Final = "pinned but not installed; only an unpin (P) applies"
-QUEUED_OTHER: Final = "already queued to {action}"
-PIN_QUEUED: Final = "a pin is queued"
-UNPIN_QUEUED: Final = "an unpin is queued"
-UNINSTALL_QUEUED: Final = "queued to uninstall; a removed package keeps no pin"
-PIN_WITH_UNINSTALL: Final = "a pin is queued; a removed package keeps no pin"
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,17 +67,23 @@ class QueueEntry:
         """True when nothing is queued."""
         return not self.steps
 
-    def without(self, step: Step) -> QueueEntry:
-        """This entry with ``step`` dequeued."""
-        if step is Step.PIN:
-            return replace(self, pin=None)
+    def replacing(self, step: Step) -> QueueEntry:
+        """This entry without the steps that queueing ``step`` replaces.
+
+        A package action replaces the package action, and a pin change the pin
+        change. A removed package keeps no pin, so an uninstall also replaces a
+        pin, and a pin an uninstall.
+        """
         if step is Step.UNPIN:
-            return replace(self, unpin=None)
-        return replace(self, action=None) if step.action is self.action else self
+            return replace(self, pin=None)
+        if step is Step.PIN:
+            action = None if self.action is Action.UNINSTALL else self.action
+            return replace(self, action=action, unpin=None)
+        return replace(self, action=None, pin=None if step is Step.UNINSTALL else self.pin)
 
 
 class QueueRules:
-    """Whether a step may join what a package already has queued."""
+    """Whether a step fits a package, given its state and what it has queued."""
 
     @classmethod
     def reason(
@@ -96,21 +98,18 @@ class QueueRules:
         if step is Step.PIN:
             return cls._pin(package, queued)
         if step is Step.UNPIN:
-            return cls._unpin(package, pin, queued)
-        action = step.action
-        if queued.action is not None and queued.action is not action:
-            return QUEUED_OTHER.format(action=queued.action.value)
+            return NOT_PINNED if pin is None and not package.pinned else None
         if step is Step.UPGRADE:
             return cls._upgrade(package, pin, queued)
         if step is Step.UNINSTALL:
-            return cls._uninstall(package, queued)
+            return cls._uninstall(package)
         return cls._install(package)
 
     @staticmethod
-    def _uninstall(package: Package, queued: QueueEntry) -> str | None:
-        if not package.is_installed:
-            return STALE_PIN if package.pinned else NOT_INSTALLED
-        return PIN_WITH_UNINSTALL if queued.pin is not None else None
+    def _uninstall(package: Package) -> str | None:
+        if package.is_installed:
+            return None
+        return STALE_PIN if package.pinned else NOT_INSTALLED
 
     @staticmethod
     def _upgrade(package: Package, pin: Pin | None, queued: QueueEntry) -> str | None:
@@ -133,21 +132,11 @@ class QueueRules:
 
     @staticmethod
     def _pin(package: Package, queued: QueueEntry) -> str | None:
-        if queued.action is Action.UNINSTALL:
-            return UNINSTALL_QUEUED
-        if queued.unpin is not None:
-            return UNPIN_QUEUED
-        if not package.is_installed and package.pinned:
+        if package.is_installed:
+            return None
+        if package.pinned:
             return STALE_PIN
-        if not package.is_installed and queued.action is not Action.INSTALL:
-            return NOT_INSTALLED
-        return None
-
-    @staticmethod
-    def _unpin(package: Package, pin: Pin | None, queued: QueueEntry) -> str | None:
-        if pin is None and not package.pinned:
-            return NOT_PINNED
-        return PIN_QUEUED if queued.pin is not None else None
+        return None if queued.action is Action.INSTALL else NOT_INSTALLED
 
 
 class ActionQueue:
@@ -177,10 +166,6 @@ class ActionQueue:
         entry = self._entries.get(package_id)
         return () if entry is None else entry.steps
 
-    def has(self, package_id: str, step: Step) -> bool:
-        """True when ``step`` is queued for ``package_id``."""
-        return step in self.steps(package_id)
-
     def reason(self, step: Step, package: Package, pin: Pin | None) -> str | None:
         """Why ``step`` cannot join what ``package`` has queued, or None."""
         return QueueRules.reason(step, package, pin, self._entries.get(package.id))
@@ -190,6 +175,10 @@ class ActionQueue:
     ) -> str | None:
         """Queue ``step`` for ``package``; return why it was refused, or None.
 
+        The step replaces whatever it contradicts (see :meth:`QueueEntry.replacing`),
+        and queueing a step again leaves it queued. Replacing an unpin also
+        drops an upgrade that only the unpin allowed.
+
         Raises:
             ValueError: If a pin step comes without a request, or an unpin
                 without a pin to remove.
@@ -197,7 +186,7 @@ class ActionQueue:
         reason = self.reason(step, package, pin)
         if reason is not None:
             return reason
-        entry = self._entries.get(package.id) or QueueEntry(package)
+        entry = (self._entries.get(package.id) or QueueEntry(package)).replacing(step)
         if step is Step.PIN:
             if request is None:
                 msg = "A pin step needs a pin request"
@@ -207,33 +196,33 @@ class ActionQueue:
             entry = replace(entry, package=package, unpin=pin or Pin(package.id, PinKind.PINNING))
         else:
             entry = replace(entry, package=package, action=step.action)
+        if (
+            entry.action is Action.UPGRADE
+            and QueueRules.reason(Step.UPGRADE, package, pin, entry) is not None
+        ):
+            entry = replace(entry, action=None)
         self._entries[package.id] = entry
         return None
 
     def remove(
         self, package_id: str, step: Step | None = None, pin: Pin | None = None
-    ) -> list[Step]:
+    ) -> tuple[Step, ...]:
         """Dequeue ``step`` (or everything) for ``package_id``; return every step removed.
 
-        Removing an unpin also removes an upgrade that only its unpin allowed.
+        Steps that only worked with ``step`` go too: an upgrade its unpin
+        allowed, or a pin on a package its install would add.
         """
         entry = self._entries.get(package_id)
-        if entry is None:
-            return []
-        if step is None:
-            del self._entries[package_id]
-            return list(entry.steps)
-        if step not in entry.steps:
-            return []
-        rest = entry.without(step)
-        removed = [step]
-        if step is Step.UNPIN and rest.action is Action.UPGRADE:
-            alone = replace(rest, action=None)
-            if QueueRules.reason(Step.UPGRADE, rest.package, pin, alone) is not None:
-                rest = alone
-                removed.append(Step.UPGRADE)
-        self._store(rest)
-        return removed
+        if entry is None or (step is not None and step not in entry.steps):
+            return ()
+        kept = QueueEntry(entry.package)
+        if step is not None:
+            for other in entry.steps:
+                fits = QueueRules.reason(other, entry.package, pin, kept) is None
+                if other is not step and fits:
+                    kept = self._with(kept, entry, other)
+        self._store(kept)
+        return tuple(s for s in entry.steps if s not in kept.steps)
 
     def clear(self) -> None:
         """Dequeue everything."""

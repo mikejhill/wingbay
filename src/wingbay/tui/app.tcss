@@ -25,23 +25,43 @@ DataTable:focus {
     border: round $primary;
 }
 
-#details {
-    height: 2;
+#info {
+    height: 1;
     padding: 0 2;
     color: $foreground;
     text-wrap: nowrap;
     text-overflow: ellipsis;
 }
 
+/* One bar: the Type filter on the left, what is selected and queued on the right. */
+#bar {
+    height: 1;
+    background: $surface;
+}
+
 #types {
+    width: 1fr;
     height: 1;
     padding: 0 1;
-    background: $surface;
     color: $text-muted;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
     link-style: none;
     link-color: $text-muted;
     link-background: $surface 0%;
     link-style-hover: bold;
+}
+
+#status {
+    width: auto;
+    height: 1;
+    padding: 0 2;
+    color: $foreground;
+}
+
+/* Notifications stay above the package line, the bar, and the footer. */
+ToastRack {
+    margin-bottom: 3;
 }
 
 .empty {
@@ -49,7 +69,7 @@ DataTable:focus {
     padding: 1 2;
 }
 
-#status, #run-status, #review-summary, #summary-headline {
+#run-status, #review-summary, #summary-headline {
     height: auto;
     padding: 0 2;
     background: $panel;
@@ -103,7 +123,7 @@ DataTable:focus {
     color: $warning;
 }
 
-ConfirmUninstall, HelpScreen, PinDialog {
+ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog {
     align: center middle;
     background: $background 60%;
 }
@@ -138,7 +158,7 @@ ConfirmUninstall, HelpScreen, PinDialog {
     margin-left: 2;
 }
 
-#help-dialog {
+#help-dialog, #details-dialog {
     width: 96;
     max-width: 96%;
     height: auto;
@@ -148,18 +168,18 @@ ConfirmUninstall, HelpScreen, PinDialog {
     padding: 1 2;
 }
 
-#help-title {
+#help-title, #details-title {
     text-style: bold;
     padding-bottom: 1;
 }
 
-#help-keys, #help-legend, #help-pins {
+#help-keys, #help-types, #help-legend, #help-pins {
     height: auto;
     margin: 0;
     border: none;
 }
 
-#help-legend-title, #help-pins-title {
+#help-types-title, #help-legend-title, #help-pins-title {
     text-style: bold;
     padding-top: 1;
 }
@@ -168,7 +188,7 @@ ConfirmUninstall, HelpScreen, PinDialog {
     padding-top: 1;
 }
 
-#help-hint {
+#help-hint, #details-hint {
     color: $text-muted;
     padding-top: 1;
 }
@@ -190,6 +210,7 @@ ConfirmUninstall, HelpScreen, PinDialog {
 }
 
 .-theme-wingbay-black #help-keys,
+.-theme-wingbay-black #help-types,
 .-theme-wingbay-black #help-legend,
 .-theme-wingbay-black #help-pins {
     background: $surface;

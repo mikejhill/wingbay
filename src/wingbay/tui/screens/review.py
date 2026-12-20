@@ -11,6 +11,7 @@ from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Static
 
 from wingbay import labels
+from wingbay.core.ports import BrokerState
 from wingbay.core.service import Proposal
 from wingbay.exceptions import PlanError
 from wingbay.models import RUN_ORDER, DisplayText, PlanItem, Route, Step
@@ -24,7 +25,12 @@ if TYPE_CHECKING:
 COLUMNS: Final = (("#", "seq"), ("Action", "action"), ("Package", "package"),
                   ("Version", "version"), ("Route", "route"), ("Why", "why"))  # fmt: skip
 
-
+BROKER: Final = {
+    BrokerState.READY: labels.REVIEW_BROKER_READY,
+    BrokerState.NOT_INSTALLED: labels.REVIEW_NO_BROKER,
+    BrokerState.HASH_MISMATCH: labels.REVIEW_BROKER_OUTDATED,
+    BrokerState.UNSUPPORTED: labels.REVIEW_NO_BROKER,
+}
 # The Why cell of a pin change.
 UNPIN_WHY: Final = "Removes the {detail} pin before the other steps"
 PIN_WHY: Final = "Pins as {detail} after the package's other steps"
@@ -174,13 +180,12 @@ class ReviewScreen(Screen[Proposal | None]):
             for step in RUN_ORDER
             if step in steps
         )
-        ready = self.proposal.broker_ready
         self.query_one("#review-summary", Static).update(
             labels.REVIEW_SUMMARY.format(
                 items=labels.counted(len(rows), "Step"),
                 counts=counts,
                 prompts=self.proposal.expected_prompts,
-                broker=labels.REVIEW_BROKER_READY if ready else labels.REVIEW_NO_BROKER,
+                broker=BROKER[self.proposal.broker],
             )
         )
         notes = [self.skipped] if self.skipped else []

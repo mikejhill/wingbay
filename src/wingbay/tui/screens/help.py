@@ -18,14 +18,19 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("Space", "Select or deselect the highlighted package"),
         ("A / N", "Select all or none; pinned and unknown versions stay out of A"),
         ("U", "Queue an upgrade for the selection, or the highlighted row"),
-        ("I", "Queue an install (rows that are available, not installed)"),
+        ("I", "Queue an install (new packages)"),
         ("R", "Queue an uninstall (installed rows; Review asks first)"),
         ("p", "Queue a pin; a dialog asks for its kind"),
         ("P", "Queue an unpin"),
-        ("X / Backspace", "Dequeue everything queued for the selection or row"),
+        (
+            "X / Backspace",
+            "Dequeue everything queued for the selection or row",
+        ),
+        ("Same key again", "Dequeue that step, when every selected row has it"),
         ("Enter", "Review the queue in run order, then run it"),
-        ("1 / 2 / 3 / 4 / 5", "Type: All, Upgrades, Installed, Pinned, Available"),
+        ("1 / 2 / 3 / 4 / 5", "Type: Installed, Upgrades, Pinned, New, All"),
         ("Tab / Shift+Tab", "Next or previous type"),
+        ("D", "Details: the full description, publisher, homepage, and license"),
         ("/", "Filter by name or ID; a pause or Enter also searches the sources"),
         ("Up / Down", "From the filter, move into the grid one row"),
         ("Escape", "Leave the filter box"),
@@ -56,6 +61,14 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("Escape / Enter", "Back to the summary"),
     ],
 }
+# What each Type filter lists, under the keys on the main screen's help.
+TYPES: Final = [
+    ("Installed", "Every installed package"),
+    ("Upgrades", "Installed packages with a newer version"),
+    ("Pinned", "Every pin"),
+    ("New", "Packages you do not have that match the filter text"),
+    ("All", "Installed and new packages that match the filter text"),
+]
 LEGEND: Final[dict[str, list[tuple[str, str]]]] = {
     "MainScreen": [
         ("■", "Selected"),
@@ -63,7 +76,7 @@ LEGEND: Final[dict[str, list[tuple[str, str]]]] = {
         ("Installed", "State: installed and up to date"),
         ("Pinned", "State: pinned in WinGet; A skips it; Available shows any update"),
         ("Unknown Version", "State: WinGet cannot read the installed version; A skips it"),
-        ("Available", "State: found in the sources by the text filter's search"),
+        ("New", "State: not installed; found in the sources by the text filter's search"),
         ("Pin Only", "State: WinGet keeps a pin for a package that is not installed; unpin it"),
         ("Queue", "Changes queued for the row, in run order, such as Unpin, Upgrade"),
         ("Admin", "The row's main action needs administrator rights"),
@@ -104,6 +117,12 @@ class HelpScreen(ModalScreen[None]):
             table.can_focus = False
             yield table
             if self.screen_name in LEGEND:
+                yield Static(labels.HELP_TYPES, id="help-types-title")
+                types: DataTable[str] = DataTable(
+                    id="help-types", cursor_type="none", show_header=False
+                )
+                types.can_focus = False
+                yield types
                 yield Static(labels.HELP_COLUMNS, id="help-legend-title")
                 legend: DataTable[str] = DataTable(
                     id="help-legend", cursor_type="none", show_header=False
@@ -126,6 +145,10 @@ class HelpScreen(ModalScreen[None]):
         for key, does in [*KEYS.get(self.screen_name, []), *GLOBAL]:
             table.add_row(key, does)
         if self.screen_name in LEGEND:
+            types = self.query_one("#help-types", DataTable)
+            types.add_columns("Type", "Lists")
+            for kind, lists in TYPES:
+                types.add_row(kind, lists)
             legend = self.query_one("#help-legend", DataTable)
             legend.add_columns("Text", "Means")
             for text, means in LEGEND[self.screen_name]:

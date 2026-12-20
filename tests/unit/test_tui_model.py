@@ -43,7 +43,7 @@ def test_row_state_lets_a_pin_and_an_unknown_version_win_over_an_update() -> Non
         RowState.INSTALLED,
         RowState.PINNED,
         RowState.UNKNOWN_VERSION,
-        RowState.AVAILABLE,
+        RowState.NEW,
         RowState.STALE_PIN,
     ]
 
@@ -53,12 +53,13 @@ def test_type_filters_come_in_order_and_pick_their_rows() -> None:
     picked = {kind.label: [p.name for p in rows if kind.includes(p)] for kind in TypeFilter}
 
     assert picked == {
-        "All": ["Widget", "Gadget", "Pinned", "Tool", "Contoso.Gone"],
-        "Upgrades": ["Widget", "Pinned"],
         "Installed": ["Widget", "Gadget", "Pinned"],
+        "Upgrades": ["Widget", "Pinned"],
         "Pinned": ["Pinned", "Contoso.Gone"],
-        "Available": ["Tool"],
+        "New": ["Tool"],
+        "All": ["Widget", "Gadget", "Pinned", "Tool", "Contoso.Gone"],
     }
+    assert list(picked) == ["Installed", "Upgrades", "Pinned", "New", "All"]
     assert [kind.key for kind in TypeFilter] == ["1", "2", "3", "4", "5"]
 
 
@@ -82,12 +83,38 @@ def test_search_results_join_after_installed_rows_without_duplicates() -> None:
     assert state.replace_found("o", [package("Contoso.Widget", installed=None), FOUND])
 
     assert [p.id for p in state.rows()] == [WIDGET.id, FOUND.id]
-    assert state.counts()[TypeFilter.AVAILABLE] == 1
-    assert state.counts()[TypeFilter.ALL] == 2, "All includes Available rows"
+    assert state.counts()[TypeFilter.NEW] == 1
+    assert state.counts()[TypeFilter.ALL] == 2, "All is installed plus new"
+
+
+def test_new_and_all_need_filter_text_but_always_show_the_queue() -> None:
+    state = grid(WIDGET, GADGET)
+    state.query = "tool"
+    state.replace_found("tool", [FOUND])
+    state.queue_step(Step.INSTALL, [FOUND])
+    state.queue_step(Step.UPGRADE, [WIDGET])
+
+    state.type = TypeFilter.ALL
+    assert state.visible() == [WIDGET, FOUND], "a queued row shows though it does not match"
+    state.query = ""
+    state.clear_search()
+    assert state.needs_text
+    assert state.visible() == [WIDGET, FOUND], "without text, only the queue"
+    state.type = TypeFilter.NEW
+    assert state.visible() == [FOUND]
+
+    state.dequeue([FOUND])
+    assert state.visible() == [FOUND], "a dequeued row stays, so it can be queued again"
+    state.forget_dequeued()
+    assert state.visible() == [], "and leaves once the user moves on"
+    state.type = TypeFilter.INSTALLED
+    assert not state.needs_text
+    assert state.visible() == [WIDGET, GADGET]
 
 
 def test_results_of_the_current_search_match_even_without_the_text() -> None:
     state = grid()
+    state.type = TypeFilter.NEW
     state.query = "tool-moniker"
 
     state.replace_found("tool-moniker", [FOUND])
@@ -117,6 +144,8 @@ def test_a_new_search_keeps_selected_results() -> None:
     assert FOUND in state.rows()
     assert state.visible() == []
 
+    state.type = TypeFilter.ALL
+    assert state.visible() == []
     state.query = ""
     state.clear_search()
     assert state.search is Load.IDLE
@@ -162,7 +191,7 @@ def test_refresh_drops_vanished_selections() -> None:
 
     state.replace_installed([WIDGET])
 
-    assert state.summary() == "Nothing Selected"
+    assert state.summary() == "0 Selected  ·  0 Queued"
 
 
 @pytest.mark.parametrize(
@@ -178,22 +207,52 @@ def test_queueing_keeps_rows_the_step_fits(
 ) -> None:
     state = grid(WIDGET, GADGET)
 
-    queued = state.toggle_step(step, [WIDGET, GADGET, FOUND])
+    queued = state.queue_step(step, [WIDGET, GADGET, FOUND])
 
     assert [p.name for p in queued.added] == chosen
     assert [s.reason for s in queued.split.skipped] == reasons
-    assert all(state.queue.has(p.id, step) for p in queued.added)
+    assert all(state.queue.steps(p.id) == (step,) for p in queued.added)
 
 
-def test_the_same_key_again_dequeues() -> None:
-    state = grid(WIDGET)
-    state.toggle_step(Step.UPGRADE, [WIDGET])
+def test_a_step_some_rows_have_is_queued_on_all() -> None:
+    state = grid(WIDGET, PINNED)
+    state.queue_step(Step.UPGRADE, [WIDGET])
 
-    queued = state.toggle_step(Step.UPGRADE, [WIDGET])
+    queued = state.queue_step(Step.UPGRADE, [WIDGET, PINNED])
 
-    assert queued.removed == [WIDGET]
-    assert len(state.queue) == 0
+    assert queued.added == [WIDGET, PINNED]
+    assert queued.replaced == []
+    assert len(state.queue) == 2
+    assert queued.message() == "Queued Upgrade for 2 packages."
+
+
+def test_a_step_every_row_has_is_dequeued() -> None:
+    state = grid(WIDGET, PINNED)
+    state.replace_pins([Pin(PINNED.id, PinKind.BLOCKING, "winget")], None)
+    state.queue_step(Step.UPGRADE, [WIDGET])
+
+    queued = state.queue_step(Step.UPGRADE, [WIDGET])
+    assert (queued.removed, len(state.queue)) == ([WIDGET], 0)
     assert queued.message() == "Dequeued Upgrade for 1 package."
+
+    state.queue_step(Step.UNPIN, [PINNED])
+    state.queue_step(Step.UPGRADE, [PINNED])
+    assert state.queue_step(Step.UNPIN, [PINNED]).message() == (
+        "Dequeued Unpin for 1 package. This also dequeued a step that needed it for 1 package."
+    )
+    assert len(state.queue) == 0
+
+
+def test_a_new_action_replaces_the_queued_one_and_says_so() -> None:
+    state = grid(WIDGET, GADGET)
+    state.queue_step(Step.UPGRADE, [WIDGET])
+
+    queued = state.queue_step(Step.UNINSTALL, [WIDGET, GADGET])
+
+    assert state.queued(WIDGET) == "Uninstall"
+    assert queued.message() == (
+        "Queued Uninstall for 2 packages. This replaced an earlier step for 1 package."
+    )
 
 
 def test_a_stale_pin_only_takes_an_unpin() -> None:
@@ -202,16 +261,16 @@ def test_a_stale_pin_only_takes_an_unpin() -> None:
     gone = state.rows()[0]
 
     for step in (Step.UPGRADE, Step.INSTALL, Step.UNINSTALL, Step.PIN):
-        assert state.toggle_step(step, [gone]).added == [], step
-    assert state.toggle_step(Step.UNPIN, [gone]).added == [gone]
+        assert state.queue_step(step, [gone]).added == [], step
+    assert state.queue_step(Step.UNPIN, [gone]).added == [gone]
     assert state.queue.unpins()[0].kind is PinKind.BLOCKING
-    assert "Only P (unpin) applies" in (Hints.of(gone, state.pin_of(gone)) or "")
+    assert "only P (unpin) applies" in (Hints.of(gone, state.pin_of(gone)) or "")
 
 
 def test_install_needs_a_source() -> None:
     local = package("Contoso.Local", installed=None, source=None)
 
-    assert grid().toggle_step(Step.INSTALL, [local]).split.skipped[0].reason == (
+    assert grid().queue_step(Step.INSTALL, [local]).split.skipped[0].reason == (
         "no source to install from"
     )
     assert Rules.primary(local) is None
@@ -227,42 +286,45 @@ def test_only_a_pinning_pin_allows_an_upgrade_without_an_unpin(
     state = grid(PINNED)
     state.replace_pins([Pin(PINNED.id, kind)], None)
 
-    queued = state.toggle_step(Step.UPGRADE, [PINNED])
+    queued = state.queue_step(Step.UPGRADE, [PINNED])
 
     assert (queued.added == []) is refused
     if refused:
         assert queued.split.skipped[0].reason == f"{kind.label} pin; queue an unpin (P) first"
-        state.toggle_step(Step.UNPIN, [PINNED])
-        assert state.toggle_step(Step.UPGRADE, [PINNED]).added == [PINNED], "unpin runs first"
+        state.queue_step(Step.UNPIN, [PINNED])
+        assert state.queue_step(Step.UPGRADE, [PINNED]).added == [PINNED], "unpin runs first"
 
 
 def test_note_groups_reasons_and_counts_the_rest() -> None:
     many = [package(f"Contoso.App{i}", name=f"App {i}", available=None) for i in range(5)]
-    queued = grid(*many).toggle_step(Step.UPGRADE, many)
+    queued = grid(*many).queue_step(Step.UPGRADE, many)
 
     assert queued.message() == ("Nothing to upgrade: App 0, App 1, App 2 and 2 more (up to date).")
-    assert grid().toggle_step(Step.UPGRADE, []).message() == ""
+    assert grid().queue_step(Step.UPGRADE, []).message() == ""
 
 
 def test_pins_need_a_request_and_are_dequeued_by_x() -> None:
     state = grid(WIDGET, PINNED)
     state.replace_pins([Pin(PINNED.id, PinKind.GATING, "winget", "1.*")], None)
 
-    queued, split = state.eligible(Step.PIN, [WIDGET, FOUND])
-    assert (queued, [p.name for p in split.chosen]) == ([], ["Widget"])
-    state.toggle_step(Step.PIN, [WIDGET], PinRequest(WIDGET, PinKind.BLOCKING))
+    split = state.eligible(Step.PIN, [WIDGET, FOUND])
+    assert [p.name for p in split.chosen] == ["Widget"]
+    assert [s.reason for s in split.skipped] == ["not installed"]
+    state.queue_step(Step.PIN, [WIDGET], PinRequest(WIDGET, PinKind.BLOCKING))
     assert state.queue.pins()[0].kind is PinKind.BLOCKING
-    assert state.eligible(Step.PIN, [WIDGET])[0] == [WIDGET]
-    assert state.toggle_step(Step.UNPIN, [WIDGET]).split.skipped[0].reason == "not pinned"
+    both = [WIDGET, PINNED]
+    state.queue_step(Step.PIN, both, PinRequest(WIDGET, PinKind.PINNING))
+    assert {p.kind for p in state.queue.pins()} == {PinKind.PINNING}, "the newest pin wins"
+    assert state.queue_step(Step.UNPIN, [WIDGET]).split.skipped[0].reason == "not pinned"
     result = state.dequeue([WIDGET, PINNED])
-    assert result == 1
-    assert state.queue_summary() == "Nothing Queued"
+    assert result == 2
+    assert len(state.queue) == 0
 
 
 def test_refresh_drops_queued_steps_that_no_longer_apply() -> None:
     state = grid(WIDGET, GADGET)
-    state.toggle_step(Step.UPGRADE, [WIDGET])
-    state.toggle_step(Step.UNINSTALL, [GADGET])
+    state.queue_step(Step.UPGRADE, [WIDGET])
+    state.queue_step(Step.UNINSTALL, [GADGET])
 
     state.replace_installed([replace(WIDGET, available_version=None), GADGET])
     dropped = state.revalidate_queue()
@@ -287,6 +349,7 @@ def test_search_versions_fill_in_and_stale_ones_drop() -> None:
 
 def test_network_results_join_the_current_search_only() -> None:
     state = grid()
+    state.type = TypeFilter.NEW
     state.query = "tool"
     state.replace_found("tool", [FOUND])
     remote = package("Fabrikam.ToolStore", installed=None, source="msstore")
@@ -303,7 +366,7 @@ def test_targets_fall_back_to_the_highlighted_row() -> None:
     assert state.targets(None) == []
     state.selection.toggle(WIDGET.id)
     assert state.targets(GADGET) == [WIDGET]
-    assert state.summary() == "1 Selected"
+    assert state.summary() == "1 Selected  ·  0 Queued"
 
 
 def test_hints_name_the_pin_kind_and_range() -> None:

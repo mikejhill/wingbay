@@ -24,7 +24,7 @@ In the one-grid design of [ADR-0015](0015-manage-every-package-in-one-grid.md), 
 - One run order applies to every queue, so the user never has to order steps by hand and Review shows exactly what runs when.
 - A queued upgrade must not fail because of a pin the same queue removes, and a pin the queue adds must not block an upgrade the queue also runs.
 - The single-UAC broker plan of [ADR-0003](0003-use-optional-single-uac-broker-over-per-run-pipe.md) and the routing of [ADR-0004](0004-route-items-by-installer-facts.md) keep working unchanged: pins never go through the broker ([ADR-0014](0014-read-pins-from-the-winget-pin-store.md)).
-- Contradictions are refused when they are queued, with a reason, rather than discovered mid-run.
+- Contradictions are resolved when they are queued, rather than discovered mid-run.
 
 ## Considered Options
 
@@ -41,7 +41,7 @@ Chosen option: "unpin, uninstall, install, upgrade, then pin", because it is the
 - **Uninstall before install.** Replacing one package with another (removing a product and installing its successor) does not collide on files, shortcuts, or ports, and the space is freed first.
 - **Install before upgrade.** New packages, which may be dependencies of the upgraded ones, exist before the upgrades run.
 - **Pin last.** A pin applies to the version the run leaves installed, and a pin queued with an upgrade of the same package can never block that upgrade. A pin may follow a queued install ("Install, Pin").
-- **Rules per package.** At most one package action (install, upgrade, or uninstall) and at most one pin change (pin or unpin). The queue refuses, with a reason: a pin with an uninstall (a removed package keeps no pin), a pin with an unpin, an unpin of a package with no pin, an upgrade of a package that is not installed or is up to date, an install of a package that is installed, and anything but an unpin for a stale pin (a pin whose package is not installed). `QueueRules` enforces this when a key queues a step, and `QueueCheck` again when the queue becomes a plan.
+- **Rules per package.** At most one package action (install, upgrade, or uninstall) and at most one pin change (pin or unpin). The newest step wins: it replaces a queued step it contradicts, including a pin with an uninstall (a removed package keeps no pin), and the note says so. A key dequeues its step only when every selected row has it, so a key pressed on a mixed selection never dequeues part of it; `x` dequeues everything. Removing or replacing an unpin also drops an upgrade that only the unpin allowed, and dequeuing an install drops a pin that follows it. The queue refuses, with a reason: an unpin of a package with no pin, an upgrade of a package that is not installed or is up to date, an install of a package that is installed, and anything but an unpin for a stale pin (a pin whose package is not installed). `QueueRules` enforces this when a key queues a step, and `QueueCheck` again when the queue becomes a plan.
 - **Running it.** `PackageService.run_queue` removes pins through the `PinStore`, runs the plan exactly as before, then adds pins. The planner orders the package actions uninstall, install, upgrade (`ACTION_ORDER` is derived from `RUN_ORDER`); routing, the broker, and the executor are unchanged. When an unpin fails, that package's upgrade is skipped with the reason; when an install fails, that package's pin is skipped. A cancel skips every step that has not started.
 
 ### Consequences
@@ -54,11 +54,11 @@ Chosen option: "unpin, uninstall, install, upgrade, then pin", because it is the
 
 ### Confirmation
 
-`tests/unit/test_queue.py` covers the run order, every contradiction, revalidation after a refresh, and queued runs (order of events, a failed unpin skipping its upgrade, a failed install skipping its pin, cancel). `tests/unit/test_planner.py` checks the planner order. The UX contract tests UX-24 and UX-26 drive the queue through Pilot, and snapshots show a mixed queue on the grid and on Review.
+`tests/unit/test_queue.py` covers the run order, every replacement, revalidation after a refresh, and queued runs (order of events, a failed unpin skipping its upgrade, a failed install skipping its pin, cancel). `tests/unit/test_planner.py` checks the planner order. The UX contract tests UX-24 and UX-26 drive the queue through Pilot, and snapshots show a mixed queue on the grid and on Review.
 
 ## More Information
 
-- Alternative 2 was rejected because a pin set before an upgrade of the same package blocks or gates that upgrade, and a pin set before an uninstall is pointless; pins before uninstalls would also force the queue to accept a pin with an uninstall, which this decision refuses. The user's first suggestion put pins before uninstalls; pins go last for these reasons.
+- Alternative 2 was rejected because a pin set before an upgrade of the same package blocks or gates that upgrade, and a pin set before an uninstall is pointless; pins before uninstalls would also force the queue to keep a pin with an uninstall, which this decision does not. The user's first suggestion put pins before uninstalls; pins go last for these reasons.
 - Alternative 3 was rejected because the result would depend on key order: an upgrade queued before its unpin would fail, and Review could not show a stable order.
 - Alternative 4 was rejected because it splits the package actions into one run per package, which would need a broker session (and a UAC prompt) per package, and a package that depends on another may run before it.
 - **Re-evaluate when**: WinGet gains dependency-aware batch operations, or users need a pin that holds the pre-upgrade version within the same run.
