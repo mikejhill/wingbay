@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/mikejhill/wingbay/compare/v0.8.0...v0.9.0) (2026-12-20)
+
+
+### Features
+
+* run the broker with risky WinGet settings on ([#52](https://github.com/mikejhill/wingbay/issues/52)) ([4028f16](https://github.com/mikejhill/wingbay/commit/4028f162564f57c836b8d35c1cd87744303ad7d8))
+
 ## [0.8.0](https://github.com/mikejhill/wingbay/compare/v0.7.0...v0.8.0) (2026-12-20)
 
 
