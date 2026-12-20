@@ -10,11 +10,11 @@ from textual.binding import Binding, BindingType
 from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Static
 
-from wingbay import labels
+from wingbay import labels, messages
 from wingbay.core.ports import BrokerState
 from wingbay.core.service import Proposal
-from wingbay.exceptions import PlanError
 from wingbay.models import RUN_ORDER, DisplayText, PlanItem, Route, Step
+from wingbay.tui.screens.broker import BrokerDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.steps import ReviewRow
 from wingbay.tui.widgets import PlanTable, TitleBar
@@ -41,10 +41,10 @@ class ReviewScreen(Screen[Proposal | None]):
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("enter", "run", "Run All", show=False),
-        Binding("d", "demote", "Run as User"),
-        Binding("u", "choose('user')", "Choose User"),
-        Binding("a", "choose('admin')", "Choose Admin"),
-        Binding("c", "copy_command", "Copy Command", show=False),
+        Binding("u", "route('user')", "Run as User"),
+        Binding("a", "route('admin')", "Run as Admin"),
+        Binding("d", "default_route", "Default Route"),
+        Binding("c", "copy_command", "Copy Command"),
         Binding("escape", "back", "Back"),
     ]
 
@@ -66,6 +66,7 @@ class ReviewScreen(Screen[Proposal | None]):
         yield Static("", id="review-summary")
         table = PlanTable(id="plan", zebra_stripes=True, flex={"package": 1, "why": 2})
         yield table
+        yield Static("", id="review-warning")
         yield Static("", id="review-notes")
         yield Static("", id="review-command")
         yield Footer()
@@ -85,7 +86,7 @@ class ReviewScreen(Screen[Proposal | None]):
         self.dismiss(None)
 
     def action_run(self) -> None:
-        """Run the plan, after the uninstall confirmation when it removes packages."""
+        """Run the plan, once the user accepts a missing broker and any uninstalls."""
         plan = self.proposal.plan
         if plan.needs_choice:
             self.notify(
@@ -93,26 +94,59 @@ class ReviewScreen(Screen[Proposal | None]):
                 severity="warning",
             )
             return
+        problem = self.proposal.broker_problem
+        if problem is not None and self.proposal.needs_fallback:
+            dialog = BrokerDialog(problem, self.proposal.expected_prompts)
+            self.app.push_screen(dialog, self._broker_answered)
+            return
+        self._confirm_uninstalls()
+
+    def _broker_answered(self, go_on: bool | None) -> None:  # noqa: FBT001 - dismiss callback
+        if go_on is True:
+            self._confirm_uninstalls()
+
+    def _confirm_uninstalls(self) -> None:
+        """Ask before removing packages, then run."""
+        plan = self.proposal.plan
         if plan.has_uninstall:
             names = [item.package.name for item in plan.uninstall_items]
             self.app.push_screen(ConfirmUninstall(names), self._confirmed)
             return
         self.dismiss(self.proposal)
 
-    def action_demote(self) -> None:
-        """Toggle the highlighted admin item to run as the user, or back."""
+    def action_route(self, route: str) -> None:
+        """Run the highlighted item as the user or as administrator."""
+        item = self._highlighted_item()
+        if item is None:
+            return
+        wanted = Route(route)
+        if item.route is wanted and not item.decision.needs_choice:
+            self.notify(f"This already runs as {labels.ROUTES[route].lower()}.")
+            return
+        others = {k: v for k, v in self.proposal.overrides.items() if k != item.package.id}
+        # The default route needs no override; the other one does.
+        for overrides in (others, {**others, item.package.id: wanted}):
+            revised = self._revised(overrides)
+            found = next((i for i in revised.plan.items if i.package.id == item.package.id), None)
+            if found is not None and found.route is wanted and not found.decision.needs_choice:
+                self._show(revised)
+                return
+        self.notify(
+            f"This can only run as {labels.ROUTES[item.route.value].lower()}: "
+            f"{item.decision.reason}.",
+            severity="warning",
+        )
+
+    def action_default_route(self) -> None:
+        """Forget the route the user chose for the highlighted item."""
         item = self._highlighted_item()
         if item is None:
             return
         overrides = dict(self.proposal.overrides)
-        if overrides.get(item.package.id) is Route.USER:
-            del overrides[item.package.id]
-        elif item.decision.is_admin and item.decision.can_promote:
-            overrides[item.package.id] = Route.USER
-        else:
-            self.notify("Only admin items can be moved to the user route.", severity="warning")
+        if overrides.pop(item.package.id, None) is None:
+            self.notify("This already uses its default route.")
             return
-        self._revise(overrides)
+        self._show(self._revised(overrides))
 
     def action_copy_command(self) -> None:
         """Copy the highlighted row's plain winget command."""
@@ -135,19 +169,6 @@ class ReviewScreen(Screen[Proposal | None]):
         )
         self.query_one("#review-command", Static).update(text)
 
-    def action_choose(self, route: str) -> None:
-        """Pick a route for the highlighted item that has no elevation data."""
-        item = self._highlighted_item()
-        if item is None:
-            return
-        chosen = item.package.id in self.proposal.overrides
-        if not item.decision.needs_choice and not chosen:
-            self.notify("This item's route is already set; D moves admin items to user.")
-            return
-        overrides = dict(self.proposal.overrides)
-        overrides[item.package.id] = Route(route)
-        self._revise(overrides)
-
     # Internals
 
     def _confirmed(self, confirmed: bool | None) -> None:  # noqa: FBT001 - dismiss callback
@@ -156,12 +177,11 @@ class ReviewScreen(Screen[Proposal | None]):
         else:
             self.notify("Nothing was uninstalled.")
 
-    def _revise(self, overrides: dict[str, Route]) -> None:
-        try:
-            self.proposal = self.wingbay.service.revise(self.proposal, overrides)
-        except PlanError as err:
-            self.notify(str(err), severity="error")
-            return
+    def _revised(self, overrides: dict[str, Route]) -> Proposal:
+        return self.wingbay.service.revise(self.proposal, overrides)
+
+    def _show(self, proposal: Proposal) -> None:
+        self.proposal = proposal
         self._redraw()
 
     def _redraw(self) -> None:
@@ -185,9 +205,14 @@ class ReviewScreen(Screen[Proposal | None]):
                 items=labels.counted(len(rows), "Step"),
                 counts=counts,
                 prompts=self.proposal.expected_prompts,
-                broker=BROKER[self.proposal.broker],
+                broker=self._broker_label(),
             )
         )
+        problem = self.proposal.broker_problem if self.proposal.needs_fallback else None
+        warning = self.query_one("#review-warning", Static)
+        warning.display = problem is not None
+        if problem is not None:
+            warning.update(messages.BROKER_PROBLEM.format(reason=problem.reason))
         notes = [self.skipped] if self.skipped else []
         notes.extend(self.proposal.warnings)
         notes.extend(
@@ -211,6 +236,12 @@ class ReviewScreen(Screen[Proposal | None]):
         )
         self.query_one("#review-notes", Static).update("\n".join(notes))
         self._show_command()
+
+    def _broker_label(self) -> str:
+        """The broker's state; never ready when it would refuse the run."""
+        if self.proposal.broker is BrokerState.READY and not self.proposal.broker_ready:
+            return labels.REVIEW_BROKER_BLOCKED
+        return BROKER[self.proposal.broker]
 
     @staticmethod
     def _cells(number: int, row: ReviewRow) -> tuple[str, ...]:

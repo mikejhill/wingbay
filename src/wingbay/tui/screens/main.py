@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import TYPE_CHECKING, ClassVar, Final, cast, override
 
 from rich.cells import cell_len
@@ -16,7 +17,7 @@ from textual.timer import Timer
 from textual.widgets import DataTable, Footer, Input, Static
 from textual.worker import get_current_worker
 
-from wingbay import labels
+from wingbay import labels, messages
 from wingbay.core.commands import WingetCommand
 from wingbay.core.pins import Pin, PinKind
 from wingbay.core.planner import Request
@@ -93,8 +94,8 @@ SEARCH_PROMPT: Final = {
 }
 ONLY_QUEUED: Final = "Only queued packages show until then."
 PLACEHOLDERS: Final = {
-    TypeFilter.AVAILABLE: labels.FILTER_AVAILABLE,
-    TypeFilter.ALL: labels.FILTER_ALL,
+    TypeFilter.AVAILABLE: messages.FILTER_AVAILABLE,
+    TypeFilter.ALL: messages.FILTER_ALL,
 }
 SEARCHING: Final = "Searching the sources…"
 NOTHING_QUEUED_NOTE: Final = (
@@ -134,15 +135,17 @@ class MainScreen(Screen[None]):
         Binding("3", "show_type('pinned')", "Pinned", show=False),
         Binding("4", "show_type('available')", "Available", show=False),
         Binding("5", "show_type('all')", "All", show=False),
+        Binding("s", "save_type", "Start on This Type", show=False),
         Binding("escape", "leave_filter", "Back", show=False),
         # Priority, so Tab switches the Type filter from the filter box too, not focus.
         Binding("tab", "cycle_type(1)", "Next Type", show=False, priority=True),
         Binding("shift+tab", "cycle_type(-1)", "Previous Type", show=False, priority=True),
     ]
 
-    def __init__(self) -> None:
+    def __init__(self, start: TypeFilter = TypeFilter.INSTALLED) -> None:
         super().__init__()
         self.state = GridState()
+        self.state.type = start
         self.search_delay = SEARCH_DELAY
         # What is going on, shown in place of the package line while it lasts.
         self._activity = ""
@@ -168,7 +171,7 @@ class MainScreen(Screen[None]):
         """Lay out the text filter, grid, package line, Type filter bar, and footer."""
         yield TitleBar()
         with Vertical(id="grid-pane"):
-            yield FilterInput(placeholder=labels.FILTER, id="filter")
+            yield FilterInput(placeholder=self._placeholder(), id="filter")
             yield Static(self._empty_text(), id="empty", classes="empty")
             yield PackageTable(
                 id="grid", zebra_stripes=True, flex=FLEX, minimums=MINIMUMS, floor=FLEX_FLOOR
@@ -195,7 +198,6 @@ class MainScreen(Screen[None]):
             return
         self._loading = True
         self.state.start_loading()
-        self._grid().loading = True
         self._render_empty()
         self._show_status("Loading packages…")
         self.run_worker(self._load, thread=True, exclusive=True, group="load")
@@ -281,6 +283,10 @@ class MainScreen(Screen[None]):
         """Show the next (1) or previous (-1) Type filter, wrapping around."""
         index = TYPES.index(self.state.type)
         self.action_show_type(TYPES[(index + step) % len(TYPES)].value)
+
+    def action_save_type(self) -> None:
+        """Make the current Type filter the one WinGBay starts on."""
+        self.wingbay.save_default_type(self.state.type)
 
     def action_pin(self) -> None:
         """Queue a pin for the selection after choosing its kind, or dequeue it when all have it."""
@@ -382,17 +388,26 @@ class MainScreen(Screen[None]):
 
     # Workers (run in threads; hand results back to the UI thread)
 
+    def _hand[**P](self, callback: Callable[P, None], /, *args: P.args, **kwargs: P.kwargs) -> None:
+        """Hand a result to the UI thread; drop it once the screen is closing."""
+
+        def show() -> None:
+            if self._showing:
+                callback(*args, **kwargs)
+
+        self.app.call_from_thread(show)
+
     def _load(self) -> None:
         try:
             packages = self.wingbay.service.installed()
         except AppError as err:
-            self.app.call_from_thread(self._load_failed, str(err))
+            self._hand(self._load_failed, str(err))
             return
         try:
             pins, pin_error = self.wingbay.service.pins(), None
         except PinError as err:
             pins, pin_error = [], str(err)
-        self.app.call_from_thread(self._loaded, packages, pins, pin_error)
+        self._hand(self._loaded, packages, pins, pin_error)
 
     def _search(self, query: str) -> None:
         """Search the local sources, show their rows, then add the slower network sources."""
@@ -400,9 +415,9 @@ class MainScreen(Screen[None]):
         try:
             packages = service.search(query)
         except AppError as err:
-            self.app.call_from_thread(self._search_failed, query, str(err))
+            self._hand(self._search_failed, query, str(err))
             return
-        self.app.call_from_thread(self._searched, query, packages)
+        self._hand(self._searched, query, packages)
         if get_current_worker().is_cancelled:
             return
         try:
@@ -410,12 +425,12 @@ class MainScreen(Screen[None]):
         except AppError as err:
             logger.info("Network sources unavailable for %r: %s", query, err)
             remote = []
-        self.app.call_from_thread(self._searched_remote, query, remote)
+        self._hand(self._searched_remote, query, remote)
 
     def _versions(self, query: str, packages: list[Package]) -> None:
         """Read the versions a search left out; the grid fills them in as they come."""
         found = self.wingbay.service.versions(packages)
-        self.app.call_from_thread(self._versions_loaded, query, found)
+        self._hand(self._versions_loaded, query, found)
 
     def _details(self, package: Package) -> None:
         """Read what ``package`` is, for the package line and the details dialog."""
@@ -424,7 +439,7 @@ class MainScreen(Screen[None]):
         except CatalogError as err:
             logger.info("No details for %s: %s", package.id, err)
             found = "The description could not be read."
-        self.app.call_from_thread(self._details_loaded, package.id, found)
+        self._hand(self._details_loaded, package.id, found)
 
     def _privileges(self, jobs: list[tuple[Action, list[Package]]]) -> None:
         """Read the Admin column in small batches, newest request first."""
@@ -439,15 +454,15 @@ class MainScreen(Screen[None]):
                 except AppError as err:
                     logger.info("Admin column unavailable: %s", err)
                     found = {}
-                self.app.call_from_thread(self._privileges_loaded, action, batch, found)
+                self._hand(self._privileges_loaded, action, batch, found)
 
     def _plan(self, requests: list[Request], unpins: list[Pin], pins: list[PinRequest]) -> None:
         try:
             proposal = self.wingbay.service.propose(requests, unpins=unpins, pins=pins)
         except AppError as err:
-            self.app.call_from_thread(self._error, str(err))
+            self._hand(self._error, str(err))
             return
-        self.app.call_from_thread(self._open_review, proposal)
+        self._hand(self._open_review, proposal)
 
     # UI-thread callbacks
 
@@ -463,7 +478,6 @@ class MainScreen(Screen[None]):
         dropped = self.state.revalidate_queue()
         if not self._showing:
             return
-        self._grid().loading = False
         self._show_rows(rebuild=True)
         self._load_privileges(packages, group="privileges-installed")
         if dropped:
@@ -497,7 +511,6 @@ class MainScreen(Screen[None]):
         self.state.failed(f"{error}. Press F5 to try again.")
         if self.state.pins_load is not Load.LOADED:
             self.state.replace_pins([], "the package list did not load")
-        self._grid().loading = False
         self._show_rows(rebuild=True)
         self._error(error)
         self._show_status("Press F5 to try again.")
@@ -598,10 +611,15 @@ class MainScreen(Screen[None]):
     def _reviewed(self, proposal: Proposal | None) -> None:
         """Escape from Review keeps the queue; confirming runs it."""
         if proposal is not None:
-            self.app.push_screen(RunScreen(proposal), self._ran)
+            run = RunScreen(proposal)
+            self.app.push_screen(run, lambda summary: self._ran(run, summary))
 
-    def _ran(self, summary: RunSummary | None) -> None:
+    def _ran(self, run: RunScreen, summary: RunSummary | None) -> None:
+        if not self._showing:  # the app is closing
+            return
         if summary is None:
+            if run.declined:
+                self._open_review(run.proposal)
             return
         self.state.selection.clear()
         self.state.queue.clear()
@@ -641,11 +659,15 @@ class MainScreen(Screen[None]):
 
     # Rendering
 
+    def _placeholder(self) -> str:
+        """What the empty text filter says for the current type."""
+        return PLACEHOLDERS.get(self.state.type, messages.FILTER)
+
     def _set_type(self, kind: TypeFilter) -> None:
         if kind is not self.state.type:
             self.state.forget_dequeued()
         self.state.type = kind
-        self.query_one("#filter", Input).placeholder = PLACEHOLDERS.get(kind, labels.FILTER)
+        self.query_one("#filter", Input).placeholder = self._placeholder()
         self._show_rows()
 
     def _show_rows(self, *, rebuild: bool = False) -> None:

@@ -8,11 +8,12 @@ from dataclasses import dataclass, field, replace
 from typing import Final
 
 from wingbay.core.commands import WingetCommand
-from wingbay.core.executor import Executor
+from wingbay.core.executor import BrokerFallback, Executor, OpenedBroker
 from wingbay.core.pins import Pin, PinKind, PinOutcome, PinRules
 from wingbay.core.planner import Planner, Request
 from wingbay.core.ports import (
     BrokerGateway,
+    BrokerProblem,
     BrokerState,
     CancelToken,
     PackageCatalog,
@@ -48,6 +49,11 @@ logger = logging.getLogger(__name__)
 UNPIN_FAILED: Final = "the unpin before it failed, so the upgrade was skipped"
 INSTALL_FAILED: Final = "the install did not succeed, so there is nothing to pin"
 CANCELLED: Final = "cancelled before start"
+BROKER_NOT_USED: Final = "Broker not used ({reason}); admin items prompt one by one."
+OUTDATED_BROKER: Final = BrokerProblem(
+    "the installed broker does not match this version of WinGBay",
+    "To fix it, replace it (one UAC prompt):\n  wingbay broker install",
+)
 PinSink = Callable[[PinStepResult], None]
 
 
@@ -65,6 +71,8 @@ class Proposal:
     # Pins to remove before the plan's first item, and pins to add after its last.
     unpins: tuple[Pin, ...] = ()
     pins: tuple[PinRequest, ...] = ()
+    # Why the installed broker cannot run this plan, when it cannot.
+    broker_problem: BrokerProblem | None = None
 
     @property
     def steps(self) -> int:
@@ -79,7 +87,12 @@ class Proposal:
     @property
     def broker_ready(self) -> bool:
         """True when admin items will share one UAC prompt."""
-        return self.broker is BrokerState.READY
+        return self.broker is BrokerState.READY and self.broker_problem is None
+
+    @property
+    def needs_fallback(self) -> bool:
+        """True when admin items would run without a broker the user installed."""
+        return self.broker_problem is not None and bool(self.plan.admin_items)
 
     @property
     def unbrokered(self) -> tuple[PlanItem, ...]:
@@ -224,6 +237,8 @@ class PackageService:
         chosen = dict(overrides or {})
         plan = Planner(self.router).build(requests, facts, chosen)
         state = self.broker_state()
+        asks = any(i.decision.is_admin or i.decision.is_unknown for i in plan.items)
+        problem = self._broker_problem(state) if asks else None
         return Proposal(
             plan,
             tuple(warnings),
@@ -231,9 +246,10 @@ class PackageService:
             tuple(requests),
             facts,
             chosen,
-            self._brokered(plan, state),
+            self._brokered(plan, state, problem),
             tuple(unpins),
             tuple(pins),
+            problem,
         )
 
     def revise(self, proposal: Proposal, overrides: Mapping[str, Route]) -> Proposal:
@@ -247,14 +263,25 @@ class PackageService:
             proposal.requests,
             proposal.facts,
             chosen,
-            self._brokered(plan, proposal.broker),
+            self._brokered(plan, proposal.broker, proposal.broker_problem),
             proposal.unpins,
             proposal.pins,
+            proposal.broker_problem,
         )
 
-    def _brokered(self, plan: Plan, state: BrokerState) -> frozenset[int]:
+    def _broker_problem(self, state: BrokerState) -> BrokerProblem | None:
+        """Why a broker the user installed cannot run admin items, if it cannot."""
+        if self.broker is None:
+            return None
+        if state is BrokerState.HASH_MISMATCH:
+            return OUTDATED_BROKER
+        return self.broker.problem() if state is BrokerState.READY else None
+
+    def _brokered(
+        self, plan: Plan, state: BrokerState, problem: BrokerProblem | None
+    ) -> frozenset[int]:
         """Return the admin item seqs the broker will run."""
-        if self.broker is None or state is not BrokerState.READY:
+        if self.broker is None or state is not BrokerState.READY or problem is not None:
             return frozenset()
         return frozenset(i.seq for i in plan.admin_items if self.broker.can_run(i))
 
@@ -323,6 +350,7 @@ class PackageService:
         progress: ProgressSink,
         cancel: CancelToken,
         pin_progress: PinSink | None = None,
+        fallback: BrokerFallback | None = None,
     ) -> RunSummary:
         """Run a reviewed queue in the order of ADR-0016 and return one summary.
 
@@ -330,8 +358,43 @@ class PackageService:
         runs next, exactly as :meth:`run` runs it. Pins run last; a pin whose
         install did not succeed is skipped. Cancelling skips every step that
         has not started.
+
+        The broker starts before the first step. A broker the proposal already
+        calls unusable is not started, so it costs no UAC prompt; when it fails
+        to start, ``fallback`` decides whether to run without it.
+
+        Raises:
+            RunDeclinedError: If ``fallback`` says not to run; nothing has run then.
         """
-        report = pin_progress or (lambda _result: None)
+        problem = proposal.broker_problem
+        executor = Executor(self.runner, self.broker if problem is None else None)
+        opened = executor.open_broker(proposal.plan, fallback)
+        if problem is not None and proposal.plan.admin_items:
+            opened = OpenedBroker(warning=BROKER_NOT_USED.format(reason=problem.reason))
+        try:
+            return self._run_steps(
+                proposal,
+                progress,
+                cancel,
+                report=pin_progress or (lambda _result: None),
+                executor=executor,
+                opened=opened,
+            )
+        finally:
+            if opened.session is not None:
+                opened.session.close()
+
+    def _run_steps(  # noqa: PLR0913 - the parts of one run
+        self,
+        proposal: Proposal,
+        progress: ProgressSink,
+        cancel: CancelToken,
+        *,
+        report: PinSink,
+        executor: Executor,
+        opened: OpenedBroker,
+    ) -> RunSummary:
+        """Run the unpins, the plan, and the pins; the broker, if any, is open."""
         unpinned = [self._unpin_step(pin, proposal, cancel, report) for pin in proposal.unpins]
         failed = {r.package.id.casefold() for r in unpinned if r.status is not ItemStatus.SUCCEEDED}
         plan = proposal.plan
@@ -343,7 +406,11 @@ class PackageService:
         for item in held:
             progress(Progress(item.seq, ItemStatus.SKIPPED, UNPIN_FAILED))
         runnable = Plan(tuple(i for i in plan.items if i not in held))
-        summary = self.run(runnable, progress, cancel) if runnable.items else RunSummary(runnable)
+        if runnable.items:
+            journal = self.journal() if self.journal is not None else None
+            summary = executor.run(runnable, progress, cancel, journal, opened)
+        else:
+            summary = RunSummary(runnable)
         summary.plan = plan
         for item in held:
             summary.record(ItemResult(item.seq, ItemStatus.SKIPPED, message=UNPIN_FAILED))

@@ -11,7 +11,7 @@ import pytest
 
 from tests.support.builders import ADMIN, item, package
 from tests.support.fake_win32 import FakeWin32
-from wingbay.core.ports import BrokerState, Progress
+from wingbay.core.ports import BrokerState, CancelToken, Progress
 from wingbay.elevation import installation as installation_module
 from wingbay.elevation.installation import BrokerInstallation, PackagedBroker
 from wingbay.elevation.launcher import (
@@ -163,12 +163,12 @@ def test_run_relays_the_broker_output_and_the_outcome(tmp_path: Path) -> None:
 
     output = [event.output for event in seen if event.output]
     assert result.status is ItemStatus.SUCCEEDED
-    assert output[0] == "running elevated through the broker"
+    assert output[0] == "Running as administrator through the broker"
     assert "Found Contoso Widget" in output
     assert "Successfully installed" in output
-    assert "log <W> [CORE] slow mirror" in output
-    assert output[-1].startswith("(winget finished after ")
-    assert "downloading" in [event.detail for event in seen]
+    assert "WinGet warning: slow mirror" in output
+    assert output[-1].startswith("WinGet finished in ")
+    assert "Downloading" in [event.detail for event in seen]
     assert result.winget_log == str(log)
     assert "Successfully installed" in result.output
     assert win32.written[-1] == {"type": "run", "seq": 1}
@@ -340,3 +340,16 @@ def test_audit_log_location() -> None:
 
 def test_install_timeout_is_generous() -> None:
     assert installation_module.INSTALL_TIMEOUT_MS >= 60_000
+
+
+def test_interrupting_stops_waiting_for_the_broker(tmp_path: Path) -> None:
+    win32 = FakeWin32()
+    session = open_session(win32, [1], logs=tmp_path)
+    cancel = CancelToken()
+    cancel.interrupt()
+    win32.reply({"type": "progress", "seq": 1, "status": "running"})
+
+    result = session.run(1, lambda _event: None, cancel)
+
+    assert result.status is ItemStatus.FAILED
+    assert result.message.startswith("interrupted; WinGet runs as administrator")

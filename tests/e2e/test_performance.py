@@ -136,10 +136,10 @@ def test_install_and_uninstall_a_safe_package_stays_in_budget(tmp_path: Path) ->
     status, wall, cpu, lines, winget_log = run_measured(Action.INSTALL, tmp_path)
     Report.add("winget.exe install jq", wall=round(wall, 2), cpu=round(cpu, 3))
     assert status is ItemStatus.SUCCEEDED, "\n".join(lines)
-    assert any(line.startswith("(downloading took ") for line in lines), "phases are timed"
+    assert any(line.startswith("Download took ") for line in lines), "phases are timed"
     assert winget_log is not None, "WinGet's diagnostic log for the install was found"
     log_text = Path(winget_log).read_text(encoding="utf-8", errors="replace")
-    assert any(line.startswith("log <") for line in lines), (
+    assert any(line.startswith("WinGet log: ") for line in lines), (
         "log highlights are relayed\n--- relayed ---\n"
         + "\n".join(lines)
         + "\n--- log head ---\n"

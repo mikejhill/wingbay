@@ -141,7 +141,7 @@ def test_demote_leaves_user_items_alone() -> None:
 
 @pytest.mark.parametrize(
     ("route", "expected"),
-    [(Route.ADMIN, RouteReason.UNKNOWN_ADMIN), (Route.USER, RouteReason.UNKNOWN_DEFAULT)],
+    [(Route.ADMIN, RouteReason.CHOSEN_ADMIN), (Route.USER, RouteReason.DEMOTED)],
 )
 def test_choose_resolves_an_open_choice(route: Route, expected: RouteReason) -> None:
     ask = ElevationRouter(UnknownRoutePolicy.ASK).classify(Action.INSTALL, InstallerFacts())

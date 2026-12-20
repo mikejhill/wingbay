@@ -88,7 +88,27 @@ ToastRack {
 }
 
 #run-progress {
-    margin: 1 2;
+    width: 100%;
+    margin: 1 1;
+}
+
+#run-progress Bar {
+    width: 1fr;
+}
+
+.log-maximized #run-items, .log-maximized #run-progress {
+    display: none;
+}
+
+.log-maximized #run-log {
+    height: 1fr;
+}
+
+#review-warning {
+    height: auto;
+    padding: 0 2 1 2;
+    color: $warning;
+    text-style: bold;
 }
 
 #run-log {
@@ -123,7 +143,7 @@ ToastRack {
     color: $warning;
 }
 
-ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog {
+BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog {
     align: center middle;
     background: $background 60%;
 }
@@ -134,6 +154,38 @@ ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog {
     border: round $error;
     background: $surface;
     padding: 0 0 1 0;
+}
+
+#broker-dialog {
+    width: 78;
+    max-width: 96%;
+    height: auto;
+    border: round $warning;
+    background: $surface;
+    padding: 0 0 1 0;
+}
+
+#broker-banner {
+    width: 100%;
+    padding: 1 2;
+    background: $warning;
+    color: $background;
+    text-style: bold;
+}
+
+#broker-reason, #broker-fix, #broker-without {
+    height: auto;
+    padding: 1 2 0 2;
+}
+
+#broker-buttons {
+    height: auto;
+    padding: 1 2 0 2;
+    align: right middle;
+}
+
+#broker-buttons Button {
+    margin-left: 2;
 }
 
 #confirm-banner {

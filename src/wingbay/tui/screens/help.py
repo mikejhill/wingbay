@@ -34,20 +34,24 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("D", "Details: the full description, publisher, homepage, and license"),
         ("/", "Filter by name or ID; a pause or Enter also searches the sources"),
         ("Up / Down", "Move one row, from the filter too; J and K also move down and up"),
+        ("S", "Start on the current type from now on"),
         ("Escape", "Leave the filter box"),
         ("C", "Copy the highlighted row's WinGet command"),
         ("F5", "Refresh the package list"),
     ],
     "ReviewScreen": [
         ("Enter", "Run every step in order (uninstalls ask first)"),
-        ("D", "Move an admin item to the user route, or back"),
-        ("U / A", "Choose user or admin for items without elevation data"),
+        ("U / A", "Run the highlighted step as user or as admin"),
+        ("D", "Back to the route WinGBay picked for the step"),
         ("C", "Copy the highlighted step's WinGet command"),
         ("Escape", "Back to the grid; nothing ran and the queue is kept"),
     ],
     "RunScreen": [
         ("C", "Stop after the current item; installers are never killed"),
+        ("Ctrl+C", "End the current WinGet command and skip the rest"),
         ("L", "Show or hide the log"),
+        ("M", "Maximize the log, or restore it; Escape also restores it"),
+        ("End", "In the log (Tab moves to it): follow new lines again"),
     ],
     "SummaryScreen": [
         ("Enter", "Show the highlighted item's full log and WinGet's log"),
@@ -94,6 +98,7 @@ GLOBAL: Final = [
     ("?", "This help"),
     ("T", "Switch theme: dark, light, black; WinGBay remembers it"),
     ("Q", "Quit"),
+    ("Ctrl+C twice", "Quit from anywhere, even during a run"),
 ]
 
 

@@ -6,9 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from wingbay.config import EXAMPLE, Settings, SettingsLoader, ThemeWriter
+from wingbay.config import EXAMPLE, TYPES, Settings, SettingsLoader, UiWriter
 from wingbay.core.router import UnknownRoutePolicy
 from wingbay.exceptions import ConfigurationError
+from wingbay.tui.model import TypeFilter
 
 
 def test_missing_default_file_gives_defaults(
@@ -89,20 +90,20 @@ def test_an_unknown_theme_falls_back_with_a_warning(value: str) -> None:
     ids=["empty", "bare header", "bad theme", "comments", "crlf", "no theme key", "example"],
 )  # fmt: skip
 def test_saving_a_theme_changes_only_that_line(text: str, expected: str) -> None:
-    assert ThemeWriter.updated(text, "black") == expected
+    assert UiWriter.updated(text, "theme", "black") == expected
 
 
 @pytest.mark.parametrize("text", ['ui.theme = "dark"\n', 'ui = { theme = "dark" }\n'])
 def test_a_theme_in_another_form_is_left_alone(text: str) -> None:
     with pytest.raises(ConfigurationError, match="there yourself"):
-        ThemeWriter.updated(text, "black")
+        UiWriter.updated(text, "theme", "black")
 
 
 def test_a_saved_theme_is_loaded_next_time(tmp_path: Path) -> None:
     path = tmp_path / "new" / "config.toml"
 
     for theme in ("light", "black"):
-        ThemeWriter.save(theme, path)
+        UiWriter.save("theme", theme, path)
         assert SettingsLoader.load(path).theme == theme
 
     assert [p.name for p in path.parent.iterdir()] == ["config.toml"], "no draft is left"
@@ -116,8 +117,8 @@ def test_a_failed_save_keeps_the_old_file(tmp_path: Path, monkeypatch: pytest.Mo
         raise PermissionError
 
     monkeypatch.setattr(Path, "replace", refuse)
-    with pytest.raises(ConfigurationError, match="Cannot save the theme"):
-        ThemeWriter.save("black", path)
+    with pytest.raises(ConfigurationError, match=r"Cannot save ui\.theme"):
+        UiWriter.save("theme", "black", path)
 
     assert SettingsLoader.load(path).theme == "light"
     assert [p.name for p in tmp_path.iterdir()] == ["config.toml"]
@@ -128,6 +129,36 @@ def test_an_invalid_file_is_never_rewritten(tmp_path: Path) -> None:
     path.write_text("not = [valid", encoding="utf-8")
 
     with pytest.raises(ConfigurationError, match="not valid TOML"):
-        ThemeWriter.save("black", path)
+        UiWriter.save("theme", "black", path)
 
     assert path.read_text(encoding="utf-8") == "not = [valid"
+
+
+def test_the_default_type_is_saved_beside_the_theme(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text('[ui]\ntheme = "light"  # mine\n', encoding="utf-8")
+
+    UiWriter.save("default_type", "upgrades", path)
+
+    assert '"light"  # mine' in path.read_text(encoding="utf-8")
+    settings = SettingsLoader.load(path)
+    assert (settings.theme, settings.default_type) == ("light", "upgrades")
+
+
+def test_an_unknown_default_type_warns_and_starts_on_installed() -> None:
+    settings = SettingsLoader.parse('[ui]\ndefault_type = "updates"\n')
+
+    assert settings.default_type == "installed"
+    assert "default_type must be one of" in settings.warnings[0]
+
+
+def test_saving_one_preference_keeps_another_that_is_wrong() -> None:
+    text = '[ui]\ntheme = "neon"\n'
+
+    assert UiWriter.updated(text, "default_type", "all") == (
+        '[ui]\ndefault_type = "all"\ntheme = "neon"\n'
+    )
+
+
+def test_default_types_are_the_type_filters() -> None:
+    assert tuple(kind.value for kind in TypeFilter) == TYPES

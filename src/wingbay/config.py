@@ -6,6 +6,7 @@ import os
 import re
 import tempfile
 import tomllib
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final
@@ -16,9 +17,12 @@ from wingbay.paths import AppPaths
 
 THEMES: Final = ("dark", "light", "black")
 DEFAULT_THEME: Final = "dark"
+# The Type filters of the package grid, in its order.
+TYPES: Final = ("installed", "upgrades", "pinned", "available", "all")
+DEFAULT_TYPE: Final = "installed"
 KNOWN: Final = {
     "routing": {"unknown"},
-    "ui": {"theme"},
+    "ui": {"theme", "default_type"},
     "broker": {"sources"},
     "bridge": {"module_path"},
 }
@@ -32,6 +36,9 @@ unknown = "user"
 [ui]
 # "dark", "light", or "black" (pure black for OLED screens).
 theme = "dark"
+# The type the package list starts on: "installed", "upgrades", "pinned",
+# "available", or "all".
+default_type = "installed"
 
 [broker]
 # Sources the elevated broker may install from. The broker also enforces
@@ -50,6 +57,7 @@ class Settings:
 
     unknown_route: UnknownRoutePolicy = UnknownRoutePolicy.USER
     theme: str = DEFAULT_THEME
+    default_type: str = DEFAULT_TYPE
     broker_sources: tuple[str, ...] = ("winget",)
     module_path: str | None = None
     path: Path | None = field(default=None, compare=False)
@@ -106,7 +114,8 @@ class SettingsLoader:
         unknown = cls._choice(
             routing, "unknown", [p.value for p in UnknownRoutePolicy], "user", where
         )
-        theme, warnings = cls._theme(ui, where)
+        theme, bad_theme = cls._lenient(ui, "theme", THEMES, DEFAULT_THEME, where)
+        kind, bad_type = cls._lenient(ui, "default_type", TYPES, DEFAULT_TYPE, where)
         sources = broker.get("sources", ["winget"])
         if not isinstance(sources, list) or not all(
             isinstance(s, str) and s.strip() for s in sources
@@ -120,19 +129,22 @@ class SettingsLoader:
         return Settings(
             unknown_route=UnknownRoutePolicy(unknown),
             theme=theme,
+            default_type=kind,
             broker_sources=tuple(s.strip().lower() for s in sources),
             module_path=module_path,
             path=path,
-            warnings=warnings,
+            warnings=bad_theme + bad_type,
         )
 
     @classmethod
-    def _theme(cls, ui: dict[str, object], where: str) -> tuple[str, tuple[str, ...]]:
-        """The theme, or the default and a warning: a wrong color never stops the app."""
+    def _lenient(
+        cls, table: dict[str, object], key: str, allowed: Sequence[str], default: str, where: str
+    ) -> tuple[str, tuple[str, ...]]:
+        """The value, or the default and a warning: a wrong preference never stops the app."""
         try:
-            return cls._choice(ui, "theme", list(THEMES), DEFAULT_THEME, where), ()
+            return cls._choice(table, key, list(allowed), default, where), ()
         except ConfigurationError as err:
-            return DEFAULT_THEME, (f"{err}; using {DEFAULT_THEME}",)
+            return default, (f"{err}; using {default}",)
 
     @staticmethod
     def _check_keys(data: dict[str, object], where: str) -> None:
@@ -170,16 +182,16 @@ class SettingsLoader:
         return value
 
 
-class ThemeWriter:
-    """Save the theme in the settings file, leaving every other line as the user wrote it."""
+class UiWriter:
+    """Save one ``[ui]`` preference, leaving every other line as the user wrote it."""
 
     _HEADER: Final = re.compile(r"\s*\[")
     _UI: Final = re.compile(r"\s*\[\s*ui\s*\]")
-    _THEME: Final = re.compile(r"""(\s*theme\s*=\s*)("[^"]*"|'[^']*'|[^\s#]+)""")
+    _VALUE: Final = r"""\s*=\s*)("[^"]*"|'[^']*'|[^\s#]+)"""
 
     @classmethod
-    def save(cls, theme: str, path: Path) -> None:
-        """Write ``theme`` to ``path``, creating the file when there is none.
+    def save(cls, key: str, value: str, path: Path) -> None:
+        """Write ``ui.<key>`` to ``path``, creating the file when there is none.
 
         Raises:
             ConfigurationError: If the file is not valid settings, cannot be
@@ -190,24 +202,24 @@ class ThemeWriter:
         try:
             # Bytes, so the line endings stay as they are.
             text = target.read_bytes().decode("utf-8") if target.exists() else ""
-            updated = cls.updated(text, theme, path)
+            updated = cls.updated(text, key, value, path)
             if updated != text:
                 cls._replace(target, updated)
         except (OSError, UnicodeDecodeError) as err:
-            msg = f"Cannot save the theme in {path}: {err}"
+            msg = f"Cannot save ui.{key} in {path}: {err}"
             raise ConfigurationError(msg) from err
 
     @classmethod
-    def updated(cls, text: str, theme: str, path: Path | None = None) -> str:
-        """``text`` with ``ui.theme`` set to ``theme`` and nothing else changed.
+    def updated(cls, text: str, key: str, value: str, path: Path | None = None) -> str:
+        """``text`` with ``ui.<key>`` set to ``value`` and nothing else changed.
 
         Raises:
             ConfigurationError: If ``text`` is not valid settings, or sets the
-                theme in a form this cannot edit.
+                key in a form this cannot edit.
         """
         before = SettingsLoader.parse(text, path)
         newline = "\r\n" if "\r\n" in text else "\n"
-        setting = f'theme = "{theme}"{newline}'
+        setting = f'{key} = "{value}"{newline}'
         lines = text.splitlines(keepends=True)
         header = next((i for i, line in enumerate(lines) if cls._UI.match(line)), None)
         if header is None:
@@ -216,27 +228,29 @@ class ThemeWriter:
         else:
             if not lines[header].endswith("\n"):
                 lines[header] += newline
-            cls._set(lines, header + 1, theme, setting)
+            cls._set(lines, header + 1, key, value, setting)
             result = "".join(lines)
         # The edit works on lines, so check what it means before anything is written.
-        expected = replace(before, theme=theme, warnings=())
+        ui = {"theme": before.theme, "default_type": before.default_type, key: value}
+        expected = replace(before, **ui, warnings=())
         try:
-            safe = SettingsLoader.parse(result, path) == expected
+            safe = replace(SettingsLoader.parse(result, path), warnings=()) == expected
         except ConfigurationError:
             safe = False
         if not safe:
-            msg = f"Cannot edit the theme in {path or 'settings'}; set ui.theme there yourself"
+            msg = f"Cannot edit ui.{key} in {path or 'settings'}; set it there yourself"
             raise ConfigurationError(msg)
         return result
 
     @classmethod
-    def _set(cls, lines: list[str], start: int, theme: str, setting: str) -> None:
-        """Change the theme line of the table whose keys begin at ``start``, or add one."""
+    def _set(cls, lines: list[str], start: int, key: str, value: str, setting: str) -> None:
+        """Change the key's line in the table whose keys begin at ``start``, or add one."""
+        pattern = re.compile(rf"(\s*{key}{cls._VALUE}")
         for index in range(start, len(lines)):
             if cls._HEADER.match(lines[index]):
                 break
-            if (found := cls._THEME.match(lines[index])) is not None:
-                lines[index] = f'{found[1]}"{theme}"{lines[index][found.end() :]}'
+            if (found := pattern.match(lines[index])) is not None:
+                lines[index] = f'{found[1]}"{value}"{lines[index][found.end() :]}'
                 return
         lines.insert(start, setting)
 

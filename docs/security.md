@@ -12,7 +12,7 @@ review:
 The broker is optional. Without it, WinGBay runs entirely as the user, and each installer that needs administrator rights shows its own UAC prompt. With it, a run that has administrator items costs one UAC prompt, and an elevated PowerShell process runs those items for that run only.
 
 > [!NOTE]
-> This threat model describes the design as implemented in `src/wingbay/elevation/` and `src/wingbay/resources/broker.ps1`. It has not had an independent security review. One check (parent process verification under real UAC, spike S3) still needs a manual test before 1.0; see [Residual Risks](#residual-risks).
+> This threat model describes the design as implemented in `src/wingbay/elevation/` and `src/wingbay/resources/broker.ps1`. It has not had an independent security review. One check (parent process verification under real UAC, spike S3) has passed in one real run and still needs a full manual test before 1.0; see [Residual Risks](#residual-risks).
 
 ## Notice
 
@@ -80,10 +80,24 @@ Before it reads a plan, the broker:
 When the plan arrives, the broker:
 
 1. Resolves `winget.exe` from the installed App Installer package (`Microsoft.DesktopAppInstaller_8wekyb3d8bbwe`) under `%ProgramFiles%\WindowsApps`, requires a Store or System package signature, and requires that `winget.exe` has a valid Authenticode signature (checked by Windows, so a timestamped signature stays valid after its certificate expires) from a `CN=Microsoft Corporation` certificate. It never uses `PATH`.
-2. Refuses to run when App Installer group policies `EnableLocalManifestFiles`, `EnableHashOverride`, or `EnableLocalArchiveMalwareScanOverride` are enabled, or when `winget settings export` shows the admin settings `LocalManifestFiles`, `InstallerHashOverride`, or `LocalArchiveMalwareScanOverride` enabled.
+2. Refuses to run when App Installer group policies `EnableLocalManifestFiles`, `EnableHashOverride`, or `EnableLocalArchiveMalwareScanOverride` are enabled, or when `winget settings export` shows the admin settings `LocalManifestFiles`, `InstallerHashOverride`, or `LocalArchiveMalwareScanOverride` enabled. [Why It Refuses WinGet Settings](#why-it-refuses-winget-settings) explains the choice.
 3. Intersects the sources from `winget source export` with its allowlist: `%ProgramFiles%\WinGBay\allowlist.json` (administrators only) when present, otherwise `winget`. The app applies the `broker.sources` setting before it sends the plan; the broker's allowlist is the final word.
 4. Validates every field with strict `\A...\z` patterns: ids and versions start with a letter or digit and contain only letters, digits, `.`, `+`, `_`, and `-`; ops are `install`, `upgrade`, or `uninstall`; scopes are `machine` or `user`; unknown or missing keys, repeated seqs, more than 500 items, and lines over 65,536 characters are refused. The app applies the same rules in `wingbay.elevation.protocol`, and both sides share contract vectors.
 5. Freezes the plan and replies with the accepted seqs.
+
+### Why It Refuses WinGet Settings
+
+These settings and policies do not change how WinGet installs a package by id. Each one only allows a flag that skips a check:
+
+| Setting | What it allows | Can the broker use it? |
+| --- | --- | --- |
+| `LocalManifestFiles` | `--manifest`: install from a manifest file on the PC instead of a source | No. The broker never builds the flag and refuses it. |
+| `InstallerHashOverride` | `--ignore-security-hash`: run an installer that does not match its manifest | No. The broker never builds the flag and refuses it. |
+| `LocalArchiveMalwareScanOverride` | `--ignore-local-archive-malware-scan`: skip the malware scan of an archive from a local manifest | No. The broker never builds the flag and refuses it. |
+
+Only an administrator can turn them on. The refusal is therefore defense in depth: it protects against a mistake in the broker's own argument checks, not against a known attack. It costs the single UAC prompt on a PC where someone turned a setting on, for example to test their own manifests. The broker keeps refusing until that trade-off is decided otherwise, because a change here widens what an elevated process accepts and every user would have to replace the broker.
+
+The app makes the same checks unelevated (`BrokerPreflight` in `src/wingbay/elevation/preflight.py`; a contract test keeps the lists equal), so Review shows `Broker Blocked` with the setting and the fix before anything runs. That check is advice only: the broker checks again and decides.
 
 ### Running Items
 
@@ -102,8 +116,8 @@ Text from catalogs, installers, the bridge, and the broker passes through `Displ
 | Risk | Status and mitigation |
 | --- | --- |
 | The elevated `winget.exe` reads the user's WinGet `settings.json`, which the user (or malware running as the user) can edit. | Mitigated by the settings and policy checks above, which refuse the unsafe settings. Other settings can still change WinGet behavior within its normal, signed code paths. |
-| Over-the-shoulder elevation: a standard user approves the UAC prompt with a different administrator account. | The broker then runs as that administrator; its owner SID differs from the pipe server's and the pipe DACL does not grant it access, so the broker refuses. The run continues with per-item prompts and says so. |
-| Parent process verification of an elevated process under real UAC (spike S3). | `ShellExecuteEx` with `runas` may give the broker a parent other than the app process, which would make the broker refuse every run. The Windows pipe tests cover the check with a non-elevated harness only. A manual check under real UAC is required before 1.0. |
+| Over-the-shoulder elevation: a standard user approves the UAC prompt with a different administrator account. | The broker then runs as that administrator; its owner SID differs from the pipe server's and the pipe DACL does not grant it access, so the broker refuses. WinGBay says so before any step runs and asks whether to go back or continue with per-item prompts. |
+| Parent process verification of an elevated process under real UAC (spike S3). | `ShellExecuteEx` with `runas` may give the broker a parent other than the app process, which would make the broker refuse every run. The Windows pipe tests cover the check with a non-elevated harness only. One real run under UAC has passed this check (the broker went on to refuse a WinGet setting, which it reads later). A full manual check under real UAC is required before 1.0. |
 | The bridge runs unelevated from user-writable `site-packages`. | It is inside the user's own trust boundary: anything that can change it can already act as the user. It never runs elevated, and the broker does not trust it. |
 | Package installers run as administrator. | WinGet's own controls (manifest hash, signature checks, and the sources you configured) apply; WinGBay does not add trust in packages. Review shows every item before it runs. |
 

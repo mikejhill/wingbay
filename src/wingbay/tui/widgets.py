@@ -7,12 +7,13 @@ from typing import ClassVar, Final, Self, override
 
 from rich.cells import cell_len
 from rich.text import Text, TextType
-from textual import events
+from textual import events, on
 from textual.binding import Binding, BindingType
 from textual.content import Content
 from textual.geometry import Size
 from textual.message import Message
-from textual.widgets import DataTable, Input, Static
+from textual.scrollbar import ScrollBarRender
+from textual.widgets import DataTable, Input, RichLog, Static
 from textual.widgets.data_table import ColumnKey, CursorType, RowKey
 
 # A flexible column never shrinks below this, so a name stays recognizable.
@@ -223,6 +224,44 @@ class FitTable(DataTable[str]):
     @staticmethod
     def _width_of(value: object) -> int:
         return value.cell_len if isinstance(value, Text) else cell_len(str(value))
+
+
+class SolidScrollBar(ScrollBarRender):
+    """A scrollbar of whole cells in two colors: the bar and its track.
+
+    Textual ends the bar with part-cell glyphs. A terminal that adjusts text
+    with low contrast can recolor those glyphs, which left stray lighter and
+    white pieces in the bar.
+    """
+
+    VERTICAL_BARS: ClassVar[list[str]] = [" "] * 8
+    HORIZONTAL_BARS: ClassVar[list[str]] = [" "] * 8
+
+
+class LiveLog(RichLog):
+    """A log that follows new lines only while it is scrolled to the end."""
+
+    def __init__(self, *, id: str | None = None) -> None:  # noqa: A002 - Textual's name for it
+        super().__init__(id=id, wrap=True, markup=False, max_lines=20_000, auto_scroll=False)
+        self.following = True
+
+    def add(self, line: str) -> None:
+        """Add ``line``, and show it unless the user has scrolled up."""
+        self.write(line, scroll_end=self.following)
+
+    @override
+    def watch_scroll_y(self, old_value: float, new_value: float) -> None:
+        super().watch_scroll_y(old_value, new_value)
+        if new_value >= self.max_scroll_y:
+            self.following = True
+        elif new_value < old_value:
+            self.following = False
+
+    @on(events.Resize)
+    def _stay_at_end(self) -> None:
+        """Stay at the end when the size changes while following."""
+        if self.following:
+            self.scroll_end(animate=False)
 
 
 class FilterInput(Input):

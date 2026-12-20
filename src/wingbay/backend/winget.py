@@ -15,13 +15,15 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import IO, Final
 
 from wingbay.core.commands import WingetCommand
-from wingbay.core.ports import Progress, ProgressSink
+from wingbay.core.ports import CancelToken, Progress, ProgressSink
 from wingbay.models import ItemResult, ItemStatus, PlanItem
 from wingbay.relay import (
     HEARTBEAT_SECONDS,
+    STARTING,
     TICK_SECONDS,
     DiagnosticTail,
     ItemRelay,
@@ -60,9 +62,17 @@ class WingetRunner:
         self._logs = logs if logs is not None else WingetLogs.default()
 
     def run(
-        self, item: PlanItem, progress: ProgressSink, installer_log: str | None = None
+        self,
+        item: PlanItem,
+        progress: ProgressSink,
+        installer_log: str | None = None,
+        cancel: CancelToken | None = None,
     ) -> ItemResult:
-        """Run ``item`` to completion, relaying output, and return its result."""
+        """Run ``item`` to completion or until interrupted, relaying output.
+
+        Interrupting ends ``winget.exe`` only: an installer it already started
+        keeps running, since killing one half way could break the program.
+        """
         found = shutil.which("winget")
         if self._executable is not None:
             prefix = list(self._executable)
@@ -74,12 +84,12 @@ class WingetRunner:
             )
         shown = WingetCommand.run_arguments(item, installer_log)
         args = [*prefix, *shown[1:]]
-        progress(Progress(item.seq, ItemStatus.RUNNING, "starting"))
+        progress(Progress(item.seq, ItemStatus.RUNNING, STARTING))
         progress(
             Progress(
                 item.seq,
                 ItemStatus.RUNNING,
-                output="running with: "
+                output="Running with: "
                 + WingetCommand.join(shown[len(WingetCommand.arguments(item)) :]),
             )
         )
@@ -102,7 +112,9 @@ class WingetRunner:
             clock=self._clock,
             processes=lambda: self._processes(process.pid),
         )
-        recent = self._relay(process, relay)
+        recent = self._relay(process, relay, cancel or CancelToken())
+        if recent is None:
+            return replace(relay.interrupted(), installer_log=installer_log)
         code = process.wait()
         return RunOutcome.result(
             item.seq,
@@ -112,8 +124,10 @@ class WingetRunner:
             installer_log=installer_log,
         )
 
-    def _relay(self, process: subprocess.Popen[bytes], relay: ItemRelay) -> list[str]:
-        """Relay output until winget exits; return the last lines for the result."""
+    def _relay(
+        self, process: subprocess.Popen[bytes], relay: ItemRelay, cancel: CancelToken
+    ) -> list[str] | None:
+        """Relay output until winget exits; return the last lines, or None when interrupted."""
         chunks: queue.Queue[bytes | None] = queue.Queue()
         stream = process.stdout
         assert stream is not None  # noqa: S101 - set by stdout=PIPE
@@ -128,6 +142,10 @@ class WingetRunner:
                 break
             relay.feed(chunk)
             relay.poll()
+            if cancel.is_interrupted and process.poll() is None:
+                process.kill()
+                process.wait()
+                return None
         reader.join(timeout=self._tick)
         process.wait()
         return relay.finish()

@@ -392,7 +392,7 @@ def test_print_winget_commands_with_dry_run() -> None:
     cli.run("upgrade", target, "--dry-run", "--print-winget-commands")
 
     out = cli.out.getvalue()
-    assert "WinGet Commands (Run Them Yourself in a Terminal):" in out
+    assert "WinGet commands (run them yourself in a terminal):" in out
     assert f"winget upgrade --exact --id {target} --version" in out
 
 

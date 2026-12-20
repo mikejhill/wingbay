@@ -7,13 +7,15 @@ from textual.app import App
 from textual.binding import Binding
 from textual.widget import Widget
 
+from tests.support.sentence_case import SentenceCase
 from tests.support.title_case import TitleCase
-from wingbay import labels
+from wingbay import labels, messages
 from wingbay.core.pins import Pin, PinKind
 from wingbay.models import Action, ItemStatus, Package, Privilege, Step
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import LOCAL_SOURCE, GridState, RowState, TypeFilter
 from wingbay.tui.screens import main, review, run, summary
+from wingbay.tui.screens.broker import BrokerDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.help import HelpScreen
 from wingbay.tui.screens.log import LogScreen
@@ -31,6 +33,7 @@ WITH_BINDINGS: tuple[type[Widget | App[int]], ...] = (
     HelpScreen,
     PinDialog,
     ConfirmUninstall,
+    BrokerDialog,
     PackageTable,
     PlanTable,
 )
@@ -64,7 +67,6 @@ def registry() -> dict[str, str]:
         "Run as User",
         "Copy Command",
         "Yes, Uninstall (Y)",
-        "{done} of {total} Finished",
         "Broker Outdated: Run 'wingbay broker install'",
         "{pins}  ·  {selected} Selected  ·  p or Enter Changes the Pin",
         "What It Is For",
@@ -170,3 +172,21 @@ def test_type_bar_items_are_title_case() -> None:
 def test_pin_kind_meanings_are_sentences(line: str) -> None:
     assert line[0].isupper()
     assert line.endswith(".")
+
+
+@pytest.mark.parametrize("name", [n for n in vars(messages) if n.isupper()])
+def test_messages_are_in_sentence_case(name: str) -> None:
+    text = str(getattr(messages, name))
+    assert SentenceCase.problems(text) == [], f"messages.{name} = {text!r}"
+
+
+@pytest.mark.parametrize(
+    ("text", "wrong"),
+    [
+        ("Type to Search Available Packages (/)", ["Search", "Available", "Packages"]),
+        ("filter by name or ID", ["filter"]),
+        ("Press Ctrl+C again to quit. Then wait.", []),
+    ],
+)
+def test_sentence_case_rejects_title_case(text: str, wrong: list[str]) -> None:
+    assert SentenceCase.problems(text) == wrong

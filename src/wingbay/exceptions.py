@@ -27,6 +27,10 @@ class BrokerError(AppError):
     """The elevated broker could not be installed, launched, or trusted."""
 
 
+class RunDeclinedError(AppError):
+    """The user went back instead of running without the broker; nothing ran."""
+
+
 class ProtocolError(BrokerError):
     """A broker message or plan broke the protocol rules."""
 

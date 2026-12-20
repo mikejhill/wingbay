@@ -1,7 +1,7 @@
 """Short labels the TUI and CLI show: headings, dialog titles, buttons, and status parts.
 
 Labels and the status values the product defines are Title Case; full
-sentences stay in sentence case where they are shown (see the Capitalization
+sentences are in sentence case in :mod:`wingbay.messages` (see the Capitalization
 rules in docs/design/ux-contract.md). Templates use ``str.format`` fields.
 ``tests/unit/test_labels.py`` checks every string here, and also scans key
 bindings, column headers, tabs, table status cells, and the widgets on screen.
@@ -15,6 +15,7 @@ from typing import Final
 REVIEW_BROKER_READY: Final = "Broker Ready"
 REVIEW_NO_BROKER: Final = "No Broker"
 REVIEW_BROKER_OUTDATED: Final = "Broker Outdated"
+REVIEW_BROKER_BLOCKED: Final = "Broker Blocked"
 
 # The bar under the package grid: the Type filter, then what is selected and queued.
 SELECTED_QUEUED: Final = "{selected} Selected · {queued} Queued"
@@ -47,13 +48,9 @@ PIN_ROUTE: Final = "User"
 NOT_RUN: Final = "Not Run"
 RESTART_NEEDED: Final = "Restart Needed"
 
-# Headings on Review, Run, and Summary.
+# Headings on Review and Summary; the ones that are sentences are in wingbay.messages.
 REVIEW_SUMMARY: Final = "{items}: {counts}   ·   UAC Prompts: {prompts} ({broker})"
-REVIEW_COMMAND: Final = "WinGet Command (C Copies): {command}"
-RUN_HEADING: Final = "Running {items}"
-RUN_PROMPTS: Final = "Expect {prompts}"
-RUN_FINISHED: Final = "{done} of {total} Finished"
-SUMMARY_ALL: Final = "All {items} Succeeded"
+REVIEW_COMMAND: Final = "WinGet Command: {command}"
 SUMMARY_COUNTS: Final = "{done} Succeeded · {failed} Failed · {skipped} Skipped"
 SUMMARY_STOPPED: Final = "(Stopped Early)"
 RUN_LOG: Final = "Run Log"
@@ -65,20 +62,16 @@ CANCEL: Final = "Cancel"
 QUEUE_PIN: Final = "Queue Pin"
 KEEP_PACKAGES: Final = "No, Keep Them"
 CONFIRM_UNINSTALL: Final = "Yes, Uninstall (Y)"
+BROKER_TITLE: Final = "Broker Unavailable"
+GO_BACK: Final = "Go Back"
+CONTINUE_WITHOUT: Final = "Continue Without It (Y)"
 HELP_KEYS: Final = "Keys"
 HELP_COLUMNS: Final = "Columns"
 HELP_TYPES: Final = "Types"
 HELP_PINS: Final = "Pin Kinds"
 
-# Title bar and filter boxes.
-DEMO_SUBTITLE: Final = "Demo · Synthetic Packages, Nothing Changes"
-FILTER: Final = "Filter by Name or ID  (/)"
-FILTER_AVAILABLE: Final = "Type to Search Available Packages  (/)"
-FILTER_ALL: Final = "Type to Search All Packages, Installed and Available  (/)"
-
 # CLI.
 CLI_PROMPTS: Final = "UAC Prompts Expected: {prompts}"
-CLI_COMMANDS: Final = "WinGet Commands (Run Them Yourself in a Terminal):"
 CLI_DONE: Final = "Done: {done} Succeeded, {failed} Failed, {skipped} Skipped"
 CLI_MEANING: Final = "Meaning"
 CLI_LOG: Final = "Log"

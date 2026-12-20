@@ -163,7 +163,7 @@ def test_dry_run_item_succeeds_through_the_broker(win32: Win32, starter: Harness
     assert accepted == [True, True, False]
     assert (first.status, first.exit_code) == (ItemStatus.SUCCEEDED, 0)
     assert second.status is ItemStatus.SUCCEEDED
-    starts = [p.seq for p in seen if p.detail == "elevated"]
+    starts = [p.seq for p in seen if p.detail == "Running as administrator"]
     assert starts == [1, 2], f"expected one start per item, got {seen}"
     assert {p.seq for p in seen} == {1, 2}
 

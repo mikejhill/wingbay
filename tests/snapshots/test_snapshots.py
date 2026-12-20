@@ -20,6 +20,7 @@ from wingbay.backend.fake import (
     FakeRunner,
     FakeWorld,
 )
+from wingbay.core.ports import BrokerProblem
 from wingbay.core.service import PackageService
 from wingbay.tui.app import WingbayApp
 
@@ -28,10 +29,12 @@ SIZES = {"small": (100, 24), "large": (160, 48)}
 THEMES = ("dark", "light", "black")
 
 
-def make_app(theme: str) -> WingbayApp:
+def make_app(theme: str, refusal: BrokerProblem | None = None) -> WingbayApp:
     world = FakeWorld.generate(40)
+    gateway = FakeBrokerGateway(world)
+    gateway.refusal = refusal
     service = PackageService(
-        FakeCatalog(world), FakeRunner(world), FakeBrokerGateway(world), pin_store=FakePins(world)
+        FakeCatalog(world), FakeRunner(world), gateway, pin_store=FakePins(world)
     )
     return WingbayApp(service, theme_name=theme, demo=True)
 
@@ -133,3 +136,17 @@ def test_details_dialog(snap_compare: SnapCompare, theme: str) -> None:
 @pytest.mark.parametrize("theme", THEMES)
 def test_review_of_a_mixed_queue(snap_compare: SnapCompare, theme: str) -> None:
     assert snap(snap_compare, theme, "large", [*QUEUE_KEYS, "enter"])
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_broker_warning(snap_compare: SnapCompare, theme: str) -> None:
+    app = make_app(
+        theme,
+        BrokerProblem(
+            "the WinGet admin setting LocalManifestFiles is on",
+            "To fix it, run this in a terminal opened as administrator:\n"
+            "  winget settings --disable LocalManifestFiles",
+        ),
+    )
+    keys = after("a", "u", "enter", "enter")
+    assert snap_compare(app, terminal_size=SIZES["small"], run_before=keys)

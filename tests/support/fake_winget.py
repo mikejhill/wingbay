@@ -1,7 +1,8 @@
 """A stand-in for winget.exe: prints what winget prints and writes a log.
 
 The mode comes from ``FAKE_WINGET_MODE``: ``ok`` installs, ``fail`` reports an
-installer failure, and ``slow`` stays silent long enough for a heartbeat.
+installer failure, ``slow`` stays silent long enough for a heartbeat,
+and ``hang`` does not end by itself.
 ``winget pin`` succeeds, or reports no matching package in ``fail`` mode.
 
 Like winget, it writes its diagnostic log as ``WinGet-<time>.log`` with its
@@ -55,6 +56,8 @@ def main() -> int:
     say("Starting package install...")
     if mode == "slow":
         time.sleep(0.6)
+    if mode == "hang":
+        time.sleep(60)
     if mode == "fail":
         say("Installer failed with exit code: 1603")
         return 0x8A150006 - 2**32

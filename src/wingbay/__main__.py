@@ -7,11 +7,14 @@ import platform
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from io import TextIOWrapper
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import Final, override
 
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Location, Parser
-from wingbay.config import Settings, SettingsLoader, ThemeWriter
-from wingbay.core.ports import BrokerState
+from wingbay.config import Settings, SettingsLoader, UiWriter
+from wingbay.core.ports import BrokerProblem, BrokerState
 from wingbay.core.router import ElevationRouter
 from wingbay.core.service import PackageService
 from wingbay.exceptions import AppError, ConfigurationError
@@ -122,7 +125,9 @@ class Backends:
                 checks.append(Check("Microsoft.WinGet.Client", ok=True, detail=str(module)))
             except AppError as err:
                 checks.append(Check("Microsoft.WinGet.Client", ok=False, detail=str(err)))
-            checks.append(Backends.broker_check(installation.state()))
+            state = installation.state()
+            problem = launcher.problem() if state is BrokerState.READY else None
+            checks.append(Backends.broker_check(state, problem))
             return checks
 
         broker_files = [
@@ -132,8 +137,11 @@ class Backends:
         return Backend(service, admin, doctor, [bridge.close], locations=broker_files)
 
     @staticmethod
-    def broker_check(state: BrokerState) -> Check:
+    def broker_check(state: BrokerState, problem: BrokerProblem | None = None) -> Check:
         """The doctor line for the broker, with a hint that fits its state."""
+        if problem is not None:
+            fix = " ".join(problem.fix.split())
+            return Check("Broker", ok=False, detail=f"Blocked ({problem.reason}). {fix}".rstrip())
         details = {
             BrokerState.READY: "Ready (one UAC prompt per run)",
             BrokerState.NOT_INSTALLED: (
@@ -148,6 +156,33 @@ class Backends:
         }
         ok = state in {BrokerState.READY, BrokerState.NOT_INSTALLED, BrokerState.UNSUPPORTED}
         return Check("Broker", ok=ok, detail=details[state])
+
+
+class AppLog(RotatingFileHandler):
+    """The app's own log while the TUI runs: a line on stderr would draw over the screen."""
+
+    NAME: Final = "wingbay.log"
+    MAX_BYTES: Final = 1_000_000
+
+    @classmethod
+    def start(cls, path: Path, level: str) -> None:
+        """Send every log record to ``path`` instead of stderr; the file appears on first use."""
+        handler = cls(path, maxBytes=cls.MAX_BYTES, backupCount=1, encoding="utf-8", delay=True)
+        logging.basicConfig(
+            level=level.upper(),
+            handlers=[handler],
+            format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+            force=True,
+        )
+
+    @override
+    def _open(self) -> TextIOWrapper:
+        Path(self.baseFilename).parent.mkdir(parents=True, exist_ok=True)
+        return super()._open()
+
+    @override
+    def handleError(self, record: logging.LogRecord) -> None:
+        """Drop a record that cannot be written; reporting it would draw over the screen."""
 
 
 class Application:
@@ -177,6 +212,7 @@ class Application:
             return ExitCode.ERROR
         try:
             if args.command is None:
+                AppLog.start(paths.logs_dir / AppLog.NAME, args.log_level)
                 return cls._tui(backend, settings, settings.path or paths.config_file)
             for warning in settings.warnings:
                 sys.stderr.write(f"Settings warning: {warning}\n")
@@ -208,14 +244,16 @@ class Application:
 
     @staticmethod
     def _tui(backend: Backend, settings: Settings, config_file: Path) -> int:
-        """Run the interactive view; a theme picked there is saved in ``config_file``."""
+        """Run the interactive view; preferences set there go to ``config_file``."""
         from wingbay.tui.app import WingbayApp  # noqa: PLC0415 - Textual loads only for the TUI
 
         app = WingbayApp(
             backend.service,
             theme_name=settings.theme,
             demo=backend.demo,
-            save_theme=lambda theme: ThemeWriter.save(theme, config_file),
+            default_type=settings.default_type,
+            save_setting=lambda key, value: UiWriter.save(key, value, config_file),
+            release=backend.close,
             notices=settings.warnings,
         )
         app.run()
