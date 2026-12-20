@@ -77,11 +77,11 @@ WinGBay is published on [PyPI](https://pypi.org/project/wingbay/).
 
 ## Main Flow
 
-The interactive view is one grid of packages: everything installed, the updates available for it, your pins, and packages found in the sources. It loads in the background. Each row's **State** says what it is: `Upgrade Available`, `Installed`, `Pinned`, `Unknown Version`, `New` (found by a search, not installed), or `Pin Only` (WinGet keeps a pin for a package that is not installed). Under the grid, one line describes the highlighted package; press `d` for its full description, publisher, homepage, and license.
+The interactive view is one grid of packages: everything installed, the updates available for it, your pins, and packages found in the sources. It loads in the background. Each row's **State** says what it is: `Upgrade Available`, `Installed`, `Pinned`, `Unknown Version`, `Available` (found by a search, not installed), or `Pin Only` (WinGet keeps a pin for a package that is not installed). Under the grid, one line describes the highlighted package; press `d` for its full description, publisher, homepage, and license.
 
 You build a queue of changes across any packages, review it, then run it all at once.
 
-1. Narrow the grid with the **Type** filter bar at the bottom: `1 Installed`, `2 Upgrades`, `3 Pinned`, `4 New`, and `5 All`, each with its row count. New lists packages you do not have, and All lists installed and new ones together; both need filter text, and without it show only what you queued. The right end of the bar always shows how many packages are selected and changes queued. Press `1` to `5` or click one, or press `Tab` and `Shift+Tab` for the next and previous type. Press `/` to filter by name or ID as you type; `Up` and `Down` move from the filter straight into the grid. When the filter has text, WinGBay also searches the sources for it once you pause typing, or at once when you press `Enter`. Rows from the local sources appear first and their versions fill in a moment later; the Microsoft Store source adds its rows after that. WinGBay never lists the whole catalog.
+1. Narrow the grid with the **Type** filter bar at the bottom: `1 Installed`, `2 Upgrades`, `3 Pinned`, `4 Available`, and `5 All`, each with its row count. Available lists packages you do not have, and All lists installed and available ones together; both need filter text, and without it show only what you queued. The right end of the bar always shows how many packages are selected and changes queued. Press `1` to `5` or click one, or press `Left` and `Right` (or `Shift+Tab` and `Tab`, which also work from the filter) for the previous and next type. `J` and `K` move down and up the rows, like the arrow keys; `Shift+Left` and `Shift+Right` scroll a grid wider than the terminal. Press `/` to filter by name or ID as you type; `Up` and `Down` move from the filter straight into the grid. When the filter has text, WinGBay also searches the sources for it once you pause typing, or at once when you press `Enter`. Rows from the local sources appear first and their versions fill in a moment later; the Microsoft Store source adds its rows after that. WinGBay never lists the whole catalog.
 2. Press `Space` to select or deselect the highlighted package; `A` selects all and `N` selects none, among the rows shown. Select all skips pinned packages and packages with an unknown installed version (the State column says `Pinned` or `Unknown Version`); select those one at a time with `Space`. Pinned packages still show their update in the Available column, even though WinGet hides it. The Admin column shows whether the row's main action (upgrade, install, or uninstall) needs administrator rights: `Admin`, `User`, `May Prompt` (no elevation data; the installer may ask), or `Unknown`. It fills in shortly after the grid appears.
 3. Queue changes. Each key queues a step for the selected rows, or the highlighted row when nothing is selected, and then clears the selection:
    - `u` upgrade, `i` install, `r` uninstall (remove).
@@ -101,11 +101,11 @@ A pin keeps WinGet from upgrading a package. Press `p` to queue a pin for the se
 - **Blocking**: never upgraded, not even explicitly, until unpinned.
 - **Gating**: upgraded only within a version range, such as `1.2.*`.
 
-On a package that is already pinned, `p` starts from its current pin, so you can change it. `P` queues an unpin. Pins run last and unpins first, so a queued unpin lets an upgrade in the same run proceed. The **Pinned** type lists every pin, including stale pins (`Pin Only`), whose only step is an unpin; the status line shows the highlighted pin's kind and range. Pins are yours: they run `winget pin` without elevation and never go through the broker.
+On a package that is already pinned, `p` starts from its current pin, so you can change it. `P` queues an unpin. Pins run last and unpins first, so a queued unpin lets an upgrade in the same run proceed. The **Pinned** type lists every pin, including stale pins (`Pin Only`), whose only step is an unpin; the line under the grid shows the highlighted pin's kind and range. Pins are yours: they run `winget pin` without elevation and never go through the broker.
 
 Every run keeps its logs in `~\.local\state\wingbay\logs\<date-time>\` (`%XDG_STATE_HOME%\wingbay\logs` when that variable is set): `run.log` for the whole run, plus one log per item and WinGet's own log next to it. The newest 30 runs are kept.
 
-Press `?` on any screen for its keys, `T` to cycle the dark, light, and black themes, and `Q` to quit.
+Press `?` on any screen for its keys, `T` to cycle the dark, light, and black themes (WinGBay remembers your choice in the [settings file](#settings)), and `Q` to quit.
 
 ## CLI Reference
 
@@ -163,7 +163,7 @@ wingbay upgrade Contoso.Editor Fabrikam.Backup --yes
 
 ## Settings
 
-WinGBay reads `~\.config\wingbay\config.toml` when it exists (`%XDG_CONFIG_HOME%\wingbay\config.toml` when that variable is set). Every key is optional; unknown tables and keys are errors, so typos do not pass silently. `wingbay config path` prints where the settings file and logs are.
+WinGBay reads `~\.config\wingbay\config.toml` when it exists (`%XDG_CONFIG_HOME%\wingbay\config.toml` when that variable is set). Every key is optional; unknown tables and keys are errors, so typos do not pass silently. `T` in the app saves the theme here: it creates the file if needed and changes only the `theme` line, so your comments and other settings stay. An unknown theme falls back to `dark` with a warning. `wingbay config path` prints where the settings file and logs are.
 
 A settings file in the old location, `%APPDATA%\WinGBay\config.toml`, moves to the new path the first time WinGBay starts, and WinGBay says so.
 

@@ -18,7 +18,7 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("Space", "Select or deselect the highlighted package"),
         ("A / N", "Select all or none; pinned and unknown versions stay out of A"),
         ("U", "Queue an upgrade for the selection, or the highlighted row"),
-        ("I", "Queue an install (new packages)"),
+        ("I", "Queue an install (available packages)"),
         ("R", "Queue an uninstall (installed rows; Review asks first)"),
         ("p", "Queue a pin; a dialog asks for its kind"),
         ("P", "Queue an unpin"),
@@ -28,11 +28,12 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ),
         ("Same key again", "Dequeue that step, when every selected row has it"),
         ("Enter", "Review the queue in run order, then run it"),
-        ("1 / 2 / 3 / 4 / 5", "Type: Installed, Upgrades, Pinned, New, All"),
-        ("Tab / Shift+Tab", "Next or previous type"),
+        ("1 / 2 / 3 / 4 / 5", "Type: Installed, Upgrades, Pinned, Available, All"),
+        ("Left / Right", "Previous or next type"),
+        ("Tab / Shift+Tab", "Next or previous type, from the filter too"),
         ("D", "Details: the full description, publisher, homepage, and license"),
         ("/", "Filter by name or ID; a pause or Enter also searches the sources"),
-        ("Up / Down", "From the filter, move into the grid one row"),
+        ("Up / Down", "Move one row, from the filter too; J and K also move down and up"),
         ("Escape", "Leave the filter box"),
         ("C", "Copy the highlighted row's WinGet command"),
         ("F5", "Refresh the package list"),
@@ -66,8 +67,8 @@ TYPES: Final = [
     ("Installed", "Every installed package"),
     ("Upgrades", "Installed packages with a newer version"),
     ("Pinned", "Every pin"),
-    ("New", "Packages you do not have that match the filter text"),
-    ("All", "Installed and new packages that match the filter text"),
+    ("Available", "Packages you do not have that match the filter text"),
+    ("All", "Installed and available packages that match the filter text"),
 ]
 LEGEND: Final[dict[str, list[tuple[str, str]]]] = {
     "MainScreen": [
@@ -76,8 +77,8 @@ LEGEND: Final[dict[str, list[tuple[str, str]]]] = {
         ("Installed", "State: installed and up to date"),
         ("Pinned", "State: pinned in WinGet; A skips it; Available shows any update"),
         ("Unknown Version", "State: WinGet cannot read the installed version; A skips it"),
-        ("New", "State: not installed; found in the sources by the text filter's search"),
-        ("Pin Only", "State: WinGet keeps a pin for a package that is not installed; unpin it"),
+        ("Available", "State: not installed; found by the text filter's search"),
+        ("Pin Only", "State: pinned in WinGet but not installed; unpin it"),
         ("Queue", "Changes queued for the row, in run order, such as Unpin, Upgrade"),
         ("Admin", "The row's main action needs administrator rights"),
         ("User", "The row's main action runs without administrator rights"),
@@ -91,7 +92,7 @@ PIN_KINDS: Final = [(kind.label, kind.meaning) for kind in PinKind]
 RUN_ORDER_NOTE: Final = "Queued steps run as unpins, uninstalls, installs, upgrades, then pins."
 GLOBAL: Final = [
     ("?", "This help"),
-    ("T", "Switch theme: dark, light, black"),
+    ("T", "Switch theme: dark, light, black; WinGBay remembers it"),
     ("Q", "Quit"),
 ]
 

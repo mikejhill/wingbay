@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Location, Parser
-from wingbay.config import Settings, SettingsLoader
+from wingbay.config import Settings, SettingsLoader, ThemeWriter
 from wingbay.core.ports import BrokerState
 from wingbay.core.router import ElevationRouter
 from wingbay.core.service import PackageService
@@ -177,7 +177,9 @@ class Application:
             return ExitCode.ERROR
         try:
             if args.command is None:
-                return cls._tui(backend, settings)
+                return cls._tui(backend, settings, settings.path or paths.config_file)
+            for warning in settings.warnings:
+                sys.stderr.write(f"Settings warning: {warning}\n")
             cli = Cli(
                 backend.service,
                 broker_admin=backend.broker_admin,
@@ -205,11 +207,17 @@ class Application:
         return locations + backend.locations
 
     @staticmethod
-    def _tui(backend: Backend, settings: Settings) -> int:
-        """Run the interactive view."""
+    def _tui(backend: Backend, settings: Settings, config_file: Path) -> int:
+        """Run the interactive view; a theme picked there is saved in ``config_file``."""
         from wingbay.tui.app import WingbayApp  # noqa: PLC0415 - Textual loads only for the TUI
 
-        app = WingbayApp(backend.service, theme_name=settings.theme, demo=backend.demo)
+        app = WingbayApp(
+            backend.service,
+            theme_name=settings.theme,
+            demo=backend.demo,
+            save_theme=lambda theme: ThemeWriter.save(theme, config_file),
+            notices=settings.warnings,
+        )
         app.run()
         return app.return_code or ExitCode.OK
 

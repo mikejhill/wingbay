@@ -43,7 +43,7 @@ def test_row_state_lets_a_pin_and_an_unknown_version_win_over_an_update() -> Non
         RowState.INSTALLED,
         RowState.PINNED,
         RowState.UNKNOWN_VERSION,
-        RowState.NEW,
+        RowState.AVAILABLE,
         RowState.STALE_PIN,
     ]
 
@@ -56,10 +56,10 @@ def test_type_filters_come_in_order_and_pick_their_rows() -> None:
         "Installed": ["Widget", "Gadget", "Pinned"],
         "Upgrades": ["Widget", "Pinned"],
         "Pinned": ["Pinned", "Contoso.Gone"],
-        "New": ["Tool"],
+        "Available": ["Tool"],
         "All": ["Widget", "Gadget", "Pinned", "Tool", "Contoso.Gone"],
     }
-    assert list(picked) == ["Installed", "Upgrades", "Pinned", "New", "All"]
+    assert list(picked) == ["Installed", "Upgrades", "Pinned", "Available", "All"]
     assert [kind.key for kind in TypeFilter] == ["1", "2", "3", "4", "5"]
 
 
@@ -83,11 +83,11 @@ def test_search_results_join_after_installed_rows_without_duplicates() -> None:
     assert state.replace_found("o", [package("Contoso.Widget", installed=None), FOUND])
 
     assert [p.id for p in state.rows()] == [WIDGET.id, FOUND.id]
-    assert state.counts()[TypeFilter.NEW] == 1
+    assert state.counts()[TypeFilter.AVAILABLE] == 1
     assert state.counts()[TypeFilter.ALL] == 2, "All is installed plus new"
 
 
-def test_new_and_all_need_filter_text_but_always_show_the_queue() -> None:
+def test_available_and_all_need_filter_text_but_always_show_the_queue() -> None:
     state = grid(WIDGET, GADGET)
     state.query = "tool"
     state.replace_found("tool", [FOUND])
@@ -100,7 +100,7 @@ def test_new_and_all_need_filter_text_but_always_show_the_queue() -> None:
     state.clear_search()
     assert state.needs_text
     assert state.visible() == [WIDGET, FOUND], "without text, only the queue"
-    state.type = TypeFilter.NEW
+    state.type = TypeFilter.AVAILABLE
     assert state.visible() == [FOUND]
 
     state.dequeue([FOUND])
@@ -114,7 +114,7 @@ def test_new_and_all_need_filter_text_but_always_show_the_queue() -> None:
 
 def test_results_of_the_current_search_match_even_without_the_text() -> None:
     state = grid()
-    state.type = TypeFilter.NEW
+    state.type = TypeFilter.AVAILABLE
     state.query = "tool-moniker"
 
     state.replace_found("tool-moniker", [FOUND])
@@ -191,7 +191,7 @@ def test_refresh_drops_vanished_selections() -> None:
 
     state.replace_installed([WIDGET])
 
-    assert state.summary() == "0 Selected  ·  0 Queued"
+    assert state.summary() == "0 Selected · 0 Queued"
 
 
 @pytest.mark.parametrize(
@@ -349,7 +349,7 @@ def test_search_versions_fill_in_and_stale_ones_drop() -> None:
 
 def test_network_results_join_the_current_search_only() -> None:
     state = grid()
-    state.type = TypeFilter.NEW
+    state.type = TypeFilter.AVAILABLE
     state.query = "tool"
     state.replace_found("tool", [FOUND])
     remote = package("Fabrikam.ToolStore", installed=None, source="msstore")
@@ -366,7 +366,7 @@ def test_targets_fall_back_to_the_highlighted_row() -> None:
     assert state.targets(None) == []
     state.selection.toggle(WIDGET.id)
     assert state.targets(GADGET) == [WIDGET]
-    assert state.summary() == "1 Selected  ·  0 Queued"
+    assert state.summary() == "1 Selected · 0 Queued"
 
 
 def test_hints_name_the_pin_kind_and_range() -> None:

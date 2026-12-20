@@ -108,6 +108,11 @@ class FitTable(DataTable[str]):
     so a status that grows from ``queued`` to ``running…`` is never cut.
     """
 
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("j", "cursor_down", "Next Row", show=False),
+        Binding("k", "cursor_up", "Previous Row", show=False),
+    ]
+
     def __init__(  # noqa: PLR0913 - mirrors the DataTable options the screens use
         self,
         *,
@@ -241,9 +246,18 @@ class FilterInput(Input):
 
 
 class PackageTable(FitTable):
-    """Package list: Enter opens Review for the queue."""
+    """Package list: Enter opens Review for the queue, and Left and Right switch the type.
 
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("enter", "select_cursor", "Review")]
+    Shift+Left and Shift+Right scroll a grid wider than the terminal.
+    """
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("enter", "select_cursor", "Review"),
+        Binding("right", "screen.cycle_type(1)", "Next Type", show=False),
+        Binding("left", "screen.cycle_type(-1)", "Previous Type", show=False),
+        Binding("shift+right", "cursor_right", "Scroll Right", show=False),
+        Binding("shift+left", "cursor_left", "Scroll Left", show=False),
+    ]
 
 
 class PlanTable(FitTable):

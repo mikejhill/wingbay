@@ -39,7 +39,7 @@ from wingbay.cli import Cli, ExitCode, Parser
 from wingbay.core.pins import Pin, PinKind
 from wingbay.core.ports import BrokerState, ProgressSink
 from wingbay.core.service import PackageService
-from wingbay.exceptions import AppError
+from wingbay.exceptions import AppError, ConfigurationError
 from wingbay.models import (
     Action,
     DisplayText,
@@ -237,8 +237,8 @@ class BrokenCatalog(FakeCatalog):
         raise AppError(msg)
 
 
-NEW_PROMPT = "Press / and type a name to find packages that are not installed."
-ALL_PROMPT = "Press / and type a name to search every package, installed or new."
+AVAILABLE_PROMPT = "Press / and type a name to find packages that are not installed."
+ALL_PROMPT = "Press / and type a name to search every package, installed or available."
 
 
 def empty_text(app: WingbayApp) -> str | None:
@@ -267,7 +267,7 @@ async def test_ux_01_lists_say_loading_until_they_load() -> None:
             assert empty_text(rig.app) == "Loading installed packages…"
             assert await empty_for(pilot, rig.app, TypeFilter.UPGRADES) == "Loading updates…"
             assert await empty_for(pilot, rig.app, TypeFilter.PINNED) == "Loading pins…"
-            assert await empty_for(pilot, rig.app, TypeFilter.NEW) == NEW_PROMPT
+            assert await empty_for(pilot, rig.app, TypeFilter.AVAILABLE) == AVAILABLE_PROMPT
         finally:
             catalog.gate.set()
         await settle(pilot)
@@ -336,7 +336,7 @@ async def test_ux_01_not_installed_says_searching_until_results_arrive() -> None
         await settle(pilot)
         assert empty_text(app) == "Every package in the sources that matches “zzz” is installed."
         assert await empty_for(pilot, app, TypeFilter.ALL) == (
-            "No packages match “zzz”, installed or new."
+            "No packages match “zzz”, installed or available."
         )
 
 
@@ -451,7 +451,7 @@ async def test_ux_05_bulk_selection_skips_pinned_and_unknown() -> None:
         await highlight(pilot, rig.app, excluded[0].id)
         assert "A skips it" in static_text(rig.app, "#info"), "the package line explains"
         await pilot.press("space")
-        assert static_text(rig.app, "#status") == "1 Selected  ·  0 Queued", "never hidden"
+        assert static_text(rig.app, "#status") == "1 Selected · 0 Queued", "never hidden"
         assert excluded[0].id in state.selection, "one at a time still works"
 
 
@@ -728,6 +728,36 @@ async def test_ux_13_every_theme_legible(theme: str) -> None:
         assert rig.app.theme == NEXT_THEME[theme], "T cycles dark, light, black"
 
 
+async def test_ux_13_a_picked_theme_is_remembered() -> None:
+    rig = Rig()
+    saved: list[str] = []
+    app = WingbayApp(rig.service, theme_name="light", demo=True, save_theme=saved.append)
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        assert app.theme == LIGHT.name
+        assert saved == [], "starting up saves nothing"
+        await pilot.press("t", "t")
+        assert saved == ["black", "dark"]
+
+
+async def test_ux_13_a_theme_that_cannot_be_saved_still_applies_and_says_so() -> None:
+    rig = Rig()
+
+    def refuse(_theme: str) -> None:
+        msg = "Cannot save the theme in [config.toml]: access denied"
+        raise ConfigurationError(msg)
+
+    app = WingbayApp(rig.service, demo=True, save_theme=refuse, notices=["theme must be one of"])
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        assert notes_of(app) == ["theme must be one of"], "a bad saved theme is reported"
+        await pilot.press("t")
+        assert app.theme == LIGHT.name
+        assert "lasts until you quit" in notes_of(app)[-1]
+        assert "access denied" in notes_of(app)[-1]
+
+
 async def test_ux_13_black_theme_keeps_black_and_separates_its_parts() -> None:
     rig = Rig()
 
@@ -971,6 +1001,52 @@ async def test_ux_19_tab_and_shift_tab_switch_types() -> None:
         await pilot.press("1")
         await pilot.pause()
         assert screen.state.type is TypeFilter.INSTALLED, "number keys pick a type"
+
+
+async def test_ux_19_left_and_right_switch_types_from_the_grid_only() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        state = grid_state(rig.app)
+        await pilot.press("right")
+        assert state.type is TypeFilter.UPGRADES
+        await pilot.press("left", "left")
+        assert state.type is TypeFilter.ALL, "Left wraps, as Shift+Tab does"
+
+        await pilot.press("slash", "a", "c", "left", "b")
+        assert rig.app.screen.query_one("#filter", Input).value == "abc", "the text cursor moves"
+        assert state.type is TypeFilter.ALL
+
+
+async def test_ux_19_j_and_k_move_the_row_but_type_in_the_filter() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        table = grid(rig.app)
+        await pilot.press("j", "j", "k")
+        assert table.cursor_row == 1
+        await pilot.press("k", "k")
+        assert table.cursor_row == 0, "the top row stops K"
+        await pilot.press("slash", "j", "k")
+        assert rig.app.screen.query_one("#filter", Input).value == "jk"
+
+
+async def test_ux_19_a_narrow_bar_drops_counts_not_types() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=(80, 24)) as pilot:
+        await settle(pilot)
+        bar = rig.app.screen.query_one("#types", Static)
+        assert str(bar.render()) == " 1 Installed  2 Upgrades  3 Pinned  4 Available  5 All "
+        assert bar.render_line(0).text.rstrip().endswith("5 All"), "nothing is cut"
+        await pilot.resize_terminal(86, 24)
+        await settle(pilot)
+        assert str(bar.render()).startswith(" 1 Installed (40)  2 Upgrades  3 Pinned "), "one count"
+        await pilot.resize_terminal(160, 48)
+        await settle(pilot)
+        assert "2 Upgrades (" in str(bar.render()), "the counts return with the room"
 
 
 # UX-20
@@ -1390,11 +1466,11 @@ async def test_ux_25_search_rows_come_from_the_filter() -> None:
         screen = main_screen(rig.app)
         screen.search_delay = 0.05
         state = screen.state
-        await show_type(pilot, TypeFilter.NEW)
-        assert empty_text(rig.app) == NEW_PROMPT
+        await show_type(pilot, TypeFilter.AVAILABLE)
+        assert empty_text(rig.app) == AVAILABLE_PROMPT
         await pilot.press("slash", *missing)
         await wait_for(pilot, lambda: missing in column(grid(rig.app), "id"))
-        assert str(grid(rig.app).get_cell(missing, "state")) == "New"
+        assert str(grid(rig.app).get_cell(missing, "state")) == "Available"
         assert state.latest_query == missing, "the search ran once typing paused"
         installed_ids = {i.casefold() for i in rig.world.installed}
         assert not {i.casefold() for i in column(grid(rig.app), "id")} & installed_ids
@@ -1402,7 +1478,7 @@ async def test_ux_25_search_rows_come_from_the_filter() -> None:
         await pilot.press(*("backspace",) * len(missing))
         await settle(pilot)
         assert grid(rig.app).row_count == 0, "an empty filter lists no search rows"
-        assert empty_text(rig.app) == NEW_PROMPT
+        assert empty_text(rig.app) == AVAILABLE_PROMPT
 
         await highlight_search(pilot, rig.app, missing)
         review = await open_review(pilot, "i")
@@ -1469,7 +1545,7 @@ async def test_ux_26_keys_queue_changes_and_enter_reviews_them_in_run_order() ->
         assert {newer, current, held, missing} == set(column(table, "id")), "All lists the queue"
         assert empty_text(rig.app) == f"{ALL_PROMPT} Only queued packages show until then."
         assert str(table.get_cell(held, "queue")) == "Unpin, Upgrade"
-        assert static_text(rig.app, "#status") == "0 Selected  ·  6 Queued"
+        assert static_text(rig.app, "#status") == "0 Selected · 6 Queued"
 
         review = await open_review(pilot)
         rows = review.query_one("#plan", DataTable)
@@ -1592,6 +1668,19 @@ async def test_ux_27_details_describe_the_highlighted_package() -> None:
         await wait_for(pilot, lambda: "could not be read" in static_text(rig.app, "#info"))
 
 
+@pytest.mark.parametrize("gone", ["#grid", "#info", "#types", "#status"])
+async def test_ux_01_a_read_that_ends_while_closing_is_ignored(gone: str) -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        screen = main_screen(rig.app)
+        await screen.query_one(gone).remove()
+        screen._loaded([], [], None)
+        screen._details_loaded("Contoso.Late", "No description available.")
+        assert screen.state.details["Contoso.Late"] == "No description available."
+
+
 async def test_ux_27_the_details_dialog_fills_in_when_opened_early() -> None:
     rig = Rig()
 
@@ -1601,6 +1690,18 @@ async def test_ux_27_the_details_dialog_fills_in_when_opened_early() -> None:
         await highlight(pilot, rig.app, unpinned_upgrade(rig))
         await pilot.press("d")
         await wait_for(pilot, lambda: "Publisher:" in static_text(rig.app, "#details-body"))
+
+
+async def test_ux_22_help_scrolls_as_one_page() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("question_mark")
+        await settle(pilot)
+        for table in rig.app.screen.query(DataTable):
+            assert table.size.height == table.virtual_size.height, f"#{table.id} shows every row"
+            assert table.size.width >= table.virtual_size.width, f"#{table.id} is not cut"
 
 
 # UX-13 (layout parity)
@@ -1654,7 +1755,9 @@ async def test_ux_19_type_filter_bar_sits_at_the_bottom_with_its_keys() -> None:
         counts = screen.state.counts()
         for kind in list(TypeFilter)[:3]:
             assert f"{kind.key} {kind.label} ({counts[kind]})" in text
-        assert text.rstrip().endswith("4 New  5 All"), "New and All count after a search"
+        assert text.rstrip().endswith("4 Available  5 All"), (
+            "Available and All count after a search"
+        )
 
         offset = text.index("3 Pinned")
         await pilot.click("#types", offset=(offset + 1 + bar.region.x - bar.content_region.x, 0))

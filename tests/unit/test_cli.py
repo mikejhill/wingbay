@@ -12,9 +12,11 @@ import pytest
 from wingbay.__main__ import Application, Backends
 from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Parser, TableWriter
-from wingbay.config import Settings
+from wingbay.config import Settings, SettingsLoader
 from wingbay.core.ports import BrokerState
 from wingbay.core.service import PackageService
+from wingbay.tui.app import WingbayApp
+from wingbay.tui.themes import DARK
 
 
 class Terminal(io.StringIO):
@@ -296,10 +298,35 @@ def test_application_demo_list(capsys: pytest.CaptureFixture[str]) -> None:
 
 def test_application_bad_settings(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     bad = tmp_path / "config.toml"
-    bad.write_text("[ui]\ntheme = 'neon'\n", encoding="utf-8")
+    bad.write_text("[routing]\nunknown = 'sometimes'\n", encoding="utf-8")
 
     assert Application.main(["--config", str(bad), "--demo", "list"]) == ExitCode.ERROR
     assert "Settings error" in capsys.readouterr().err
+
+
+def test_application_warns_about_an_unknown_theme(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad = tmp_path / "config.toml"
+    bad.write_text("[ui]\ntheme = 'neon'\n", encoding="utf-8")
+
+    assert Application.main(["--config", str(bad), "--demo", "list"]) == ExitCode.OK
+    assert "Settings warning" in capsys.readouterr().err
+
+
+def test_a_theme_picked_in_the_app_is_saved(
+    isolated_user_folders: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def pick_light(app: WingbayApp) -> None:
+        app.theme = DARK.name
+        app.action_toggle_theme()
+
+    monkeypatch.setattr(WingbayApp, "run", pick_light)
+
+    assert Application.main(["--demo"]) == ExitCode.OK
+
+    saved = isolated_user_folders / "config" / "wingbay" / "config.toml"
+    assert SettingsLoader.load(saved).theme == "light"
 
 
 def test_demo_backend_doctor(tmp_path: Path) -> None:

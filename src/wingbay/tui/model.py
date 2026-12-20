@@ -46,7 +46,7 @@ class RowState(StrEnum):
     INSTALLED = "Installed"
     PINNED = "Pinned"
     UNKNOWN_VERSION = "Unknown Version"
-    NEW = "New"
+    AVAILABLE = "Available"
     # WinGet keeps a pin for a package that is not installed: a stale pin.
     STALE_PIN = "Pin Only"
 
@@ -56,7 +56,7 @@ class RowState(StrEnum):
         if package.pinned:
             return cls.PINNED if package.is_installed else cls.STALE_PIN
         if not package.is_installed:
-            return cls.NEW
+            return cls.AVAILABLE
         if package.has_unknown_version:
             return cls.UNKNOWN_VERSION
         if package.is_upgradable:
@@ -71,7 +71,7 @@ class TypeFilter(StrEnum):
     UPGRADES = "upgrades"
     PINNED = "pinned"
     # Packages the sources offer that are not installed.
-    NEW = "new"
+    AVAILABLE = "available"
     ALL = "all"
 
     @property
@@ -86,8 +86,8 @@ class TypeFilter(StrEnum):
 
     @property
     def searches(self) -> bool:
-        """True for New and All, which list search results and so need filter text."""
-        return self in {TypeFilter.NEW, TypeFilter.ALL}
+        """True for Available and All, which list search results and so need filter text."""
+        return self in {TypeFilter.AVAILABLE, TypeFilter.ALL}
 
     def includes(self, package: Package) -> bool:
         """Whether a row for ``package`` belongs under this filter."""
@@ -97,7 +97,7 @@ class TypeFilter(StrEnum):
             return package.is_installed
         if self is TypeFilter.PINNED:
             return package.pinned
-        if self is TypeFilter.NEW:
+        if self is TypeFilter.AVAILABLE:
             return not package.is_installed and not package.pinned
         return True
 
@@ -173,7 +173,7 @@ class Rules:
 
     @staticmethod
     def primary(package: Package) -> Action | None:
-        """The row's main action: upgrade with an update, install when new."""
+        """The row's main action: upgrade with an update, install when available."""
         if package.is_upgradable:
             return Action.UPGRADE
         if package.is_installed:
@@ -244,7 +244,7 @@ class GridState:
     latest_query: str = ""
     # Changes queued across packages, run together from Review.
     queue: ActionQueue = field(default_factory=ActionQueue)
-    # Rows dequeued under New or All, which stay listed until the user moves on.
+    # Rows dequeued under Available or All, which stay listed until the user moves on.
     dequeued: set[str] = field(default_factory=set[str])
     # Search rows whose Available version is still loading.
     versions_pending: set[str] = field(default_factory=set[str])
@@ -386,7 +386,7 @@ class GridState:
     def _shows(self, kind: TypeFilter, package: Package) -> bool:
         """Whether ``kind`` lists ``package``.
 
-        New and All list what matches the filter text, so nothing without text,
+        Available and All list what matches the filter text, so nothing without text,
         plus every queued row they include, so the queue is always in view there.
         A row just dequeued stays until the user moves on, so it can be queued again.
         """
@@ -532,12 +532,12 @@ class GridState:
         return count
 
     def _remember(self, packages: Sequence[Package]) -> None:
-        """Keep dequeued rows listed under New and All until :meth:`forget_dequeued`."""
+        """Keep dequeued rows listed under Available and All until :meth:`forget_dequeued`."""
         if self.type.searches:
             self.dequeued.update(p.id for p in packages if p.id not in self.queue)
 
     def forget_dequeued(self) -> None:
-        """Let dequeued rows leave New and All: the user has moved on."""
+        """Let dequeued rows leave Available and All: the user has moved on."""
         self.dequeued.clear()
 
     def revalidate_queue(self) -> list[tuple[Package, Step]]:
@@ -546,5 +546,5 @@ class GridState:
         return self.queue.revalidate(rows.get, self.pin_of)
 
     def summary(self) -> str:
-        """What is selected and queued, such as ``3 Selected  ·  33 Queued``."""
+        """What is selected and queued, such as ``3 Selected · 33 Queued``."""
         return labels.SELECTED_QUEUED.format(selected=len(self.selection), queued=len(self.queue))
