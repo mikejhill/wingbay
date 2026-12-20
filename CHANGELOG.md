@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/mikejhill/wingbay/compare/v0.6.0...v0.7.0) (2026-12-20)
+
+
+### Features
+
+* remember the theme and add vim keys ([#47](https://github.com/mikejhill/wingbay/issues/47)) ([23df9ee](https://github.com/mikejhill/wingbay/commit/23df9ee50981dfa323046f26ea6a07bca292f04d))
+
 ## [0.6.0](https://github.com/mikejhill/wingbay/compare/v0.5.3...v0.6.0) (2026-12-20)
 
 
