@@ -128,9 +128,10 @@ def test_remove_dequeues_every_step_of_a_package() -> None:
     queue.add(Step.UNPIN, PINNED, BLOCKING)
     queue.add(Step.UPGRADE, PINNED, BLOCKING)
 
-    assert queue.remove(PINNED.id) == (Step.UNPIN, Step.UPGRADE)
+    removed = [queue.remove(PINNED.id) for _ in range(2)]
+
+    assert removed == [(Step.UNPIN, Step.UPGRADE), ()]
     assert PINNED.id not in queue
-    assert queue.remove(PINNED.id) == ()
 
 
 @pytest.mark.parametrize(
@@ -145,8 +146,9 @@ def test_removing_an_unpin_takes_only_an_upgrade_that_needed_it(
     queue.add(Step.UNPIN, PINNED, pin)
     queue.add(Step.UPGRADE, PINNED, pin)
 
-    assert queue.remove(PINNED.id, Step.UNPIN, pin) == gone
-    assert queue.remove(PINNED.id, Step.UNPIN, pin) == ()
+    removed = [queue.remove(PINNED.id, Step.UNPIN, pin) for _ in range(2)]
+
+    assert removed == [gone, ()]
 
 
 def test_removing_an_install_takes_the_pin_that_follows_it() -> None:
@@ -154,7 +156,9 @@ def test_removing_an_install_takes_the_pin_that_follows_it() -> None:
     queue.add(Step.INSTALL, NEW, None)
     queue.add(Step.PIN, NEW, None, PinRequest(NEW, PinKind.PINNING))
 
-    assert queue.remove(NEW.id, Step.INSTALL) == (Step.INSTALL, Step.PIN)
+    removed = queue.remove(NEW.id, Step.INSTALL)
+
+    assert removed == (Step.INSTALL, Step.PIN)
     assert NEW.id not in queue
 
 
