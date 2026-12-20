@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import ClassVar, Final, Self, override
+from typing import ClassVar, Final, Protocol, Self, override, runtime_checkable
 
 from rich.cells import cell_len
 from rich.text import Text, TextType
@@ -224,6 +224,15 @@ class FitTable(DataTable[str]):
     @staticmethod
     def _width_of(value: object) -> int:
         return value.cell_len if isinstance(value, Text) else cell_len(str(value))
+
+
+@runtime_checkable
+class Interruptible(Protocol):
+    """A screen with work that Ctrl+C can interrupt; the app finds it without importing it."""
+
+    def interrupt(self) -> None:
+        """End the work as soon as it is safe."""
+        ...
 
 
 class SolidScrollBar(ScrollBarRender):

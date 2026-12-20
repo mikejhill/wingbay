@@ -19,9 +19,8 @@ from wingbay.tui.desktop import Desktop
 from wingbay.tui.model import TypeFilter
 from wingbay.tui.screens.help import HelpScreen
 from wingbay.tui.screens.main import MainScreen
-from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.themes import BY_SETTING, DARK, THEMES
-from wingbay.tui.widgets import SolidScrollBar
+from wingbay.tui.widgets import Interruptible, SolidScrollBar
 
 # Long enough to read a file path.
 NOTICE_SECONDS: Final = 10
@@ -102,7 +101,7 @@ class WingbayApp(App[int]):
         now = time.monotonic()
         again = now - self._interrupted_at <= QUIT_SECONDS
         self._interrupted_at = now
-        run = next((s for s in self.screen_stack if isinstance(s, RunScreen)), None)
+        run = next((s for s in self.screen_stack if isinstance(s, Interruptible)), None)
         if run is not None:
             run.interrupt()
         if again:
