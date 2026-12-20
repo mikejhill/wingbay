@@ -1287,6 +1287,36 @@ async def test_ux_19_j_and_k_move_the_row_but_type_in_the_filter() -> None:
         assert rig.app.screen.query_one("#filter", Input).value == "jk"
 
 
+async def test_ux_19_escape_on_the_list_clears_the_filter_and_keeps_the_row() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        table = grid(rig.app)
+        everything = table.row_count
+        await pilot.press("slash", *"contoso", "escape")
+        await settle(pilot)
+        assert table.has_focus, "the first Escape leaves the filter box"
+        shown = table.row_count
+        assert 1 < shown < everything
+        await pilot.press("down")
+        package = main_screen(rig.app)._highlighted()
+        assert package is not None
+        await pilot.press("escape")
+        await settle(pilot)
+        box = rig.app.screen.query_one("#filter", Input)
+        assert box.value == "", "Escape on the list clears the filter"
+        assert table.has_focus
+        assert table.row_count == everything
+        highlighted = main_screen(rig.app)._highlighted()
+        assert highlighted is not None
+        assert highlighted.id == package.id, "the cursor stays on the same package"
+        await pilot.press("escape")
+        await settle(pilot)
+        assert isinstance(rig.app.screen, MainScreen), "Escape with no filter does nothing"
+        assert table.row_count == everything
+
+
 async def test_ux_19_a_narrow_bar_drops_counts_not_types() -> None:
     rig = Rig()
 

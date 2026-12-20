@@ -35,7 +35,7 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("/", "Filter by name or ID; a pause or Enter also searches the sources"),
         ("Up / Down", "Move one row, from the filter too; J and K also move down and up"),
         ("S", "Start on the current type from now on"),
-        ("Escape", "Leave the filter box"),
+        ("Escape", "Leave the filter box; on the list, clear the filter"),
         ("C", "Copy the highlighted row's WinGet command"),
         ("F5", "Refresh the package list"),
     ],
