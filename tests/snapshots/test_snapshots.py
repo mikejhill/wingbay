@@ -39,8 +39,8 @@ def make_app(theme: str) -> WingbayApp:
 # A mixed queue: an uninstall, a pin, an unpin with its upgrade, a stale pin's unpin, and an
 # install from a search, which stays listed because it is queued.
 QUEUE_KEYS = (
-    "down", "down", "r", "down", "p", "1", "enter", "4", "P", "u", "down", "P",
-    "slash", *"sable", "enter", "5", "i", "slash", *("backspace",) * 5, "escape", "1",
+    "down", "down", "r", "down", "p", "1", "enter", "3", "P", "u", "down", "P",
+    "slash", *"sable", "enter", "4", "i", "slash", *("backspace",) * 5, "escape",
 )  # fmt: skip
 
 
@@ -96,7 +96,7 @@ def test_grid_search_results(snap_compare: SnapCompare, theme: str) -> None:
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_uninstall_confirmation(snap_compare: SnapCompare, theme: str) -> None:
-    assert snap(snap_compare, theme, "small", ["3", "space", "r", "enter", "enter"])
+    assert snap(snap_compare, theme, "small", ["space", "r", "enter", "enter"])
 
 
 @pytest.mark.parametrize("theme", THEMES)
@@ -106,7 +106,7 @@ def test_help(snap_compare: SnapCompare, theme: str) -> None:
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_grid_pinned(snap_compare: SnapCompare, theme: str) -> None:
-    assert snap(snap_compare, theme, "large", ["4"])
+    assert snap(snap_compare, theme, "large", ["3"])
 
 
 @pytest.mark.parametrize("theme", THEMES)
@@ -117,7 +117,17 @@ def test_pin_dialog(snap_compare: SnapCompare, theme: str) -> None:
 @pytest.mark.parametrize("theme", THEMES)
 @pytest.mark.parametrize("size", SIZES)
 def test_grid_with_a_queue(snap_compare: SnapCompare, theme: str, size: str) -> None:
-    assert snap(snap_compare, theme, size, QUEUE_KEYS)
+    assert snap(snap_compare, theme, size, [*QUEUE_KEYS, "1"])
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_all_without_filter_text_shows_the_queue(snap_compare: SnapCompare, theme: str) -> None:
+    assert snap(snap_compare, theme, "large", [*QUEUE_KEYS, "5"])
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_details_dialog(snap_compare: SnapCompare, theme: str) -> None:
+    assert snap(snap_compare, theme, "small", ["d"])
 
 
 @pytest.mark.parametrize("theme", THEMES)

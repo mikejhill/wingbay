@@ -5,10 +5,10 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, ClassVar, Final, cast, override
 
-from textual import on
+from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Vertical
+from textual.containers import Horizontal, Vertical
 from textual.content import Content
 from textual.screen import Screen
 from textual.timer import Timer
@@ -19,7 +19,6 @@ from wingbay import labels
 from wingbay.core.commands import WingetCommand
 from wingbay.core.pins import Pin, PinKind
 from wingbay.core.planner import Request
-from wingbay.core.ports import BrokerState
 from wingbay.core.queue import PinRequest
 from wingbay.core.service import Proposal
 from wingbay.exceptions import AppError, CatalogError, PinError
@@ -42,6 +41,7 @@ from wingbay.tui.model import (
     Rules,
     TypeFilter,
 )
+from wingbay.tui.screens.details import DetailsDialog
 from wingbay.tui.screens.pin import PinChoice, PinDialog
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
@@ -75,19 +75,26 @@ NO_DESCRIPTION: Final = "No description available."
 LOADING_DETAILS: Final = "Loading the description…"
 TYPES: Final = tuple(TypeFilter)
 EMPTY: Final = {
-    TypeFilter.ALL: "No installed packages found.",
     TypeFilter.UPGRADES: "Everything is up to date.",
     TypeFilter.INSTALLED: "No installed packages found.",
     TypeFilter.PINNED: "No pins. Press p to queue a pin for the highlighted package.",
 }
 # Shown in place of the empty text until the installed list has loaded.
 LOADING: Final = {
-    TypeFilter.ALL: "Loading installed packages…",
     TypeFilter.UPGRADES: "Loading updates…",
     TypeFilter.INSTALLED: "Loading installed packages…",
     TypeFilter.PINNED: "Loading pins…",
 }
-SEARCH_PROMPT: Final = "Type a name and press Enter to search the sources."
+# New and All list search results, so without filter text they say how to get some.
+SEARCH_PROMPT: Final = {
+    TypeFilter.NEW: "Press / and type a name to find packages that are not installed.",
+    TypeFilter.ALL: "Press / and type a name to search every package, installed or new.",
+}
+ONLY_QUEUED: Final = "Only queued packages show until then."
+PLACEHOLDERS: Final = {
+    TypeFilter.NEW: labels.FILTER_NEW,
+    TypeFilter.ALL: labels.FILTER_ALL,
+}
 SEARCHING: Final = "Searching the sources…"
 NOTHING_QUEUED_NOTE: Final = (
     "Nothing is queued. Press u, i, or r to queue an upgrade, install, or uninstall, "
@@ -100,12 +107,6 @@ STEP_KEYS: Final = {
     Step.UNINSTALL: "r",
     Step.PIN: "p",
     Step.UNPIN: "P",
-}
-BROKER: Final = {
-    BrokerState.READY: labels.BROKER_READY,
-    BrokerState.NOT_INSTALLED: labels.BROKER_MISSING,
-    BrokerState.HASH_MISMATCH: labels.BROKER_OUTDATED,
-    BrokerState.UNSUPPORTED: labels.BROKER_UNSUPPORTED,
 }
 
 
@@ -126,11 +127,12 @@ class MainScreen(Screen[None]):
         Binding("slash", "focus_filter", "Filter"),
         Binding("f5,ctrl+r", "refresh", "Refresh", show=False),
         Binding("c", "copy_command", "Copy Command", show=False),
-        Binding("1", "show_type('all')", "All", show=False),
+        Binding("d", "details", "Details"),
+        Binding("1", "show_type('installed')", "Installed", show=False),
         Binding("2", "show_type('upgrades')", "Upgrades", show=False),
-        Binding("3", "show_type('installed')", "Installed", show=False),
-        Binding("4", "show_type('pinned')", "Pinned", show=False),
-        Binding("5", "show_type('available')", "Available", show=False),
+        Binding("3", "show_type('pinned')", "Pinned", show=False),
+        Binding("4", "show_type('new')", "New", show=False),
+        Binding("5", "show_type('all')", "All", show=False),
         Binding("escape", "leave_filter", "Back", show=False),
         # Priority, so Tab switches the Type filter from the filter box too, not focus.
         Binding("tab", "cycle_type(1)", "Next Type", show=False, priority=True),
@@ -141,7 +143,8 @@ class MainScreen(Screen[None]):
         super().__init__()
         self.state = GridState()
         self.search_delay = SEARCH_DELAY
-        self._broker = BrokerState.NOT_INSTALLED
+        # What is going on, shown in place of the package line while it lasts.
+        self._activity = ""
         self._loading = False
         # Row keys shown in the grid, in order, with the mark each shows.
         self._shown: dict[str, str] = {}
@@ -161,17 +164,18 @@ class MainScreen(Screen[None]):
 
     @override
     def compose(self) -> ComposeResult:
-        """Lay out the text filter, grid, details, Type filter bar, status line, and footer."""
+        """Lay out the text filter, grid, package line, Type filter bar, and footer."""
         yield TitleBar()
         with Vertical(id="grid-pane"):
             yield FilterInput(placeholder=labels.FILTER, id="filter")
+            yield Static(self._empty_text(), id="empty", classes="empty")
             yield PackageTable(
                 id="grid", zebra_stripes=True, flex=FLEX, minimums=MINIMUMS, floor=FLEX_FLOOR
             )
-            yield Static(self._empty_text(), id="empty", classes="empty")
-        yield Static("", id="details")
-        yield Static("", id="types")
-        yield Static("", id="status")
+        yield Static("", id="info")
+        with Horizontal(id="bar"):
+            yield Static("", id="types")
+            yield Static("", id="status")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -185,7 +189,7 @@ class MainScreen(Screen[None]):
     # Actions
 
     def action_refresh(self) -> None:
-        """Reload installed packages, pins, and the broker state."""
+        """Reload installed packages and pins."""
         if self._loading:
             return
         self._loading = True
@@ -223,7 +227,7 @@ class MainScreen(Screen[None]):
         self._propose(queue.requests(), unpins=queue.unpins(), pins=queue.pins())
 
     def action_queue(self, step: str) -> None:
-        """Queue ``step`` for the selection (or the highlighted row), or dequeue it."""
+        """Queue ``step`` for the selection (or highlighted row), or dequeue it when all have it."""
         chosen = Step(step)
         targets = self._targets()
         if not targets:
@@ -231,7 +235,7 @@ class MainScreen(Screen[None]):
                 f"Highlight or select packages to queue {chosen.value} first.", severity="warning"
             )
             return
-        self._queued(self.state.toggle_step(chosen, targets))
+        self._queued(self.state.queue_step(chosen, targets))
 
     def action_dequeue(self) -> None:
         """Dequeue everything queued for the selection, or for the highlighted row."""
@@ -278,22 +282,24 @@ class MainScreen(Screen[None]):
         self.action_show_type(TYPES[(index + step) % len(TYPES)].value)
 
     def action_pin(self) -> None:
-        """Queue a pin for the selection after choosing its kind; dequeue queued pins."""
+        """Queue a pin for the selection after choosing its kind, or dequeue it when all have it."""
         targets = self._targets()
         if not targets:
             self.notify("Highlight or select packages to queue a pin.", severity="warning")
             return
-        queued, split = self.state.eligible(Step.PIN, targets)
-        if queued:
-            self._queued(self.state.toggle_step(Step.PIN, queued))
+        if self.state.all_have(Step.PIN, targets):
+            self._queued(self.state.queue_step(Step.PIN, targets))
+            return
+        split = self.state.eligible(Step.PIN, targets)
         if not split.chosen:
-            if not queued:
-                self.notify(split.note("pin"), severity="warning", timeout=8)
+            self.notify(split.note("pin"), severity="warning", timeout=8)
             return
         packages = split.chosen
-        pin = self.state.pin_of(packages[0])
+        # Start from the pin queued for the first package, else the one it has.
+        entry = self.state.queue.entry(packages[0].id)
+        pin = (entry.pin if entry is not None else None) or self.state.pin_of(packages[0])
         current = pin.kind if pin is not None else PinKind.PINNING
-        version = pin.version if pin is not None and pin.kind is PinKind.GATING else ""
+        version = (pin.version or "") if pin is not None and pin.kind is PinKind.GATING else ""
         self.app.push_screen(
             PinDialog(
                 [p.name for p in packages],
@@ -304,7 +310,25 @@ class MainScreen(Screen[None]):
             lambda choice: self._pin_chosen(packages, choice),
         )
 
+    def action_details(self) -> None:
+        """Show everything known about the highlighted package."""
+        package = self._highlighted()
+        if package is None:
+            self.notify("Highlight a package first.", severity="warning")
+            return
+        self.app.push_screen(DetailsDialog(package.id, package.name, self.facts_text(package)))
+        if package.id not in self.state.details and package.source is not None:
+            self._fetch_details(package)
+
     # Events
+
+    @on(events.ScreenSuspend)
+    def _left(self) -> None:
+        """Drop dequeued rows once another screen opens; dialogs about a row keep them."""
+        staying = isinstance(self.app.screen, (PinDialog, DetailsDialog))
+        if not staying and self.state.dequeued and self._showing:
+            self.state.forget_dequeued()
+            self._show_rows()
 
     @on(DataTable.RowSelected)
     def _row_selected(self, _event: DataTable.RowSelected) -> None:
@@ -315,6 +339,7 @@ class MainScreen(Screen[None]):
     def _filter_changed(self, event: Input.Changed) -> None:
         """Filter as the user types, and search the sources once typing pauses."""
         self.state.query = event.value
+        self.state.forget_dequeued()
         self._schedule_search(event.value)
         self._show_rows()
 
@@ -355,7 +380,6 @@ class MainScreen(Screen[None]):
     def _load(self) -> None:
         try:
             packages = self.wingbay.service.installed()
-            broker = self.wingbay.service.broker_state()
         except AppError as err:
             self.app.call_from_thread(self._load_failed, str(err))
             return
@@ -363,7 +387,7 @@ class MainScreen(Screen[None]):
             pins, pin_error = self.wingbay.service.pins(), None
         except PinError as err:
             pins, pin_error = [], str(err)
-        self.app.call_from_thread(self._loaded, packages, broker, pins, pin_error)
+        self.app.call_from_thread(self._loaded, packages, pins, pin_error)
 
     def _search(self, query: str) -> None:
         """Search the local sources, show their rows, then add the slower network sources."""
@@ -389,7 +413,7 @@ class MainScreen(Screen[None]):
         self.app.call_from_thread(self._versions_loaded, query, found)
 
     def _details(self, package: Package) -> None:
-        """Read what ``package`` is, for the detail area."""
+        """Read what ``package`` is, for the package line and the details dialog."""
         try:
             found: PackageDetails | str = self.wingbay.service.details(package)
         except CatalogError as err:
@@ -425,12 +449,10 @@ class MainScreen(Screen[None]):
     def _loaded(
         self,
         packages: list[Package],
-        broker: BrokerState,
         pins: list[Pin],
         pin_error: str | None,
     ) -> None:
         self._loading = False
-        self._broker = broker
         self.state.replace_installed(packages)
         self.state.replace_pins(pins, pin_error)
         dropped = self.state.revalidate_queue()
@@ -450,7 +472,7 @@ class MainScreen(Screen[None]):
         if choice is None:
             return
         request = PinRequest(packages[0], choice.kind, choice.version)
-        self._queued(self.state.toggle_step(Step.PIN, packages, request))
+        self._queued(self.state.queue_step(Step.PIN, packages, request))
 
     def _queued(self, queued: Queued) -> None:
         """Show what a queue key did, and clear the selection once anything changed."""
@@ -613,7 +635,10 @@ class MainScreen(Screen[None]):
     # Rendering
 
     def _set_type(self, kind: TypeFilter) -> None:
+        if kind is not self.state.type:
+            self.state.forget_dequeued()
         self.state.type = kind
+        self.query_one("#filter", Input).placeholder = PLACEHOLDERS.get(kind, labels.FILTER)
         self._show_rows()
 
     def _show_rows(self, *, rebuild: bool = False) -> None:
@@ -659,7 +684,7 @@ class MainScreen(Screen[None]):
     def _render_types(self) -> None:
         """Show the Type filter bar: each filter's key, name, and row count.
 
-        Available counts only after a search. A click on a filter picks it.
+        New and All count only once they list something. A click on a filter picks it.
         """
         self.query_one("#types", Static).update(self.type_bar())
 
@@ -668,7 +693,7 @@ class MainScreen(Screen[None]):
         counts = self.state.counts()
         parts: list[Content] = []
         for kind in TypeFilter:
-            idle = kind is TypeFilter.AVAILABLE and self.state.search is Load.IDLE
+            idle = kind.searches and not counts[kind] and self.state.search is Load.IDLE
             text = (
                 labels.TYPE_ITEM.format(key=kind.key, label=kind.label)
                 if idle or self.state.load is not Load.LOADED
@@ -677,18 +702,18 @@ class MainScreen(Screen[None]):
             style = "bold reverse $primary" if kind is self.state.type else ""
             item = Content.styled(f" {text} ", style)
             parts.append(item.stylize(f"@click=screen.show_type('{kind.value}')"))
-        return Content(" ").join(parts)
+        return Content("").join(parts)
 
     def _empty_text(self) -> str:
         """What the grid says with no rows: loading, an error, a search prompt, or empty."""
         state = self.state
-        query = DisplayText.clean(state.query.strip(), limit=40)
-        if state.type is TypeFilter.AVAILABLE:
-            return self._search_text(query)
         if state.type is TypeFilter.PINNED and state.pin_error is not None:
             return f"Pins are unavailable: {DisplayText.clean(state.pin_error, limit=300)}"
-        if state.load is Load.FAILED:
+        if state.load is Load.FAILED and state.type is not TypeFilter.NEW:
             return state.error
+        query = DisplayText.clean(state.query.strip(), limit=40)
+        if state.type.searches:
+            return self._search_text(query)
         if state.load in {Load.IDLE, Load.LOADING}:
             return LOADING[state.type]
         if query:
@@ -697,21 +722,24 @@ class MainScreen(Screen[None]):
         return EMPTY[state.type]
 
     def _search_text(self, query: str) -> str:
-        """The Available empty text: a prompt, progress, an error, or no match."""
+        """The New and All empty text: a prompt, progress, an error, or no match."""
         state = self.state
         if not query:
-            return SEARCH_PROMPT
+            prompt = SEARCH_PROMPT[state.type]
+            return f"{prompt} {ONLY_QUEUED}" if self._shown else prompt
         if state.search is Load.FAILED:
             return state.search_error
-        if state.search is Load.LOADED and not self._searching:
-            return f"Every package in the sources that matches “{query}” is installed."
-        return SEARCHING
+        if state.search is not Load.LOADED or self._searching:
+            return SEARCHING
+        if state.type is TypeFilter.ALL:
+            return f"No packages match “{query}”, installed or new."
+        return f"Every package in the sources that matches “{query}” is installed."
 
     def _render_empty(self) -> None:
-        """Show the empty text when the grid shows no rows."""
+        """Show the text above the grid: why it has no rows, or that it needs filter text."""
         empty = self.query_one("#empty", Static)
         empty.update(self._empty_text())
-        empty.display = self._grid().row_count == 0
+        empty.display = self._grid().row_count == 0 or self.state.needs_text
 
     def _cells(self, package: Package) -> tuple[str, ...]:
         return (
@@ -733,23 +761,12 @@ class MainScreen(Screen[None]):
             self._shown[package.id] = mark
 
     def _show_status(self, message: str | None = None) -> None:
+        """Show what is selected and queued, and the package line or ``message`` over it."""
         if message is None and self._loading:
             message = "Loading packages…"
-        if message is None:
-            highlighted = self._highlighted()
-            hint = (
-                Hints.of(highlighted, self.state.pin_of(highlighted))
-                if highlighted is not None
-                else None
-            )
-            shown = labels.SHOWN.format(count=len(self._shown))
-            tail = SEARCHING if self._searching else BROKER[self._broker]
-            parts = (self.state.queue_summary(), self.state.summary(), shown, tail)
-            message = "  ·  ".join(parts)
-            if hint is not None:
-                queued = len(self.state.queue)
-                message = f"{self.state.queue_summary()}  ·  {hint}" if queued else hint
-        self.query_one("#status", Static).update(message)
+        self._activity = message or ""
+        self.query_one("#status", Static).update(self.state.summary())
+        self._render_info()
 
     @property
     def _searching(self) -> bool:
@@ -764,14 +781,16 @@ class MainScreen(Screen[None]):
             self._detail_timer.stop()
             self._detail_timer = None
         package = self._highlighted()
-        self._render_details(package)
+        self._render_info()
         if package is None or package.id in self.state.details or package.source is None:
             return
         self._detail_timer = self.set_timer(self.detail_delay, lambda: self._fetch_details(package))
 
     def _fetch_details(self, package: Package) -> None:
         """Start reading ``package``'s description unless the cursor has moved on."""
-        self._detail_timer = None
+        if self._detail_timer is not None:
+            self._detail_timer.stop()
+            self._detail_timer = None
         if not self._showing:
             return
         highlighted = self._highlighted()
@@ -785,38 +804,71 @@ class MainScreen(Screen[None]):
         self.state.details[package_id] = found
         if not self._showing:
             return
+        self._render_info()
+        dialog = self.app.screen
         highlighted = self._highlighted()
-        if highlighted is not None and highlighted.id == package_id:
-            self._render_details(highlighted)
+        if (
+            isinstance(dialog, DetailsDialog)
+            and highlighted is not None
+            and highlighted.id == dialog.package_id == package_id
+        ):
+            dialog.show(self.facts_text(highlighted))
 
-    def _render_details(self, package: Package | None) -> None:
-        """Show what the highlighted package is: description, publisher, and homepage."""
-        self.query_one("#details", Static).update(self.details_text(package))
+    def _render_info(self) -> None:
+        """Show one line under the grid: progress, or what the highlighted package is."""
+        text = self._activity or (SEARCHING if self._searching else "")
+        content = Content(text) if text else self.info_text(self._highlighted())
+        self.query_one("#info", Static).update(content)
 
-    def details_text(self, package: Package | None) -> Content:
-        """Two lines about ``package``; empty when no row is highlighted."""
+    def info_text(self, package: Package | None) -> Content:
+        """One line about ``package``: its name, why A skips it, and its description."""
         if package is None:
             return Content("")
         name = Content.styled(DisplayText.cell(package.name, limit=80), "bold")
+        hint = Hints.of(package, self.state.pin_of(package))
+        parts = [name, " — "]
+        if hint is not None:
+            parts.extend([Content.styled(hint, "$text-warning"), " "])
+        return Content.assemble(*parts, self._description(package, limit=300))
+
+    def facts_text(self, package: Package) -> Content:
+        """Everything known about ``package``, for the details dialog."""
         found = self.state.details.get(package.id)
-        if package.source is None:
-            return Content.assemble(name, " — ", NO_DESCRIPTION)
-        if found is None:
-            return Content.assemble(name, " — ", Content.styled(LOADING_DETAILS, "$text-muted"))
-        if isinstance(found, str):
-            return Content.assemble(name, " — ", Content.styled(found, "$text-muted"))
-        description = DisplayText.cell(found.description, limit=300) or NO_DESCRIPTION
+        read = found if isinstance(found, PackageDetails) else PackageDetails()
+        hint = Hints.of(package, self.state.pin_of(package))
         facts = [
-            (labels.DETAIL_PUBLISHER, found.publisher),
-            (labels.DETAIL_HOMEPAGE, found.homepage),
-            (labels.DETAIL_LICENSE, found.license),
+            (labels.DETAIL_ID, package.id),
+            (labels.DETAIL_STATE, str(RowState.of(package))),
+            (labels.DETAIL_INSTALLED, package.installed_version),
+            (labels.DETAIL_AVAILABLE, package.available_version),
+            (labels.DETAIL_SOURCE, package.source or LOCAL_SOURCE),
+            (labels.DETAIL_PUBLISHER, read.publisher),
+            (labels.DETAIL_HOMEPAGE, read.homepage),
+            (labels.DETAIL_LICENSE, read.license),
         ]
-        line = Content("  ·  ").join(
-            Content.assemble(Content.styled(f"{label}: ", "$text-muted"), DisplayText.cell(value))
+        lines = [self._description(package, limit=2000), Content("")]
+        if hint is not None:
+            lines.extend([Content.styled(hint, "$text-warning"), Content("")])
+        lines.extend(
+            Content.assemble(
+                Content.styled(f"{label + ':':<11}", "$text-muted"),
+                DisplayText.cell(value, limit=200),
+            )
             for label, value in facts
             if value is not None and value.strip()
         )
-        return Content.assemble(name, " — ", description, "\n", line)
+        return Content("\n").join(lines)
+
+    def _description(self, package: Package, *, limit: int) -> Content:
+        """The package's description, or a muted note while there is none."""
+        found = self.state.details.get(package.id)
+        if package.source is None:
+            return Content(NO_DESCRIPTION)
+        if found is None:
+            return Content.styled(LOADING_DETAILS, "$text-muted")
+        if isinstance(found, str):
+            return Content.styled(found, "$text-muted")
+        return Content(DisplayText.cell(found.description, limit=limit) or NO_DESCRIPTION)
 
     # Lookups
 

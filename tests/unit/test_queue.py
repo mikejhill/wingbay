@@ -49,29 +49,33 @@ def test_entry_steps_come_in_run_order() -> None:
     )
 
     assert entry.steps == (Step.UNPIN, Step.UPGRADE, Step.PIN)
-    assert entry.without(Step.INSTALL) == entry, "only the queued action is removed"
-    assert entry.without(Step.UPGRADE).steps == (Step.UNPIN, Step.PIN)
 
 
 @pytest.mark.parametrize(
-    ("first", "then", "subject", "reason"),
+    ("first", "then", "subject", "left"),
     [
-        (Step.UPGRADE, Step.UNINSTALL, OLD, "already queued to upgrade"),
-        (Step.PIN, Step.UNINSTALL, OLD, "a pin is queued; a removed package keeps no pin"),
-        (Step.UNINSTALL, Step.PIN, OLD, "queued to uninstall; a removed package keeps no pin"),
-        (Step.UNPIN, Step.PIN, PINNED, "an unpin is queued"),
-        (Step.PIN, Step.UNPIN, PINNED, "a pin is queued"),
+        (Step.UPGRADE, Step.UPGRADE, OLD, (Step.UPGRADE,)),
+        (Step.UPGRADE, Step.UNINSTALL, OLD, (Step.UNINSTALL,)),
+        (Step.UNINSTALL, Step.UPGRADE, OLD, (Step.UPGRADE,)),
+        (Step.PIN, Step.UNINSTALL, OLD, (Step.UNINSTALL,)),
+        (Step.UNINSTALL, Step.PIN, OLD, (Step.PIN,)),
+        (Step.UNPIN, Step.PIN, PINNED, (Step.PIN,)),
+        (Step.PIN, Step.UNPIN, PINNED, (Step.UNPIN,)),
+        (Step.UPGRADE, Step.PIN, OLD, (Step.UPGRADE, Step.PIN)),
+        (Step.UNPIN, Step.UNINSTALL, PINNED, (Step.UNPIN, Step.UNINSTALL)),
     ],
 )
-def test_contradictions_are_refused(first: Step, then: Step, subject: Package, reason: str) -> None:
+def test_the_newest_step_replaces_what_it_contradicts(
+    first: Step, then: Step, subject: Package, left: tuple[Step, ...]
+) -> None:
     queue = ActionQueue()
     request = PinRequest(subject, PinKind.PINNING)
     pin = BLOCKING if subject.pinned else None
-    result = queue.add(first, subject, pin, request)
-    assert result is None
 
-    result = queue.add(then, subject, pin, request)
-    assert result == reason
+    results = [queue.add(step, subject, pin, request) for step in (first, then)]
+
+    assert results == [None, None]
+    assert queue.steps(subject.id) == left
 
 
 @pytest.mark.parametrize(
@@ -101,27 +105,61 @@ def test_a_pin_may_follow_a_queued_install() -> None:
     assert len(queue) == 2
 
 
-def test_removing_an_unpin_takes_the_upgrade_it_allowed() -> None:
+@pytest.mark.parametrize(
+    ("kind", "left"),
+    [(PinKind.BLOCKING, (Step.PIN,)), (PinKind.PINNING, (Step.UPGRADE, Step.PIN))],
+)
+def test_replacing_an_unpin_drops_an_upgrade_only_it_allowed(
+    kind: PinKind, left: tuple[Step, ...]
+) -> None:
+    pin = Pin(PINNED.id, kind, "winget")
+    queue = ActionQueue()
+    queue.add(Step.UNPIN, PINNED, pin)
+    queue.add(Step.UPGRADE, PINNED, pin)
+
+    result = queue.add(Step.PIN, PINNED, pin, PinRequest(PINNED, PinKind.GATING, "1.*"))
+
+    assert result is None
+    assert queue.steps(PINNED.id) == left
+
+
+def test_remove_dequeues_every_step_of_a_package() -> None:
     queue = ActionQueue()
     queue.add(Step.UNPIN, PINNED, BLOCKING)
     queue.add(Step.UPGRADE, PINNED, BLOCKING)
 
-    result = queue.remove(PINNED.id, Step.UNPIN, BLOCKING)
-    assert result == [Step.UNPIN, Step.UPGRADE]
+    removed = [queue.remove(PINNED.id) for _ in range(2)]
+
+    assert removed == [(Step.UNPIN, Step.UPGRADE), ()]
     assert PINNED.id not in queue
-    result = queue.remove(PINNED.id, Step.UNPIN)
-    assert result == []
 
 
-def test_a_pinning_pin_keeps_the_upgrade_when_its_unpin_goes() -> None:
-    soft = Pin(PINNED.id, PinKind.PINNING, "winget")
+@pytest.mark.parametrize(
+    ("kind", "gone"),
+    [(PinKind.BLOCKING, (Step.UNPIN, Step.UPGRADE)), (PinKind.PINNING, (Step.UNPIN,))],
+)
+def test_removing_an_unpin_takes_only_an_upgrade_that_needed_it(
+    kind: PinKind, gone: tuple[Step, ...]
+) -> None:
+    pin = Pin(PINNED.id, kind, "winget")
     queue = ActionQueue()
-    queue.add(Step.UNPIN, PINNED, soft)
-    queue.add(Step.UPGRADE, PINNED, soft)
+    queue.add(Step.UNPIN, PINNED, pin)
+    queue.add(Step.UPGRADE, PINNED, pin)
 
-    result = queue.remove(PINNED.id, Step.UNPIN, soft)
-    assert result == [Step.UNPIN]
-    assert queue.steps(PINNED.id) == (Step.UPGRADE,)
+    removed = [queue.remove(PINNED.id, Step.UNPIN, pin) for _ in range(2)]
+
+    assert removed == [gone, ()]
+
+
+def test_removing_an_install_takes_the_pin_that_follows_it() -> None:
+    queue = ActionQueue()
+    queue.add(Step.INSTALL, NEW, None)
+    queue.add(Step.PIN, NEW, None, PinRequest(NEW, PinKind.PINNING))
+
+    removed = queue.remove(NEW.id, Step.INSTALL)
+
+    assert removed == (Step.INSTALL, Step.PIN)
+    assert NEW.id not in queue
 
 
 def test_a_pin_step_needs_a_request() -> None:

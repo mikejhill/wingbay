@@ -150,20 +150,20 @@ def test_queue_cells_join_title_case_steps_in_run_order() -> None:
     pinned = Package("Contoso.Widget", "Widget", "1.0", "2.0", "winget", pinned=True)
     state.replace_installed([pinned])
     state.replace_pins([Pin(pinned.id, PinKind.BLOCKING, "winget")], None)
-    state.toggle_step(Step.UPGRADE, [pinned])
+    state.queue_step(Step.UPGRADE, [pinned])
     assert state.queued(pinned) == "", "a Blocking pin refuses the upgrade alone"
-    state.toggle_step(Step.UNPIN, [pinned])
-    state.toggle_step(Step.UPGRADE, [pinned])
+    state.queue_step(Step.UNPIN, [pinned])
+    state.queue_step(Step.UPGRADE, [pinned])
 
     assert state.queued(pinned) == "Unpin, Upgrade"
     assert TitleCase.problems(state.queued(pinned)) == []
-    assert TitleCase.problems(state.queue_summary()) == []
+    assert TitleCase.problems(state.summary()) == []
 
 
 def test_type_bar_items_are_title_case() -> None:
     items = [labels.TYPE_COUNTED.format(key=k.key, label=k.label, count=3) for k in TypeFilter]
     assert [i for i in items if TitleCase.problems(i)] == []
-    assert items[-1] == "5 Available (3)"
+    assert items[-1] == "5 All (3)"
 
 
 @pytest.mark.parametrize("line", MEANINGS.splitlines())

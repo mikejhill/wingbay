@@ -55,6 +55,7 @@ from wingbay.models import (
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import GridState, TypeFilter
 from wingbay.tui.screens.confirm import ConfirmUninstall
+from wingbay.tui.screens.details import DetailsDialog
 from wingbay.tui.screens.help import GLOBAL, KEYS, HelpScreen
 from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.screens.main import MainScreen
@@ -211,7 +212,7 @@ async def test_ux_01_first_frame_and_background_load() -> None:
             await pilot.pause()
             table = grid(rig.app)
             await wait_for(pilot, lambda: table.loading, then_settle=False)
-            assert "Loading packages" in static_text(rig.app, "#status")
+            assert "Loading packages" in static_text(rig.app, "#info")
         finally:
             catalog.gate.set()
         await settle(pilot)
@@ -236,8 +237,12 @@ class BrokenCatalog(FakeCatalog):
         raise AppError(msg)
 
 
+NEW_PROMPT = "Press / and type a name to find packages that are not installed."
+ALL_PROMPT = "Press / and type a name to search every package, installed or new."
+
+
 def empty_text(app: WingbayApp) -> str | None:
-    """The grid's empty-state text, or None when it is hidden."""
+    """The text above the grid (why it is empty, or a prompt), or None when it is hidden."""
     empty = main_screen(app).query_one("#empty", Static)
     return str(empty.render()) if empty.display else None
 
@@ -262,9 +267,7 @@ async def test_ux_01_lists_say_loading_until_they_load() -> None:
             assert empty_text(rig.app) == "Loading installed packages…"
             assert await empty_for(pilot, rig.app, TypeFilter.UPGRADES) == "Loading updates…"
             assert await empty_for(pilot, rig.app, TypeFilter.PINNED) == "Loading pins…"
-            assert await empty_for(pilot, rig.app, TypeFilter.AVAILABLE) == (
-                "Type a name and press Enter to search the sources."
-            )
+            assert await empty_for(pilot, rig.app, TypeFilter.NEW) == NEW_PROMPT
         finally:
             catalog.gate.set()
         await settle(pilot)
@@ -303,7 +306,7 @@ async def test_ux_01_a_failed_search_keeps_its_error() -> None:
 
     async with app.run_test(size=SIZE) as pilot:
         await settle(pilot)
-        await pilot.press("5", "slash", *"contoso", "enter")
+        await pilot.press("4", "slash", *"contoso", "enter")
         await settle(pilot)
         assert empty_text(app) == "Search failed: no source answered"
 
@@ -323,15 +326,18 @@ async def test_ux_01_not_installed_says_searching_until_results_arrive() -> None
 
     async with app.run_test(size=SIZE) as pilot:
         await settle(pilot)
-        await pilot.press("5", "slash", *"zzz", "enter")
+        await pilot.press("4", "slash", *"zzz", "enter")
         try:
             await pilot.pause()
             assert empty_text(app) == "Searching the sources…"
-            assert "Searching the sources" in static_text(app, "#status")
+            assert "Searching the sources" in static_text(app, "#info")
         finally:
             gate.set()
         await settle(pilot)
         assert empty_text(app) == "Every package in the sources that matches “zzz” is installed."
+        assert await empty_for(pilot, app, TypeFilter.ALL) == (
+            "No packages match “zzz”, installed or new."
+        )
 
 
 # UX-02
@@ -443,8 +449,9 @@ async def test_ux_05_bulk_selection_skips_pinned_and_unknown() -> None:
 
         await pilot.press("n")
         await highlight(pilot, rig.app, excluded[0].id)
-        assert "A skips it" in static_text(rig.app, "#status"), "the status line explains"
+        assert "A skips it" in static_text(rig.app, "#info"), "the package line explains"
         await pilot.press("space")
+        assert static_text(rig.app, "#status") == "1 Selected  ·  0 Queued", "never hidden"
         assert excluded[0].id in state.selection, "one at a time still works"
 
 
@@ -786,7 +793,6 @@ async def test_ux_14_missing_broker_is_announced_before_the_run() -> None:
 
     async with rig.app.run_test(size=SIZE) as pilot:
         await settle(pilot)
-        assert "Admin Items Prompt One by One" in static_text(rig.app, "#status")
         await open_review(pilot, "a", "u")
         assert "(No Broker)" in static_text(rig.app, "#review-summary")
 
@@ -936,7 +942,7 @@ async def test_ux_19_tab_and_shift_tab_switch_types() -> None:
         await settle(pilot)
         screen = main_screen(rig.app)
         bar = screen.query_one("#types", Static)
-        assert screen.state.type is TypeFilter.ALL, "the grid opens on All"
+        assert screen.state.type is TypeFilter.INSTALLED, "the grid opens on Installed"
 
         seen: list[TypeFilter] = []
         for _ in TypeFilter:
@@ -945,12 +951,12 @@ async def test_ux_19_tab_and_shift_tab_switch_types() -> None:
             seen.append(screen.state.type)
             assert f"{seen[-1].key} {seen[-1].label}" in str(bar.render())
             assert rig.app.focused is grid(rig.app)
-        assert seen == [*list(TypeFilter)[1:], TypeFilter.ALL], "Tab wraps after Available"
+        assert seen == [*list(TypeFilter)[1:], TypeFilter.INSTALLED], "Tab wraps after All"
 
         await pilot.press("shift+tab")
         await pilot.pause()
-        assert screen.state.type is TypeFilter.AVAILABLE
-        await pilot.press("shift+tab")
+        assert screen.state.type is TypeFilter.ALL
+        await pilot.press("shift+tab", "shift+tab")
         await pilot.pause()
         assert screen.state.type is TypeFilter.PINNED
         assert all(p.pinned for p in screen.state.visible())
@@ -959,12 +965,12 @@ async def test_ux_19_tab_and_shift_tab_switch_types() -> None:
         assert isinstance(rig.app.focused, Input), "/ still focuses the filter"
         await pilot.press("shift+tab")
         await pilot.pause()
-        assert screen.state.type is TypeFilter.INSTALLED
+        assert screen.state.type is TypeFilter.UPGRADES
         assert rig.app.focused is grid(rig.app)
-        await pilot.press("2")
-        await pilot.pause()
-        assert screen.state.type is TypeFilter.UPGRADES, "number keys pick a type"
         assert all(p.is_upgradable for p in screen.state.visible())
+        await pilot.press("1")
+        await pilot.pause()
+        assert screen.state.type is TypeFilter.INSTALLED, "number keys pick a type"
 
 
 # UX-20
@@ -1027,7 +1033,7 @@ async def test_ux_20_pin_with_a_range_then_unpin() -> None:
         await show_type(pilot, TypeFilter.PINNED)
         assert target in column(table, "id")
         await highlight(pilot, rig.app, target)
-        assert "Gating 1.*" in static_text(rig.app, "#status"), "the kind and range show"
+        assert "Gating 1.*" in static_text(rig.app, "#info"), "the kind and range show"
         await pilot.press("p")
         await pilot.pause()
         dialog = rig.app.screen
@@ -1145,6 +1151,7 @@ async def test_ux_21_list_columns_fit_and_refit_on_resize() -> None:
 
 
 HEADINGS = ("#help-title", "#help-legend-title", "#help-pins-title", "#pin-banner",
+            "#help-types-title", "#status",
             "#confirm-banner", "#review-summary", "#summary-headline", "#run-status",
             "#types")  # fmt: skip
 
@@ -1216,13 +1223,14 @@ async def test_ux_22_labels_are_title_case_on_every_screen() -> None:
 
         for kind in "12345":
             await check(kind)
-        await check("1", "slash", *"atlas", "enter")
+        await check("5", "slash", *"atlas", "enter")
         await pilot.press("slash", *("backspace",) * 5, "escape")
         await check("question_mark")
-        await check("escape", "escape", "p")
+        await check("escape", "escape", "1", "d")
+        await check("escape", "p")
         await check("escape")
-        await check("4", "P", "down", "P")
-        await check("3", "space", "r", "2", "a", "u")
+        await check("3", "P", "down", "P")
+        await check("1", "space", "r", "2", "a", "u")
         await check("enter")
         await check("enter")
         await pilot.press("y")
@@ -1305,16 +1313,42 @@ async def test_ux_24_each_key_queues_on_the_rows_it_fits() -> None:
         await pilot.press("r")
         await settle(pilot)
         assert state.queue.steps(current) == (Step.UNINSTALL,)
-        assert state.queue.steps(newer) == (Step.UPGRADE,), "one package action per package"
-        assert any("already queued to upgrade" in n for n in notes_of(rig.app))
+        assert state.queue.steps(newer) == (Step.UNINSTALL,), "the newest action wins"
+        assert any("replaced an earlier step for 1 package." in n for n in notes_of(rig.app))
 
         await highlight(pilot, rig.app, current)
         await pilot.press("i")
         await settle(pilot)
-        assert any("Nothing to install" in n and "already queued to uninstall" in n
+        assert any("Nothing to install" in n and "(already installed)" in n
                    for n in notes_of(rig.app))  # fmt: skip
         await pilot.press("r")
-        assert state.queue.steps(current) == (), "the same key again dequeues"
+        assert state.queue.steps(current) == (), "every target had it, so the key dequeues"
+
+
+async def test_ux_24_a_key_on_a_batch_dequeues_only_when_all_have_it() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        state = grid_state(rig.app)
+        await show_type(pilot, TypeFilter.UPGRADES)
+        first = next(p.id for p in state.visible() if not p.pinned)
+        await highlight(pilot, rig.app, first)
+        await pilot.press("u", "a")
+        chosen = [p.id for p in state.selected()]
+        assert first in chosen
+        assert len(chosen) > 1
+        await pilot.press("u")
+        await settle(pilot)
+
+        assert all(state.queue.steps(i) == (Step.UPGRADE,) for i in chosen)
+        assert f"Queued Upgrade for {len(chosen)} packages." in notes_of(rig.app)
+
+        state.selection.select_all(state.visible())
+        await pilot.press("u")
+        await settle(pilot)
+        assert len(state.queue) == 0, "all had it, so the same key dequeues"
+        assert f"Dequeued Upgrade for {len(chosen)} packages." in notes_of(rig.app)
 
 
 async def test_ux_24_pin_dialog_names_rows_it_skips() -> None:
@@ -1356,11 +1390,11 @@ async def test_ux_25_search_rows_come_from_the_filter() -> None:
         screen = main_screen(rig.app)
         screen.search_delay = 0.05
         state = screen.state
-        await show_type(pilot, TypeFilter.AVAILABLE)
-        assert empty_text(rig.app) == "Type a name and press Enter to search the sources."
+        await show_type(pilot, TypeFilter.NEW)
+        assert empty_text(rig.app) == NEW_PROMPT
         await pilot.press("slash", *missing)
         await wait_for(pilot, lambda: missing in column(grid(rig.app), "id"))
-        assert str(grid(rig.app).get_cell(missing, "state")) == "Available"
+        assert str(grid(rig.app).get_cell(missing, "state")) == "New"
         assert state.latest_query == missing, "the search ran once typing paused"
         installed_ids = {i.casefold() for i in rig.world.installed}
         assert not {i.casefold() for i in column(grid(rig.app), "id")} & installed_ids
@@ -1368,7 +1402,7 @@ async def test_ux_25_search_rows_come_from_the_filter() -> None:
         await pilot.press(*("backspace",) * len(missing))
         await settle(pilot)
         assert grid(rig.app).row_count == 0, "an empty filter lists no search rows"
-        assert empty_text(rig.app) == "Type a name and press Enter to search the sources."
+        assert empty_text(rig.app) == NEW_PROMPT
 
         await highlight_search(pilot, rig.app, missing)
         review = await open_review(pilot, "i")
@@ -1381,7 +1415,7 @@ async def highlight_search(pilot: Pilot[int], app: WingbayApp, package_id: str) 
     """Search for ``package_id`` with Enter, then highlight its row."""
     screen = main_screen(app)
     screen.search_delay = 60
-    await pilot.press("escape", "slash", *package_id, "enter")
+    await pilot.press("escape", "5", "slash", *package_id, "enter")
     await settle(pilot)
     assert app.focused is grid(app), "Enter searches and moves to the grid"
     await highlight(pilot, app, package_id)
@@ -1432,9 +1466,10 @@ async def test_ux_26_keys_queue_changes_and_enter_reviews_them_in_run_order() ->
         assert str(table.get_cell(missing, "queue")) == "Install, Pin"
         await pilot.press("escape", "slash", *("backspace",) * len(missing), "escape")
         await settle(pilot)
+        assert {newer, current, held, missing} == set(column(table, "id")), "All lists the queue"
+        assert empty_text(rig.app) == f"{ALL_PROMPT} Only queued packages show until then."
         assert str(table.get_cell(held, "queue")) == "Unpin, Upgrade"
-        assert state.queue_summary() == "6 Queued"
-        assert static_text(rig.app, "#status").startswith("6 Queued")
+        assert static_text(rig.app, "#status") == "0 Selected  ·  6 Queued"
 
         review = await open_review(pilot)
         rows = review.query_one("#plan", DataTable)
@@ -1451,6 +1486,7 @@ async def test_ux_26_keys_queue_changes_and_enter_reviews_them_in_run_order() ->
         await highlight(pilot, rig.app, current)
         await pilot.press("x")
         assert len(state.queue) == 5, "x dequeues the highlighted row"
+        assert current in column(table, "id"), "and it stays in All until the user moves on"
         summary = await run_queue(pilot, rig.app)
         assert [(r.step, r.status) for r in summary.pin_results] == [
             (Step.UNPIN, ItemStatus.SUCCEEDED),
@@ -1459,6 +1495,39 @@ async def test_ux_26_keys_queue_changes_and_enter_reviews_them_in_run_order() ->
         assert summary.count(ItemStatus.SUCCEEDED) == 5
         assert len(state.queue) == 0, "a run empties the queue"
         assert current in rig.world.installed
+
+
+@pytest.mark.parametrize(
+    ("leave", "back"),
+    [("4", "5"), ("question_mark", "escape"), ("enter", "escape"), ("slash,z", "backspace")],
+    ids=["type", "help", "review", "filter"],
+)
+async def test_ux_26_a_dequeued_row_stays_until_the_user_moves_on(leave: str, back: str) -> None:
+    rig = Rig()
+    newer, other = unpinned_upgrade(rig), up_to_date(rig)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        for package_id, key in ((newer, "u"), (other, "r")):
+            await highlight(pilot, rig.app, package_id)
+            await pilot.press(key)
+        await show_type(pilot, TypeFilter.ALL)
+        table = grid(rig.app)
+        await highlight(pilot, rig.app, newer)
+        await pilot.press("x")
+        assert newer in column(table, "id"), "dequeued, but still listed"
+        await pilot.press("d", "escape")
+        await settle(pilot)
+        await pilot.press("u")
+        assert str(table.get_cell(newer, "queue")) == "Upgrade", "so it can be queued again"
+        await pilot.press("u")
+        assert newer in column(table, "id")
+
+        await pilot.press(*leave.split(","))
+        await settle(pilot)
+        await pilot.press(back)
+        await settle(pilot)
+        assert column(table, "id") == [other], "gone after leaving; the queued row stays"
 
 
 # UX-27
@@ -1500,21 +1569,38 @@ async def test_ux_27_details_describe_the_highlighted_package() -> None:
         screen.detail_delay = 0.05
         await highlight(pilot, rig.app, local)
         await highlight(pilot, rig.app, first)
-        await wait_for(pilot, lambda: "Publisher: " in static_text(rig.app, "#details"))
-        text = static_text(rig.app, "#details")
+        await wait_for(pilot, lambda: "synthetic demo" in static_text(rig.app, "#info"))
+        assert "Publisher" not in static_text(rig.app, "#info"), "one line: what it is"
+        await pilot.press("d")
+        await pilot.pause()
+        assert isinstance(rig.app.screen, DetailsDialog)
+        text = static_text(rig.app, "#details-body")
         assert "synthetic demo package" in text
-        assert "Homepage: https://example.com/" in text
+        assert "Homepage:  https://example.com/" in text
+        await pilot.press("escape")
+        await pilot.pause()
         assert catalog.asked == [first], "only the row the cursor rests on is read"
 
         await highlight(pilot, rig.app, local)
-        assert "No description available." in static_text(rig.app, "#details")
+        assert "No description available." in static_text(rig.app, "#info")
         await highlight(pilot, rig.app, first)
         await settle(pilot)
         assert catalog.asked == [first], "descriptions are cached; local rows never ask"
 
         catalog.fail_next = "details"
         await highlight(pilot, rig.app, second)
-        await wait_for(pilot, lambda: "could not be read" in static_text(rig.app, "#details"))
+        await wait_for(pilot, lambda: "could not be read" in static_text(rig.app, "#info"))
+
+
+async def test_ux_27_the_details_dialog_fills_in_when_opened_early() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        main_screen(rig.app).detail_delay = 60
+        await highlight(pilot, rig.app, unpinned_upgrade(rig))
+        await pilot.press("d")
+        await wait_for(pilot, lambda: "Publisher:" in static_text(rig.app, "#details-body"))
 
 
 # UX-13 (layout parity)
@@ -1525,6 +1611,7 @@ THEME_SCREENS = {
     "review": ("a", "u", "enter"),
     "pin": ("p",),
     "help": ("question_mark",),
+    "details": ("d",),
 }
 
 
@@ -1561,22 +1648,28 @@ async def test_ux_19_type_filter_bar_sits_at_the_bottom_with_its_keys() -> None:
         bar = screen.query_one("#types", Static)
         table = grid(rig.app)
         assert bar.region.y >= table.region.bottom, "the bar is under the grid"
-        assert bar.region.y < screen.query_one("#status").region.y
+        status = screen.query_one("#status").region
+        assert (bar.region.y, bar.region.right) == (status.y, status.x), "one bar"
         text = str(bar.render())
         counts = screen.state.counts()
-        for kind in list(TypeFilter)[:-1]:
+        for kind in list(TypeFilter)[:3]:
             assert f"{kind.key} {kind.label} ({counts[kind]})" in text
-        assert text.rstrip().endswith("5 Available"), "Available counts after a search"
+        assert text.rstrip().endswith("4 New  5 All"), "New and All count after a search"
 
-        offset = text.index("4 Pinned")
+        offset = text.index("3 Pinned")
         await pilot.click("#types", offset=(offset + 1 + bar.region.x - bar.content_region.x, 0))
         await pilot.pause()
         assert screen.state.type is TypeFilter.PINNED, "a click picks a filter"
 
-        await pilot.press("1", "slash", *"contoso", "enter")
+        await pilot.press("5")
+        await pilot.pause()
+        assert (table.row_count, empty_text(rig.app)) == (0, ALL_PROMPT), "All needs a filter"
+        assert "Type to Search" in screen.query_one("#filter", Input).placeholder
+        await pilot.press("slash", *"contoso", "enter")
         await settle(pilot)
         visible = screen.state.visible()
-        assert any(not p.is_installed for p in visible), "All includes Available rows"
+        assert {p.is_installed for p in visible} == {True, False}, "installed and new"
+        assert empty_text(rig.app) is None
 
 
 # UX-30
@@ -1590,14 +1683,14 @@ async def test_ux_30_a_stale_pin_has_its_own_state_and_only_unpins() -> None:
         await settle(pilot)
         state = grid_state(rig.app)
         table = grid(rig.app)
+        await show_type(pilot, TypeFilter.PINNED)
         assert str(table.get_cell(stale, "state")) == "Pin Only"
         assert str(table.get_cell(stale, "admin")) == "", "no action, so no Admin value"
-        for kind, listed in ((TypeFilter.PINNED, True), (TypeFilter.INSTALLED, False)):
-            await show_type(pilot, kind)
-            assert (stale in column(table, "id")) is listed, kind
-        await show_type(pilot, TypeFilter.ALL)
+        await show_type(pilot, TypeFilter.INSTALLED)
+        assert stale not in column(table, "id")
+        await show_type(pilot, TypeFilter.PINNED)
         await highlight(pilot, rig.app, stale)
-        assert "Only P (unpin) applies" in static_text(rig.app, "#status")
+        assert "only P (unpin) applies" in static_text(rig.app, "#info")
         await pilot.press("u", "i", "r")
         assert len(state.queue) == 0
         assert sum("only an unpin (P) applies" in n for n in notes_of(rig.app)) == 3

@@ -1,0 +1,44 @@
+"""Package details: what the highlighted package is, in full."""
+
+from __future__ import annotations
+
+from typing import ClassVar, override
+
+from textual.app import ComposeResult
+from textual.binding import Binding, BindingType
+from textual.containers import VerticalScroll
+from textual.content import Content
+from textual.screen import ModalScreen
+from textual.widgets import Static
+
+from wingbay.models import DisplayText
+
+
+class DetailsDialog(ModalScreen[None]):
+    """Everything the grid knows about one package; Escape closes it."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape,enter,d", "close", "Close"),
+    ]
+
+    def __init__(self, package_id: str, name: str, body: Content) -> None:
+        super().__init__()
+        self.package_id = package_id
+        self._title = DisplayText.cell(name, limit=80)
+        self._body = body
+
+    @override
+    def compose(self) -> ComposeResult:
+        """Lay out the name, the facts, and how to close."""
+        with VerticalScroll(id="details-dialog"):
+            yield Static(self._title, id="details-title", markup=False)
+            yield Static(self._body, id="details-body")
+            yield Static("Escape closes this.", id="details-hint")
+
+    def show(self, body: Content) -> None:
+        """Replace the facts, once a background read has finished."""
+        self.query_one("#details-body", Static).update(body)
+
+    def action_close(self) -> None:
+        """Close the dialog."""
+        self.dismiss(None)
