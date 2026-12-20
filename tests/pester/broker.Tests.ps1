@@ -104,24 +104,6 @@ Describe 'BrokerJson' {
 }
 
 Describe 'EnvironmentGuard' {
-    It 'accepts default admin settings' {
-        { [EnvironmentGuard]::CheckSettings($script:Json, '{"adminSettings":{"LocalManifestFiles":false},"userSettingsFile":"settings.json"}') } |
-            Should -Not -Throw
-    }
-
-    It 'refuses enabled <Setting>' -ForEach @(
-        @{ Setting = 'LocalManifestFiles' }
-        @{ Setting = 'InstallerHashOverride' }
-        @{ Setting = 'LocalArchiveMalwareScanOverride' }
-    ) {
-        { [EnvironmentGuard]::CheckSettings($script:Json, "{""adminSettings"":{""$Setting"":true}}") } |
-            Should -Throw "*$Setting*"
-    }
-
-    It 'refuses output without admin settings' {
-        { [EnvironmentGuard]::CheckSettings($script:Json, '{"other":1}') } | Should -Throw '*admin settings*'
-    }
-
     It 'reads configured source names' {
         $exported = "{""Name"":""winget"",""Type"":""Microsoft.PreIndexed.Package""}`r`n{""Name"":""Contoso-Feed""}`r`n"
         [EnvironmentGuard]::Sources($script:Json, $exported) | Should -Be @('winget', 'contoso-feed')

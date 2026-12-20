@@ -18,9 +18,10 @@ from wingbay.backend.fake import (
     FakeCatalog,
     FakePins,
     FakeRunner,
+    FakeSettingsProbe,
     FakeWorld,
 )
-from wingbay.core.ports import BrokerProblem
+from wingbay.core.ports import BrokerState, RiskySetting
 from wingbay.core.service import PackageService
 from wingbay.tui.app import WingbayApp
 
@@ -29,12 +30,19 @@ SIZES = {"small": (100, 24), "large": (160, 48)}
 THEMES = ("dark", "light", "black")
 
 
-def make_app(theme: str, refusal: BrokerProblem | None = None) -> WingbayApp:
+def make_app(
+    theme: str,
+    broker: BrokerState = BrokerState.READY,
+    risks: tuple[RiskySetting, ...] = (),
+) -> WingbayApp:
     world = FakeWorld.generate(40)
-    gateway = FakeBrokerGateway(world)
-    gateway.refusal = refusal
+    gateway = FakeBrokerGateway(world, broker)
     service = PackageService(
-        FakeCatalog(world), FakeRunner(world), gateway, pin_store=FakePins(world)
+        FakeCatalog(world),
+        FakeRunner(world),
+        gateway,
+        pin_store=FakePins(world),
+        settings_probe=FakeSettingsProbe(*risks),
     )
     return WingbayApp(service, theme_name=theme, demo=True)
 
@@ -140,13 +148,20 @@ def test_review_of_a_mixed_queue(snap_compare: SnapCompare, theme: str) -> None:
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_broker_warning(snap_compare: SnapCompare, theme: str) -> None:
-    app = make_app(
-        theme,
-        BrokerProblem(
-            "the WinGet admin setting LocalManifestFiles is on",
-            "To fix it, run this in a terminal opened as administrator:\n"
-            "  winget settings --disable LocalManifestFiles",
-        ),
+    app = make_app(theme, BrokerState.HASH_MISMATCH)
+    keys = after("a", "u", "enter", "enter")
+    assert snap_compare(app, terminal_size=SIZES["small"], run_before=keys)
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_risk_warning(snap_compare: SnapCompare, theme: str) -> None:
+    risk = RiskySetting(
+        "LocalManifestFiles",
+        "--manifest",
+        "install from a manifest file on this PC, which no source has reviewed",
+        "To turn it off, run this in a terminal opened as administrator:\n"
+        "  winget settings --disable LocalManifestFiles",
     )
+    app = make_app(theme, risks=(risk,))
     keys = after("a", "u", "enter", "enter")
     assert snap_compare(app, terminal_size=SIZES["small"], run_before=keys)

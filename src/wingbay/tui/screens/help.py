@@ -40,7 +40,7 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("F5", "Refresh the package list"),
     ],
     "ReviewScreen": [
-        ("Enter", "Run every step in order (uninstalls ask first)"),
+        ("Enter", "Run every step in order; risky WinGet settings and uninstalls ask first"),
         ("U / A", "Run the highlighted step as user or as admin"),
         ("D", "Back to the route WinGBay picked for the step"),
         ("C", "Copy the highlighted step's WinGet command"),

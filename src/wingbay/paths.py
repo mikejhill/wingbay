@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 APP_NAME: Final = "wingbay"
 LEGACY_FOLDER: Final = "WinGBay"
 CONFIG_NAME: Final = "config.toml"
+ACKNOWLEDGED_NAME: Final = "acknowledged.json"
 LOGS_FOLDER: Final = "logs"
 
 
@@ -50,6 +51,11 @@ class AppPaths:
     def config_file(self) -> Path:
         """The settings file."""
         return self.config_dir / CONFIG_NAME
+
+    @property
+    def acknowledged_file(self) -> Path:
+        """The risky WinGet settings the user accepted (ADR-0018)."""
+        return self.config_dir / ACKNOWLEDGED_NAME
 
     @property
     def logs_dir(self) -> Path:

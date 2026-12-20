@@ -9,7 +9,15 @@ from pathlib import Path
 import pytest
 
 from wingbay.__main__ import AppLog, Backends
-from wingbay.core.ports import BrokerProblem, BrokerState
+from wingbay.backend.fake import (
+    FakeCatalog,
+    FakeRunner,
+    FakeSettingsProbe,
+    FakeWorld,
+    MemoryAcknowledgements,
+)
+from wingbay.core.ports import RiskySetting
+from wingbay.core.service import PackageService
 
 
 @pytest.fixture(autouse=True)
@@ -50,11 +58,30 @@ def test_a_log_that_cannot_be_written_stays_silent(
     assert capfd.readouterr() == ("", "")
 
 
-def test_doctor_fails_a_broker_that_would_refuse() -> None:
-    problem = BrokerProblem("the setting X is on", "Run this:\n  winget settings --disable X")
+def test_doctor_warns_about_risky_settings_without_failing() -> None:
+    risk = RiskySetting("LocalManifestFiles", "--manifest", "do X", "Fix it.")
+    other = RiskySetting("InstallerHashOverride", "--ignore-security-hash", "do Y", "Fix it.")
+    service = PackageService(
+        FakeCatalog(FakeWorld.generate(1)),
+        FakeRunner(FakeWorld.generate(1)),
+        settings_probe=FakeSettingsProbe(risk, other),
+        acknowledgements=MemoryAcknowledgements("LocalManifestFiles"),
+    )
 
-    check = Backends.broker_check(BrokerState.READY, problem)
+    check = Backends.settings_check(service)
 
-    assert not check.ok
-    assert check.detail == ("Blocked (the setting X is on). Run this: winget settings --disable X")
-    assert Backends.broker_check(BrokerState.READY).ok
+    assert check.ok
+    assert check.warn
+    assert check.detail == (
+        "LocalManifestFiles is on (accepted); "
+        "InstallerHashOverride is on (WinGBay asks before the next run)"
+    )
+
+
+def test_doctor_passes_quietly_without_risky_settings() -> None:
+    service = PackageService(FakeCatalog(FakeWorld.generate(1)), FakeRunner(FakeWorld.generate(1)))
+
+    check = Backends.settings_check(service)
+
+    assert check.ok
+    assert not check.warn

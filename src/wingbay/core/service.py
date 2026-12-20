@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Final
 
@@ -12,6 +12,7 @@ from wingbay.core.executor import BrokerFallback, Executor, OpenedBroker
 from wingbay.core.pins import Pin, PinKind, PinOutcome, PinRules
 from wingbay.core.planner import Planner, Request
 from wingbay.core.ports import (
+    Acknowledgements,
     BrokerGateway,
     BrokerProblem,
     BrokerState,
@@ -21,7 +22,9 @@ from wingbay.core.ports import (
     PinStore,
     Progress,
     ProgressSink,
+    RiskySetting,
     RunJournal,
+    SettingsProbe,
 )
 from wingbay.core.queue import PinRequest, QueueCheck
 from wingbay.core.router import ElevationRouter
@@ -73,6 +76,8 @@ class Proposal:
     pins: tuple[PinRequest, ...] = ()
     # Why the installed broker cannot run this plan, when it cannot.
     broker_problem: BrokerProblem | None = None
+    # Risky WinGet settings that are on and that the user has not accepted yet.
+    risks: tuple[RiskySetting, ...] = ()
 
     @property
     def steps(self) -> int:
@@ -143,6 +148,9 @@ class PackageService:
     journal: Callable[[], RunJournal] | None = None
     # WinGet's pins; None where pins are not available.
     pin_store: PinStore | None = None
+    # Risky WinGet settings, and the ones the user accepted; None checks nothing.
+    settings_probe: SettingsProbe | None = None
+    acknowledgements: Acknowledgements | None = None
 
     def installed(self) -> list[Package]:
         """Return installed packages sorted by name, with pins marked.
@@ -250,6 +258,7 @@ class PackageService:
             tuple(unpins),
             tuple(pins),
             problem,
+            self._risks(),
         )
 
     def revise(self, proposal: Proposal, overrides: Mapping[str, Route]) -> Proposal:
@@ -267,15 +276,41 @@ class PackageService:
             proposal.unpins,
             proposal.pins,
             proposal.broker_problem,
+            proposal.risks,
         )
+
+    def acknowledge(self, risks: Iterable[RiskySetting]) -> bool:
+        """Record that the user accepted ``risks``; False when it could not be saved."""
+        names = [risk.name for risk in risks]
+        if self.acknowledgements is None or not names:
+            return True
+        try:
+            self.acknowledgements.acknowledge(names)
+        except OSError as err:
+            logger.warning("Could not save the acknowledgement of %s: %s", ", ".join(names), err)
+            return False
+        return True
+
+    def risky_settings(self) -> tuple[RiskySetting, ...]:
+        """Every risky WinGet setting that is on now, accepted or not."""
+        return self.settings_probe.risky() if self.settings_probe is not None else ()
+
+    def acknowledged(self) -> frozenset[str]:
+        """Names of the risky settings the user accepted."""
+        if self.acknowledgements is None:
+            return frozenset()
+        return self.acknowledgements.acknowledged()
+
+    def _risks(self) -> tuple[RiskySetting, ...]:
+        """Risky settings that are on and not accepted yet."""
+        accepted = self.acknowledged()
+        return tuple(risk for risk in self.risky_settings() if risk.name not in accepted)
 
     def _broker_problem(self, state: BrokerState) -> BrokerProblem | None:
         """Why a broker the user installed cannot run admin items, if it cannot."""
         if self.broker is None:
             return None
-        if state is BrokerState.HASH_MISMATCH:
-            return OUTDATED_BROKER
-        return self.broker.problem() if state is BrokerState.READY else None
+        return OUTDATED_BROKER if state is BrokerState.HASH_MISMATCH else None
 
     def _brokered(
         self, plan: Plan, state: BrokerState, problem: BrokerProblem | None

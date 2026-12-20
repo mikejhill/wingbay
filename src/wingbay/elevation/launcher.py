@@ -11,14 +11,12 @@ from dataclasses import dataclass, replace
 from typing import Final, Protocol
 
 from wingbay.core.ports import (
-    BrokerProblem,
     BrokerState,
     CancelToken,
     Progress,
     ProgressSink,
 )
 from wingbay.elevation.installation import BrokerInstallation
-from wingbay.elevation.preflight import BrokerPreflight
 from wingbay.elevation.protocol import (
     MAX_LINE_BYTES,
     PROTOCOL_VERSION,
@@ -95,19 +93,16 @@ class LaunchSettings:
 class BrokerLauncher:
     """BrokerGateway adapter: one elevated broker per run, admin items only."""
 
-    def __init__(  # noqa: PLR0913 - every argument is one injectable part of a launch
+    def __init__(
         self,
         win32: Win32,
         installation: BrokerInstallation,
         starter: BrokerStarter,
         rules: PlanRules,
         settings: LaunchSettings | None = None,
-        *,
-        preflight: BrokerPreflight | None = None,
     ) -> None:
         self._win32 = win32
         self._installation = installation
-        self._preflight = preflight or BrokerPreflight()
         self._starter = starter
         self._rules = rules
         self._settings = settings or LaunchSettings()
@@ -115,10 +110,6 @@ class BrokerLauncher:
     def state(self) -> BrokerState:
         """Return whether the installed broker is present and trusted."""
         return self._installation.state()
-
-    def problem(self) -> BrokerProblem | None:
-        """Why the broker would refuse every plan now, from the same checks it makes."""
-        return self._preflight.problem()
 
     def can_run(self, item: PlanItem) -> bool:
         """True when the plan rules produce a broker entry for ``item``."""

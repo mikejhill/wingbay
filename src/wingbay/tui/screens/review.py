@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, ClassVar, Final, cast, override
 
 from textual import on
@@ -16,6 +17,7 @@ from wingbay.core.service import Proposal
 from wingbay.models import RUN_ORDER, DisplayText, PlanItem, Route, Step
 from wingbay.tui.screens.broker import BrokerDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall
+from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.steps import ReviewRow
 from wingbay.tui.widgets import PlanTable, TitleBar
 
@@ -86,7 +88,7 @@ class ReviewScreen(Screen[Proposal | None]):
         self.dismiss(None)
 
     def action_run(self) -> None:
-        """Run the plan, once the user accepts a missing broker and any uninstalls."""
+        """Run the plan, once the user accepts risky settings, a missing broker, and uninstalls."""
         plan = self.proposal.plan
         if plan.needs_choice:
             self.notify(
@@ -94,6 +96,21 @@ class ReviewScreen(Screen[Proposal | None]):
                 severity="warning",
             )
             return
+        if self.proposal.risks:
+            self.app.push_screen(RiskDialog(self.proposal.risks), self._risks_answered)
+            return
+        self._check_broker()
+
+    def _risks_answered(self, go_on: bool | None) -> None:  # noqa: FBT001 - dismiss callback
+        if go_on is not True:
+            return
+        if not self.wingbay.service.acknowledge(self.proposal.risks):
+            self.notify(messages.RISK_NOT_SAVED, severity="warning")
+        self.proposal = replace(self.proposal, risks=())
+        self._check_broker()
+
+    def _check_broker(self) -> None:
+        """Ask before running without a broker the user installed, then about uninstalls."""
         problem = self.proposal.broker_problem
         if problem is not None and self.proposal.needs_fallback:
             dialog = BrokerDialog(problem, self.proposal.expected_prompts)
@@ -225,6 +242,9 @@ class ReviewScreen(Screen[Proposal | None]):
                 f"{len(plan.needs_choice)} item(s) have no elevation data: "
                 "press U (user) or A (admin) on each."
             )
+        if self.proposal.risks:
+            names = ", ".join(risk.name for risk in self.proposal.risks)
+            notes.append(messages.RISK_REVIEW.format(names=names))
         if plan.has_uninstall:
             notes.append("This plan uninstalls packages; you will be asked to confirm.")
         if self.proposal.unpins or self.proposal.pins:
@@ -238,9 +258,7 @@ class ReviewScreen(Screen[Proposal | None]):
         self._show_command()
 
     def _broker_label(self) -> str:
-        """The broker's state; never ready when it would refuse the run."""
-        if self.proposal.broker is BrokerState.READY and not self.proposal.broker_ready:
-            return labels.REVIEW_BROKER_BLOCKED
+        """The broker's state."""
         return BROKER[self.proposal.broker]
 
     @staticmethod
