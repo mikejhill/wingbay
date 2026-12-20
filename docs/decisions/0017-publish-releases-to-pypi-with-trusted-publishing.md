@@ -38,7 +38,7 @@ Chosen option: "publish to PyPI from the tag run with trusted publishing", becau
 - The `pypi` job runs after the GitHub release is published and uploads the `release-files` artifact with `pypa/gh-action-pypi-publish`, with PEP 740 attestations.
 - It runs in the `pypi` environment, whose deployment policy admits only `v*` tags, and holds only `id-token: write`. PyPI's trusted publisher names this repository, `release.yml`, and that environment.
 - Repository variable `PYPI_ENABLED` turns the job on, so the workflow can merge before the trusted publisher exists.
-- `skip-existing` makes recovery idempotent: `gh workflow run release.yml --ref vX.Y.Z` uploads only the files PyPI lacks.
+- `skip-existing` makes recovery idempotent: a rerun uploads only the files PyPI lacks. Rerunning the original tag run's publish job reuses its files; a dispatch on the tag rebuilds them and stops if they differ ([releasing](../releasing.md#repository-setup)).
 
 ### Consequences
 
