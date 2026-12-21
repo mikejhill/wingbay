@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/mikejhill/wingbay/compare/v0.9.0...v0.10.0) (2026-12-21)
+
+
+### Features
+
+* add a history screen and exact key labels ([#54](https://github.com/mikejhill/wingbay/issues/54)) ([690dcd3](https://github.com/mikejhill/wingbay/commit/690dcd3cc679cfab868ba2d910cf9fe57e9416a5))
+
 ## [0.9.0](https://github.com/mikejhill/wingbay/compare/v0.8.0...v0.9.0) (2026-12-20)
 
 
