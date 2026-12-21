@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final
 
+from wingbay.core.history import HistoryEntry
 from wingbay.core.pins import Pin, PinKind, PinOutcome
 from wingbay.core.ports import BrokerState, CancelToken, Progress, ProgressSink, RiskySetting
 from wingbay.exceptions import BrokerError, CatalogError, PinError
@@ -465,3 +466,22 @@ class MemoryAcknowledgements:
             msg = "read-only"
             raise OSError(msg)
         self.names.update(names)
+
+
+class MemoryHistory:
+    """HistoryStore kept in memory; ``fail`` makes appending raise."""
+
+    def __init__(self, *entries: HistoryEntry) -> None:
+        self.saved = list(entries)
+        self.fail = False
+
+    def append(self, entries: list[HistoryEntry]) -> None:
+        """Add ``entries``, or raise when ``fail`` is set."""
+        if self.fail:
+            msg = "read-only"
+            raise OSError(msg)
+        self.saved.extend(entries)
+
+    def entries(self) -> list[HistoryEntry]:
+        """Return every entry, oldest first."""
+        return list(self.saved)

@@ -173,7 +173,7 @@ BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog, RiskDialog
     text-style: bold;
 }
 
-#broker-reason, #broker-fix, #broker-without, .risk-line, #risk-safe, #risk-once {
+#broker-reason, #broker-fix, #broker-without, .risk-line, #risk-once {
     height: auto;
     padding: 1 2 0 2;
 }
@@ -334,4 +334,25 @@ BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog, RiskDialog
 #risk-list {
     height: auto;
     max-height: 16;
+}
+
+/* Notifications sit above the package line, type bar, and footer, so they cover no status. */
+ToastRack {
+    margin-bottom: 4;
+}
+
+#history-filter {
+    margin: 0 1;
+}
+
+#history-items {
+    height: 1fr;
+    margin: 0 1;
+}
+
+#history-detail {
+    height: auto;
+    max-height: 5;
+    padding: 0 2;
+    color: $text-muted;
 }

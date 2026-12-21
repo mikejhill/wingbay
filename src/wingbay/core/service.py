@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from typing import Final
 
 from wingbay.core.commands import WingetCommand
 from wingbay.core.executor import BrokerFallback, Executor, OpenedBroker
+from wingbay.core.history import HistoryEntry, HistoryStore
 from wingbay.core.pins import Pin, PinKind, PinOutcome, PinRules
 from wingbay.core.planner import Planner, Request
 from wingbay.core.ports import (
@@ -151,6 +154,10 @@ class PackageService:
     # Risky WinGet settings, and the ones the user accepted; None checks nothing.
     settings_probe: SettingsProbe | None = None
     acknowledgements: Acknowledgements | None = None
+    # Every step that ran, kept across runs; None keeps none.
+    history_store: HistoryStore | None = None
+    # The local time, for history entries.
+    clock: Callable[[], datetime] = field(default=lambda: datetime.now(tz=UTC).astimezone())
 
     def installed(self) -> list[Package]:
         """Return installed packages sorted by name, with pins marked.
@@ -406,15 +413,24 @@ class PackageService:
         opened = executor.open_broker(proposal.plan, fallback)
         if problem is not None and proposal.plan.admin_items:
             opened = OpenedBroker(warning=BROKER_NOT_USED.format(reason=problem.reason))
+        timer = StepTimer(progress, pin_progress or (lambda _result: None))
+        # Asked before the run: a session no longer accepts a seq once it ran.
+        brokered = {
+            item.seq
+            for item in proposal.plan.admin_items
+            if opened.session is not None and opened.session.accepts(item.seq)
+        }
         try:
-            return self._run_steps(
+            summary = self._run_steps(
                 proposal,
-                progress,
+                timer.progress,
                 cancel,
-                report=pin_progress or (lambda _result: None),
+                report=timer.report,
                 executor=executor,
                 opened=opened,
             )
+            self._record(summary, brokered, timer)
+            return summary
         finally:
             if opened.session is not None:
                 opened.session.close()
@@ -466,6 +482,66 @@ class PackageService:
         )
         summary.pin_results = [*unpinned, *pinned]
         return summary
+
+    def history(self) -> list[HistoryEntry]:
+        """Every step WinGBay ran, newest first; empty without a history store."""
+        if self.history_store is None:
+            return []
+        return list(reversed(self.history_store.entries()))
+
+    def _record(self, summary: RunSummary, brokered: set[int], timer: StepTimer) -> None:
+        """Add the run's steps to the history; a failure only adds a warning."""
+        if self.history_store is None:
+            return
+        now = self.clock().isoformat(timespec="seconds")
+        pins = [self._pin_entry(result, now, summary, timer) for result in summary.pin_results]
+        entries = [entry for entry in pins if entry.action == Step.UNPIN.value]
+        for item in summary.plan.items:
+            result = summary.results.get(item.seq)
+            if result is None:
+                continue
+            entries.append(
+                HistoryEntry(
+                    time=now,
+                    action=item.action.value,
+                    package_id=item.package.id,
+                    name=item.package.name,
+                    from_version=item.package.installed_version,
+                    to_version=item.target_version,
+                    route="broker" if item.seq in brokered else item.route.value,
+                    status=result.status.name.lower(),
+                    exit_code=result.exit_code,
+                    message=result.message,
+                    seconds=timer.items.get(item.seq),
+                    log=summary.item_logs.get(item.seq),
+                    run_folder=summary.log_dir,
+                )
+            )
+        entries.extend(entry for entry in pins if entry.action != Step.UNPIN.value)
+        try:
+            self.history_store.append(entries)
+        except OSError as err:
+            logger.warning("Cannot write the history: %s", err)
+            summary.warnings.append(f"The history was not saved: {err}")
+
+    @staticmethod
+    def _pin_entry(
+        result: PinStepResult, now: str, summary: RunSummary, timer: StepTimer
+    ) -> HistoryEntry:
+        """The history entry for one pin change."""
+        return HistoryEntry(
+            time=now,
+            action=result.step.value,
+            package_id=result.package.id,
+            name=result.package.name,
+            from_version=None,
+            to_version=None,
+            route="pins",
+            status=result.status.name.lower(),
+            message="; ".join(part for part in (result.detail, result.message) if part),
+            seconds=timer.pins.get(result.package.id),
+            run_folder=summary.log_dir,
+        )
 
     def _unpin_step(
         self, pin: Pin, proposal: Proposal, cancel: CancelToken, report: PinSink
@@ -537,3 +613,36 @@ class PackageOrder:
     def key(package: Package) -> tuple[str, str]:
         """Sort by name, then id, ignoring case."""
         return (package.name.casefold(), package.id.casefold())
+
+
+class StepTimer:
+    """Pass progress on, and time each step from its first running event to its result."""
+
+    def __init__(self, progress: ProgressSink, report: PinSink) -> None:
+        self._progress = progress
+        self._report = report
+        self._started: dict[tuple[str, object], float] = {}
+        self.items: dict[int, float] = {}
+        self.pins: dict[str, float] = {}
+
+    def progress(self, event: Progress) -> None:
+        """Time a plan item, then pass the event on."""
+        if (seconds := self._time(("item", event.seq), event.status)) is not None:
+            self.items[event.seq] = seconds
+        self._progress(event)
+
+    def report(self, result: PinStepResult) -> None:
+        """Time a pin change, then pass the result on."""
+        key = result.package.id
+        if (seconds := self._time(("pin", key), result.status)) is not None:
+            self.pins[key] = seconds
+        self._report(result)
+
+    def _time(self, key: tuple[str, object], status: ItemStatus) -> float | None:
+        """Note when ``key`` starts; return its seconds once it ends."""
+        now = time.monotonic()
+        if status is ItemStatus.RUNNING:
+            self._started.setdefault(key, now)
+        elif status.is_final and key in self._started:
+            return round(now - self._started.pop(key), 1)
+        return None

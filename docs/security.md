@@ -54,7 +54,7 @@ Out of scope: an attacker who already has administrator rights, and an attacker 
 ### Installation
 
 1. `wingbay broker install` runs the packaged `install-broker.ps1` in an elevated Windows PowerShell (one UAC prompt) with a command line the prompt's details show in plain words: `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<package>\resources\install-broker.ps1" -Action Install -Source "<package>\resources\broker.ps1" -Sha256 <pinned hash>`. No encoded command is used. The script takes the target folder from the system, never from an argument, and creates `%ProgramFiles%\WinGBay\` with a protected ACL: administrators and SYSTEM full control, users read and execute. `wingbay broker uninstall` runs the same script with `-Action Uninstall`.
-   The setup script runs from the installed package, which the same user can change; so can the rest of WinGBay, which starts it. Approving the prompt trusts the WinGBay installation as much as running any program elevated does. The pinned hash protects the installed broker after that, not the install step.
+   The setup script runs from the installed package, and the same user can change it; the same user can also change the rest of WinGBay, and WinGBay starts it. Approving the prompt trusts the WinGBay installation as much as running any program elevated does. The pinned hash protects the installed broker after that, not the install step.
 2. It copies the packaged `broker.ps1` to a staging file, hashes it, and refuses to install unless the hash equals the pinned `broker.sha256` shipped in the wheel.
 3. The app reports the broker as `ready` only when the installed file's SHA-256 matches the pinned hash; otherwise `hash mismatch`, and no broker starts.
 
@@ -99,7 +99,7 @@ Up to version 0.8.0 the broker refused to run while any of them was on. Since [A
 
 The user still hears about each setting once. Before a run, WinGBay reads them unelevated (`WingetSettingsProbe` in `src/wingbay/backend/winget_settings.py`) and, for each one that is on and not yet accepted, explains what it allows and how to turn it off. Review shows a dialog whose default answer is Go Back; the CLI prints the warning, and a typed yes at its prompt accepts it (`--yes` warns but accepts nothing). The accepted names go to `acknowledged.json` in the settings folder (`~/.config/wingbay/` or `$XDG_CONFIG_HOME/wingbay/`), so a setting turned on later is explained again. `wingbay doctor` lists the settings that are on with a warning, never a failure.
 
-That file only decides whether WinGBay warns again. The broker never reads it, nothing elevated trusts it, and anything running as the user can edit it, which changes nothing the broker does.
+That file only decides whether WinGBay warns again. The broker never reads it, nothing elevated trusts it, and anything running as the user can edit it; an edit changes nothing the broker does.
 
 ### Running Items
 
@@ -111,16 +111,16 @@ That file only decides whether WinGBay warns again. The broker never reads it, n
 
 ### Display Safety
 
-Text from catalogs, installers, the bridge, and the broker passes through `DisplayText.clean`, which strips terminal control characters and escape sequences and caps the length, before the TUI or CLI shows it (UX-11).
+Text from catalogs, installers, the bridge, and the broker passes through `DisplayText.clean` before the TUI or CLI shows it (UX-11). It strips terminal control characters and escape sequences and caps the length.
 
 ## Residual Risks
 
 | Risk | Status and mitigation |
 | --- | --- |
-| The elevated `winget.exe` reads the user's WinGet `settings.json`, which the user (or malware running as the user) can edit. | Settings there change WinGet behavior only within its normal, signed code paths. The admin settings that allow skipping a check need an administrator to turn on, and the flags they allow are ones the broker never passes. |
+| The elevated `winget.exe` reads the user's WinGet `settings.json`; the user (or malware running as the user) can edit it. | Settings there change WinGet behavior only within its normal, signed code paths. The admin settings that allow skipping a check need an administrator to turn on, and the flags they allow are ones the broker never passes. |
 | A setting that skips a check is on, so other programs running as the user can install from an unreviewed manifest or skip a hash or malware check. | WinGBay cannot prevent this and does not make it worse; it explains each such setting once before a run and how to turn it off, and `wingbay doctor` keeps listing it. An installer that needs administrator rights still shows its own UAC prompt. |
 | Over-the-shoulder elevation: a standard user approves the UAC prompt with a different administrator account. | The broker then runs as that administrator; its owner SID differs from the pipe server's and the pipe DACL does not grant it access, so the broker refuses. WinGBay says so before any step runs and asks whether to go back or continue with per-item prompts. |
-| Parent process verification of an elevated process under real UAC (spike S3). | `ShellExecuteEx` with `runas` may give the broker a parent other than the app process, which would make the broker refuse every run. The Windows pipe tests cover the check with a non-elevated harness only. One real run under UAC has passed this check (the broker went on to refuse a WinGet setting, as versions up to 0.8.0 did). A full manual check under real UAC is required before 1.0. |
+| Parent process verification of an elevated process under real UAC (spike S3). | `ShellExecuteEx` with `runas` may give the broker a parent other than the app process; the broker would then refuse every run. The Windows pipe tests cover the check with a non-elevated harness only. One real run under UAC has passed this check (the broker went on to refuse a WinGet setting, as versions up to 0.8.0 did). A full manual check under real UAC is required before 1.0. |
 | The bridge runs unelevated from user-writable `site-packages`. | It is inside the user's own trust boundary: anything that can change it can already act as the user. It never runs elevated, and the broker does not trust it. |
 | Package installers run as administrator. | WinGet's own controls (manifest hash, signature checks, and the sources you configured) apply; WinGBay does not add trust in packages. Review shows every item before it runs. |
 

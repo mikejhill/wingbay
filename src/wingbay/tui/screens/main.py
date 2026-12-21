@@ -19,6 +19,7 @@ from textual.worker import get_current_worker
 
 from wingbay import labels, messages
 from wingbay.core.commands import WingetCommand
+from wingbay.core.history import HistoryEntry
 from wingbay.core.pins import Pin, PinKind
 from wingbay.core.planner import Request
 from wingbay.core.queue import PinRequest
@@ -44,6 +45,7 @@ from wingbay.tui.model import (
     TypeFilter,
 )
 from wingbay.tui.screens.details import DetailsDialog
+from wingbay.tui.screens.history import HistoryScreen
 from wingbay.tui.screens.pin import PinChoice, PinDialog
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
@@ -89,8 +91,8 @@ LOADING: Final = {
 }
 # Available and All list search results, so without filter text they say how to get some.
 SEARCH_PROMPT: Final = {
-    TypeFilter.AVAILABLE: "Press / and type a name to find packages that are not installed.",
-    TypeFilter.ALL: "Press / and type a name to search every package, installed or available.",
+    TypeFilter.AVAILABLE: "Press / and type to find packages that are not installed.",
+    TypeFilter.ALL: "Press / and type to search installed and available packages.",
 }
 ONLY_QUEUED: Final = "Only queued packages show until then."
 PLACEHOLDERS: Final = {
@@ -99,8 +101,7 @@ PLACEHOLDERS: Final = {
 }
 SEARCHING: Final = "Searching the sources…"
 NOTHING_QUEUED_NOTE: Final = (
-    "Nothing is queued. Press u, i, or r to queue an upgrade, install, or uninstall, "
-    "or p or P to queue a pin or unpin."
+    "Nothing is queued. Queue with u (upgrade), i (install), r (uninstall), p (pin), or P (unpin)."
 )
 # The keys that queue each step, for notes.
 STEP_KEYS: Final = {
@@ -118,6 +119,7 @@ class MainScreen(Screen[None]):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("space", "toggle_row", "Select"),
         Binding("a", "select_all", "All", show=False),
+        Binding("A", "select_all(True)", "All, Pinned Too", show=False),
         Binding("n", "select_none", "None", show=False),
         Binding("u", "queue('upgrade')", "Upgrade"),
         Binding("i", "queue('install')", "Install"),
@@ -130,6 +132,7 @@ class MainScreen(Screen[None]):
         Binding("f5,ctrl+r", "refresh", "Refresh", show=False),
         Binding("c", "copy_command", "Copy Command", show=False),
         Binding("d", "details", "Details"),
+        Binding("h", "history", "History", show=False),
         Binding("1", "show_type('installed')", "Installed", show=False),
         Binding("2", "show_type('upgrades')", "Upgrades", show=False),
         Binding("3", "show_type('pinned')", "Pinned", show=False),
@@ -211,9 +214,9 @@ class MainScreen(Screen[None]):
         self._update_mark(package)
         self._show_status()
 
-    def action_select_all(self) -> None:
-        """Select every eligible visible row (pinned and unknown-version rows stay)."""
-        self.state.selection.select_all(self.state.visible())
+    def action_select_all(self, everything: bool = False) -> None:  # noqa: FBT001, FBT002 - binding argument
+        """Select every eligible visible row; ``everything`` takes pinned and unknown ones too."""
+        self.state.selection.select_all(self.state.visible(), everything=everything)
         self._show_rows()
 
     def action_select_none(self) -> None:
@@ -265,6 +268,17 @@ class MainScreen(Screen[None]):
             command = WingetCommand.join(WingetCommand.pin_remove(pin.package_id, pin.source))
         self.wingbay.desktop.copy(self.app, command)
         self.notify(f"Copied: {command}")
+
+    def action_history(self) -> None:
+        """Show every change WinGBay made."""
+        self.run_worker(self._read_history, thread=True, exclusive=True, group="history")
+
+    def _read_history(self) -> None:
+        entries = self.wingbay.service.history()
+        self._hand(self._show_history, entries)
+
+    def _show_history(self, entries: list[HistoryEntry]) -> None:
+        self.app.push_screen(HistoryScreen(entries))
 
     def action_focus_filter(self) -> None:
         """Move focus to the text filter."""
@@ -872,7 +886,7 @@ class MainScreen(Screen[None]):
         self.query_one("#info", Static).update(content)
 
     def info_text(self, package: Package | None) -> Content:
-        """One line about ``package``: its name, why A skips it, and its description."""
+        """One line about ``package``: its name, why a skips it, and its description."""
         if package is None:
             return Content("")
         name = Content.styled(DisplayText.cell(package.name, limit=80), "bold")

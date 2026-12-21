@@ -1,4 +1,4 @@
-"""Risky WinGet settings: shown once, before a run, for each such setting that is on."""
+"""WinGet setting notice: shown once, before a run, for each setting that skips a check."""
 
 from __future__ import annotations
 
@@ -38,13 +38,9 @@ class RiskDialog(ModalScreen[bool]):
             yield Static(labels.RISK_TITLE, id="risk-banner")
             with VerticalScroll(id="risk-list"):
                 for risk in self.risks:
-                    yield Static(
-                        messages.RISK_ON.format(name=risk.name, allows=risk.allows, flag=risk.flag),
-                        classes="risk-line",
-                        markup=False,
-                    )
+                    on = messages.RISK_ON.format(name=risk.name, allows=risk.allows, flag=risk.flag)
+                    yield Static(f"{on} {messages.RISK_SAFE}", classes="risk-line", markup=False)
                     yield Static(risk.fix, classes="risk-line", markup=False)
-            yield Static(messages.RISK_SAFE, id="risk-safe")
             yield Static(messages.RISK_ONCE, id="risk-once")
             with Horizontal(id="risk-buttons"):
                 yield Button(labels.GO_BACK, id="no", variant="primary")

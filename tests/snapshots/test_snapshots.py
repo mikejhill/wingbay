@@ -20,7 +20,9 @@ from wingbay.backend.fake import (
     FakeRunner,
     FakeSettingsProbe,
     FakeWorld,
+    MemoryHistory,
 )
+from wingbay.core.history import HistoryEntry
 from wingbay.core.ports import BrokerState, RiskySetting
 from wingbay.core.service import PackageService
 from wingbay.tui.app import WingbayApp
@@ -34,6 +36,7 @@ def make_app(
     theme: str,
     broker: BrokerState = BrokerState.READY,
     risks: tuple[RiskySetting, ...] = (),
+    history: MemoryHistory | None = None,
 ) -> WingbayApp:
     world = FakeWorld.generate(40)
     gateway = FakeBrokerGateway(world, broker)
@@ -43,6 +46,7 @@ def make_app(
         gateway,
         pin_store=FakePins(world),
         settings_probe=FakeSettingsProbe(*risks),
+        history_store=history,
     )
     return WingbayApp(service, theme_name=theme, demo=True)
 
@@ -158,10 +162,48 @@ def test_risk_warning(snap_compare: SnapCompare, theme: str) -> None:
     risk = RiskySetting(
         "LocalManifestFiles",
         "--manifest",
-        "install from a manifest file on this PC, which no source has reviewed",
-        "To turn it off, run this in a terminal opened as administrator:\n"
-        "  winget settings --disable LocalManifestFiles",
+        "install from unreviewed manifest files on this PC",
+        "To turn it off (admin terminal):\n  winget settings --disable LocalManifestFiles",
     )
     app = make_app(theme, risks=(risk,))
     keys = after("a", "u", "enter", "enter")
     assert snap_compare(app, terminal_size=SIZES["small"], run_before=keys)
+
+
+def past(  # noqa: PLR0913 - one keyword per field an entry changes
+    day: int,
+    action: str,
+    package: str,
+    status: str,
+    *,
+    route: str = "user",
+    seconds: float = 12.0,
+    exit_code: int | None = None,
+    message: str = "",
+) -> HistoryEntry:
+    return HistoryEntry(
+        time=f"2026-12-{day:02d}T09:30:00+00:00",
+        action=action,
+        package_id=f"Contoso.{package}",
+        name=f"Contoso {package}",
+        from_version="1.0" if action in {"upgrade", "uninstall"} else None,
+        to_version="1.1" if action in {"upgrade", "install"} else None,
+        route=route,
+        status=status,
+        exit_code=exit_code,
+        message=message,
+        seconds=seconds,
+    )
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_history(snap_compare: SnapCompare, theme: str) -> None:
+    history = MemoryHistory(
+        past(14, "install", "Atlas", "succeeded", route="admin", seconds=64.0),
+        past(15, "pin", "Atlas", "succeeded", route="pins"),
+        past(18, "upgrade", "Beacon", "failed", exit_code=-1978335189, route="broker"),
+        past(19, "uninstall", "Cinder", "succeeded"),
+        past(20, "upgrade", "Delta", "skipped", message="Stopped before it started"),
+    )
+    app = make_app(theme, history=history)
+    assert snap_compare(app, terminal_size=SIZES["large"], run_before=after("h"))

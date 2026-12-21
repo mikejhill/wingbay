@@ -17,6 +17,7 @@ from wingbay.backend.fake import (
     FakeSettingsProbe,
     FakeWorld,
     MemoryAcknowledgements,
+    MemoryHistory,
 )
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Parser, TableWriter
 from wingbay.config import Settings, SettingsLoader
@@ -47,12 +48,14 @@ class Harness:
         self.gateway = FakeBrokerGateway(self.world)
         self.probe = FakeSettingsProbe()
         self.acknowledgements = MemoryAcknowledgements()
+        self.history = MemoryHistory()
         self.service = PackageService(
             FakeCatalog(self.world),
             FakeRunner(self.world),
             self.gateway,
             settings_probe=self.probe,
             acknowledgements=self.acknowledgements,
+            history_store=self.history,
         )
         self.out = io.StringIO()
         self.err = io.StringIO()
@@ -176,7 +179,7 @@ def test_a_yes_at_the_prompt_accepts_risky_settings() -> None:
     cli.probe.risks = (RISK,)
 
     assert cli.run("upgrade", cli.upgradable()[0]) is ExitCode.OK
-    assert "Warning: LocalManifestFiles is on" in cli.out.getvalue()
+    assert "Notice: LocalManifestFiles is on" in cli.out.getvalue()
     assert "--manifest" in cli.out.getvalue()
     assert cli.acknowledgements.names == {"LocalManifestFiles"}
 
@@ -528,3 +531,41 @@ def test_doctor_broker_hint_fits_its_state(state: BrokerState, ok: bool, hint: s
         assert "broker install" not in check.detail
     else:
         assert hint in check.detail
+
+
+def test_history_prints_newest_first() -> None:
+    cli = Harness()
+    first, second = cli.upgradable()[:2]
+    assert cli.run("upgrade", first, "--yes") is ExitCode.OK
+    assert cli.run("upgrade", second, "--yes") is ExitCode.OK
+    cli.out.truncate(0)
+    cli.out.seek(0)
+
+    assert cli.run("history") is ExitCode.OK
+    text = cli.out.getvalue()
+    assert text.startswith("Time")
+    assert text.index(second) < text.index(first)
+
+
+def test_history_filters_limits_and_prints_json() -> None:
+    cli = Harness()
+    first, second = cli.upgradable()[:2]
+    cli.run("upgrade", first, second, "--yes")
+    cli.out.truncate(0)
+    cli.out.seek(0)
+
+    assert cli.run("history", "--json", "-n", "1") is ExitCode.OK
+    rows = [json.loads(line) for line in cli.out.getvalue().splitlines()]
+    assert len(rows) == 1
+    assert rows[0]["status"] == "succeeded"
+    cli.out.truncate(0)
+    cli.out.seek(0)
+    cli.run("history", "no-such-package-anywhere")
+    assert "Nothing in the history matches." in cli.out.getvalue() + cli.err.getvalue()
+
+
+def test_an_empty_history_says_so() -> None:
+    cli = Harness()
+
+    assert cli.run("history") is ExitCode.OK
+    assert "No history yet." in cli.out.getvalue() + cli.err.getvalue()

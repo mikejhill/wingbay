@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Sequence
-from typing import ClassVar, Final
+from typing import ClassVar, Final, override
 
+from textual import events
 from textual.app import App
 from textual.binding import Binding, BindingType
 from textual.scrollbar import ScrollBar
@@ -93,6 +94,13 @@ class WingbayApp(App[int]):
         """End background reads; Python waits for their threads before it exits."""
         if self._release is not None:
             self._release()
+
+    @override
+    async def on_event(self, event: events.Event) -> None:
+        """Escape also closes every notification, then does its usual job."""
+        if isinstance(event, events.Key) and event.key == "escape":
+            self.clear_notifications()
+        await super().on_event(event)
 
     def action_interrupt(self) -> None:
         """Ctrl+C: copy selected text, else interrupt a run; twice in a row quits."""

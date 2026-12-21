@@ -17,9 +17,11 @@ from wingbay.tui.model import LOCAL_SOURCE, GridState, RowState, TypeFilter
 from wingbay.tui.screens import main, review, run, summary
 from wingbay.tui.screens.broker import BrokerDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall
-from wingbay.tui.screens.help import HelpScreen
+from wingbay.tui.screens.help import GLOBAL, KEYS, HelpScreen
+from wingbay.tui.screens.history import HistoryLogScreen, HistoryScreen
 from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.screens.pin import MEANINGS, PinDialog
+from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.widgets import PackageTable, PlanTable
 
 # LogScreen is left out until its bindings are made Title Case with its other changes.
@@ -34,6 +36,9 @@ WITH_BINDINGS: tuple[type[Widget | App[int]], ...] = (
     PinDialog,
     ConfirmUninstall,
     BrokerDialog,
+    RiskDialog,
+    HistoryScreen,
+    HistoryLogScreen,
     PackageTable,
     PlanTable,
 )
@@ -66,7 +71,7 @@ def registry() -> dict[str, str]:
         "Broker Ready: One UAC Prompt per Run",
         "Run as User",
         "Copy Command",
-        "Yes, Uninstall (Y)",
+        "Yes, Uninstall (y)",
         "Broker Outdated: Run 'wingbay broker install'",
         "{pins}  ·  {selected} Selected  ·  p or Enter Changes the Pin",
         "What It Is For",
@@ -190,3 +195,55 @@ def test_messages_are_in_sentence_case(name: str) -> None:
 )
 def test_sentence_case_rejects_title_case(text: str, wrong: list[str]) -> None:
     assert SentenceCase.problems(text) == wrong
+
+
+SCREENS: dict[str, type[Widget]] = {
+    "MainScreen": main.MainScreen,
+    "ReviewScreen": review.ReviewScreen,
+    "RunScreen": run.RunScreen,
+    "SummaryScreen": summary.SummaryScreen,
+    "LogScreen": LogScreen,
+    "HistoryScreen": HistoryScreen,
+}
+# Keys Help names in words, and the binding names they stand for.
+NAMED = {
+    "Space": "space",
+    "Enter": "enter",
+    "Escape": "escape",
+    "Backspace": "backspace",
+    "Tab": "tab",
+    "Shift+Tab": "shift+tab",
+    "Left": "left",
+    "Right": "right",
+    "Up": "up",
+    "Down": "down",
+    "End": "end",
+    "F5": "f5",
+    "Ctrl+C": "ctrl+c",
+    "/": "slash",
+    "?": "question_mark",
+}
+# Keys a widget on the screen handles rather than the screen itself.
+WIDGET_KEYS = {"left", "right", "up", "down", "end", "tab", "shift+tab"}
+
+
+def bound_keys(*owners: type[Widget | App[int]]) -> set[str]:
+    keys: set[str] = set()
+    for owner in owners:
+        for binding in owner.BINDINGS:
+            if isinstance(binding, Binding):
+                keys.update(binding.key.split(","))
+    return keys
+
+
+@pytest.mark.parametrize("screen", sorted(KEYS))
+def test_help_names_the_exact_key_each_screen_binds(screen: str) -> None:
+    bound = bound_keys(SCREENS[screen], WingbayApp, PackageTable)
+    for keys, _does in [*KEYS[screen], *GLOBAL]:
+        for key in keys.removesuffix(" twice").split(" / "):
+            if key == "Same key again":
+                continue
+            name = NAMED.get(key, key)
+            if name in WIDGET_KEYS or name.isdigit():
+                continue
+            assert name in bound, f"{screen}: Help shows {key!r}, which nothing binds"

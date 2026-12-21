@@ -264,7 +264,7 @@ def test_a_stale_pin_only_takes_an_unpin() -> None:
         assert state.queue_step(step, [gone]).added == [], step
     assert state.queue_step(Step.UNPIN, [gone]).added == [gone]
     assert state.queue.unpins()[0].kind is PinKind.BLOCKING
-    assert "only P (unpin) applies" in (Hints.of(gone, state.pin_of(gone)) or "")
+    assert "only an unpin (P) applies" in (Hints.of(gone, state.pin_of(gone)) or "")
 
 
 def test_install_needs_a_source() -> None:

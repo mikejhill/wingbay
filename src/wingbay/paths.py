@@ -21,6 +21,7 @@ APP_NAME: Final = "wingbay"
 LEGACY_FOLDER: Final = "WinGBay"
 CONFIG_NAME: Final = "config.toml"
 ACKNOWLEDGED_NAME: Final = "acknowledged.json"
+HISTORY_NAME: Final = "history.jsonl"
 LOGS_FOLDER: Final = "logs"
 
 
@@ -56,6 +57,11 @@ class AppPaths:
     def acknowledged_file(self) -> Path:
         """The risky WinGet settings the user accepted (ADR-0018)."""
         return self.config_dir / ACKNOWLEDGED_NAME
+
+    @property
+    def history_file(self) -> Path:
+        """Every step WinGBay ran, one JSON object per line (ADR-0019)."""
+        return self.state_dir / HISTORY_NAME
 
     @property
     def logs_dir(self) -> Path:

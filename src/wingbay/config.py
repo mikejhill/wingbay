@@ -26,6 +26,7 @@ KNOWN: Final = {
     "ui": {"theme", "default_type"},
     "broker": {"sources"},
     "bridge": {"module_path"},
+    "history": {"keep"},
 }
 EXAMPLE: Final = """\
 # WinGBay settings. Every key is optional.
@@ -46,6 +47,10 @@ default_type = "installed"
 # its own allowlist in %ProgramFiles%\\WinGBay\\allowlist.json.
 sources = ["winget"]
 
+[history]
+# How many entries the history keeps; 0 keeps every one.
+keep = 0
+
 [bridge]
 # Path of Microsoft.WinGet.Client.psd1; the newest installed copy when unset.
 # module_path = "C:\\\\path\\\\to\\\\Microsoft.WinGet.Client.psd1"
@@ -61,6 +66,8 @@ class Settings:
     default_type: str = DEFAULT_TYPE
     broker_sources: tuple[str, ...] = ("winget",)
     module_path: str | None = None
+    # History entries to keep; 0 keeps every one.
+    history_keep: int = 0
     path: Path | None = field(default=None, compare=False)
     # Problems that did not stop the load, for the user.
     warnings: tuple[str, ...] = ()
@@ -112,6 +119,7 @@ class SettingsLoader:
         ui = cls._table(data, "ui", where)
         broker = cls._table(data, "broker", where)
         bridge = cls._table(data, "bridge", where)
+        history = cls._table(data, "history", where)
         unknown = cls._choice(
             routing, "unknown", [p.value for p in UnknownRoutePolicy], "user", where
         )
@@ -127,12 +135,17 @@ class SettingsLoader:
         if module_path is not None and not isinstance(module_path, str):
             msg = f"{where}: bridge.module_path must be a string"
             raise ConfigurationError(msg)
+        keep = history.get("keep", 0)
+        if isinstance(keep, bool) or not isinstance(keep, int) or keep < 0:
+            msg = f"{where}: history.keep must be a whole number, 0 or more"
+            raise ConfigurationError(msg)
         return Settings(
             unknown_route=UnknownRoutePolicy(unknown),
             theme=theme,
             default_type=kind,
             broker_sources=tuple(s.strip().lower() for s in sources),
             module_path=module_path,
+            history_keep=keep,
             path=path,
             warnings=bad_theme + bad_type,
         )

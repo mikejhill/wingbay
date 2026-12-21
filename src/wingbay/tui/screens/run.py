@@ -147,7 +147,7 @@ class RunScreen(Screen[RunSummary | None]):
 
     def action_hold(self) -> None:
         """Refuse to leave mid-run."""
-        self.notify("A run is in progress. C stops after the current item; Ctrl+C stops now.")
+        self.notify("A run is in progress. c stops after the current item; Ctrl+C stops now.")
 
     # Worker
 

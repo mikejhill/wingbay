@@ -105,14 +105,13 @@ class TypeFilter(StrEnum):
 class Hints:
     """Short explanations for rows that bulk selection skips."""
 
-    UNKNOWN_VERSION: Final = "Unknown installed version: A skips it; Space still selects it."
+    UNKNOWN_VERSION: Final = "Unknown installed version: a skips it; A and Space select it."
     PIN: Final = {
-        PinKind.PINNING: "Pinned (Pinning): 'upgrade all' and A skip it; u still upgrades it.",
-        PinKind.BLOCKING: "Pinned (Blocking): A skips it; unpin it (P) to upgrade it.",
-        PinKind.GATING: "Pinned (Gating {range}): A skips it; unpin it (P) to upgrade past "
-        "the range.",
+        PinKind.PINNING: "Pinned (Pinning): a skips it; u still upgrades it.",
+        PinKind.BLOCKING: "Pinned (Blocking): a skips it; unpin it (P) to upgrade.",
+        PinKind.GATING: "Pinned (Gating {range}): a skips it; unpin it (P) to go past the range.",
     }
-    STALE_PIN: Final = "Pinned but not installed: only P (unpin) applies."
+    STALE_PIN: Final = "Pinned but not installed: only an unpin (P) applies."
 
     @classmethod
     def of(cls, package: Package, pin: Pin | None) -> str | None:
