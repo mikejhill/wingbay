@@ -58,6 +58,7 @@ class Backends:
             FakeSettingsProbe,
             FakeWorld,
             MemoryAcknowledgements,
+            MemoryHistory,
         )
         from wingbay.backend.journal import FileJournal  # noqa: PLC0415
 
@@ -72,6 +73,7 @@ class Backends:
             pin_store=FakePins(world),
             settings_probe=FakeSettingsProbe(),
             acknowledgements=MemoryAcknowledgements(),
+            history_store=MemoryHistory(),
         )
 
         def doctor() -> list[Check]:
@@ -91,6 +93,7 @@ class Backends:
             BridgeProcess,
             PowerShellCatalog,
         )
+        from wingbay.backend.history import HistoryFile  # noqa: PLC0415
         from wingbay.backend.journal import FileJournal  # noqa: PLC0415
         from wingbay.backend.pins import WingetPins  # noqa: PLC0415
         from wingbay.backend.winget import WingetRunner  # noqa: PLC0415
@@ -118,6 +121,7 @@ class Backends:
             pin_store=WingetPins(),
             settings_probe=WingetSettingsProbe(),
             acknowledgements=AcknowledgementFile(paths.acknowledged_file),
+            history_store=HistoryFile(paths.history_file, settings.history_keep),
         )
         admin = BrokerAdmin(installation.state, installation.install, installation.uninstall)
 
@@ -256,6 +260,7 @@ class Application:
             Location("settings file", settings.path or paths.config_file),
             Location("logs folder", paths.logs_dir),
             Location("accepted WinGet settings", paths.acknowledged_file),
+            Location("history", paths.history_file),
         ]
         if paths.legacy_config is not None and paths.legacy_config.exists():
             locations.append(

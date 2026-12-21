@@ -35,18 +35,12 @@ BROKER_PROBLEM: Final = "The broker cannot run the administrator steps: {reason}
 BROKER_WITHOUT: Final = "Without it, expect {prompts}, one for each step."
 
 # Risky WinGet settings (ADR-0018).
-RISK_ON: Final = "{name} is on: it lets WinGet {allows} ({flag})."
-RISK_SAFE: Final = (
-    "WinGBay and its broker never pass these flags, so WinGBay runs the same either way. "
-    "Other programs running as you could still use them."
-)
-RISK_ONCE: Final = "Continue and WinGBay will not ask about these settings again."
-RISK_CLI_ONCE: Final = "Answering yes records that you accepted them; --yes does not."
-RISK_REVIEW: Final = (
-    "WinGet settings that weaken its checks are on ({names}); "
-    "you will be asked once before anything runs."
-)
-RISK_NOT_SAVED: Final = "Your answer could not be saved, so WinGBay will ask again next time."
+RISK_ON: Final = "{name} is on. It lets programs {allows} ({flag})."
+RISK_SAFE: Final = "WinGBay never uses it, so it adds no risk here."
+RISK_ONCE: Final = "You will not be asked again."
+RISK_CLI_ONCE: Final = "A yes at the prompt hides this next time; --yes does not."
+RISK_REVIEW: Final = "WinGet setting notice before the run: {names}."
+RISK_NOT_SAVED: Final = "Your answer was not saved; WinGBay will ask again."
 
 # CLI.
 CLI_COMMANDS: Final = "WinGet commands (run them yourself in a terminal):"

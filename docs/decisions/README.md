@@ -36,3 +36,4 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0016](0016-queue-changes-and-run-them-in-a-fixed-order.md) | Queue changes across packages and run them in a fixed order: unpin, uninstall, install, upgrade, pin | proposed |
 | [0017](0017-publish-releases-to-pypi-with-trusted-publishing.md) | Publish releases to PyPI with trusted publishing | proposed |
 | [0018](0018-run-the-broker-with-winget-settings-that-skip-a-check.md) | Run the broker with WinGet settings that skip a check | accepted |
+| [0019](0019-keep-a-history-of-changes-in-the-state-folder.md) | Keep a history of changes in the state folder | accepted |

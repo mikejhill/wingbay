@@ -22,32 +22,27 @@ logger = logging.getLogger(__name__)
 
 POLICY_KEY: Final = r"SOFTWARE\Policies\Microsoft\Windows\AppInstaller"
 EXPORT_TIMEOUT: Final = 15.0
-ADMIN_FIX: Final = (
-    "To turn it off, run this in a terminal opened as administrator:\n"
-    "  winget settings --disable {name}"
-)
-POLICY_FIX: Final = (
-    "Group Policy turned it on; to turn it off, change the policy or ask whoever manages this PC."
-)
+ADMIN_FIX: Final = "To turn it off (admin terminal):\n  winget settings --disable {name}"
+POLICY_FIX: Final = "Group Policy turns it on; change the policy to turn it off."
 # Admin setting, the group policy that forces it, the flag it allows, and what the flag does.
 RISKS: Final = (
     (
         "LocalManifestFiles",
         "EnableLocalManifestFiles",
         "--manifest",
-        "install from a manifest file on this PC, which no source has reviewed",
+        "install from unreviewed manifest files on this PC",
     ),
     (
         "InstallerHashOverride",
         "EnableHashOverride",
         "--ignore-security-hash",
-        "run an installer whose hash does not match its manifest",
+        "run installers whose hash does not match their manifest",
     ),
     (
         "LocalArchiveMalwareScanOverride",
         "EnableLocalArchiveMalwareScanOverride",
         "--ignore-local-archive-malware-scan",
-        "skip the malware scan of an archive installer",
+        "skip the malware scan of archive installers",
     ),
 )
 

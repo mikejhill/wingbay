@@ -39,9 +39,9 @@ class Selection:
         self._ids.add(package_id)
         return True
 
-    def select_all(self, visible: Sequence[Package]) -> None:
-        """Select every eligible visible package."""
-        self._ids.update(p.id for p in visible if self.is_bulk_eligible(p))
+    def select_all(self, visible: Sequence[Package], *, everything: bool = False) -> None:
+        """Select every eligible visible package, or every visible one with ``everything``."""
+        self._ids.update(p.id for p in visible if everything or self.is_bulk_eligible(p))
 
     def clear(self, visible: Sequence[Package] | None = None) -> None:
         """Deselect the visible packages, or everything when none are given."""

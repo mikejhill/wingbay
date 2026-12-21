@@ -92,7 +92,7 @@ class ReviewScreen(Screen[Proposal | None]):
         plan = self.proposal.plan
         if plan.needs_choice:
             self.notify(
-                f"Choose a route for {len(plan.needs_choice)} item(s): U for user, A for admin.",
+                f"Choose a route for {len(plan.needs_choice)} item(s): u for user, a for admin.",
                 severity="warning",
             )
             return
@@ -240,20 +240,16 @@ class ReviewScreen(Screen[Proposal | None]):
         if plan.needs_choice:
             notes.append(
                 f"{len(plan.needs_choice)} item(s) have no elevation data: "
-                "press U (user) or A (admin) on each."
+                "press u (user) or a (admin) on each."
             )
         if self.proposal.risks:
             names = ", ".join(risk.name for risk in self.proposal.risks)
             notes.append(messages.RISK_REVIEW.format(names=names))
         if plan.has_uninstall:
-            notes.append("This plan uninstalls packages; you will be asked to confirm.")
+            notes.append("Uninstalls ask for confirmation first.")
         if self.proposal.unpins or self.proposal.pins:
-            notes.append(
-                "Steps run in this order: unpins, uninstalls, installs, upgrades, then pins."
-            )
-        notes.append(
-            "Nothing has changed yet. Enter runs every step; Escape goes back with the queue kept."
-        )
+            notes.append("Steps run as unpins, uninstalls, installs, upgrades, then pins.")
+        notes.append("Nothing has changed yet.")
         self.query_one("#review-notes", Static).update("\n".join(notes))
         self._show_command()
 

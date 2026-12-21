@@ -7,13 +7,14 @@ import json
 import logging
 import sys
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import IntEnum
 from pathlib import Path
 from typing import TextIO, override
 
 from wingbay import VERSION, labels, messages
 from wingbay.core.commands import WingetCommand
+from wingbay.core.history import COLUMNS as HISTORY_COLUMNS
 from wingbay.core.planner import Request
 from wingbay.core.ports import BrokerState, CancelToken, Progress
 from wingbay.core.selection import Selection
@@ -216,6 +217,15 @@ class Parser:
 
         Parser._titled(command("doctor", "Check WinGet, the module, and the broker."))
 
+        history = Parser._titled(command("history", "Show the changes WinGBay made, newest first."))
+        history.add_argument(
+            "filter", nargs="*", help="Words to match: package, action, or result."
+        )
+        history.add_argument(
+            "--limit", "-n", type=int, default=50, help="Show at most this many (0 for all)."
+        )
+        history.add_argument("--json", action="store_true", help="Print JSON lines.")
+
         config = Parser._titled(command("config", "Show where WinGBay keeps its files."))
         config.add_argument("action", choices=["path"], help="Print the file locations.")
         config.add_argument("--json", action="store_true", help="Print JSON.")
@@ -285,6 +295,7 @@ class Cli:
             "uninstall": self._change,
             "broker": lambda a: self._broker(a.action),
             "doctor": lambda _: self._check(),
+            "history": self._history,
             "config": self._config,
         }
         command = commands.get(args.command)
@@ -346,6 +357,21 @@ class Cli:
             self._say("Removing the broker; Windows will ask for administrator approval.")
             self._broker_admin.uninstall()
         self._say(f"{labels.CLI_BROKER}: {CliText.value(self._broker_admin.state())}")
+        return ExitCode.OK
+
+    def _history(self, args: argparse.Namespace) -> ExitCode:
+        text = " ".join(args.filter)
+        entries = [entry for entry in self._service.history() if entry.matches(text)]
+        if args.limit > 0:
+            entries = entries[: args.limit]
+        if args.json:
+            for entry in entries:
+                self._out.write(json.dumps(asdict(entry), ensure_ascii=False) + "\n")
+            return ExitCode.OK
+        if not entries:
+            self._say("No history yet." if not text else "Nothing in the history matches.")
+            return ExitCode.OK
+        TableWriter.write(self._out, HISTORY_COLUMNS, [entry.cells() for entry in entries])
         return ExitCode.OK
 
     def _check(self) -> ExitCode:
@@ -516,9 +542,8 @@ class Cli:
             return
         for risk in proposal.risks:
             line = messages.RISK_ON.format(name=risk.name, allows=risk.allows, flag=risk.flag)
-            self._say(f"Warning: {line}", error=to_err)
+            self._say(f"Notice: {line} {messages.RISK_SAFE}", error=to_err)
             self._say(f"  {' '.join(risk.fix.split())}", error=to_err)
-        self._say(messages.RISK_SAFE, error=to_err)
         self._say(messages.RISK_CLI_ONCE, error=to_err)
 
     def _show_commands(self, proposal: Proposal, *, to_err: bool) -> None:

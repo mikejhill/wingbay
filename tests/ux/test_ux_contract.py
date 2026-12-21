@@ -35,6 +35,7 @@ from wingbay.backend.fake import (
     FakeSettingsProbe,
     FakeWorld,
     MemoryAcknowledgements,
+    MemoryHistory,
 )
 from wingbay.backend.journal import FileJournal
 from wingbay.cli import Cli, ExitCode, Parser
@@ -61,6 +62,7 @@ from wingbay.tui.screens.broker import BrokerDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.details import DetailsDialog
 from wingbay.tui.screens.help import GLOBAL, KEYS, HelpScreen
+from wingbay.tui.screens.history import LOG_GONE, HistoryLogScreen, HistoryScreen
 from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.screens.main import MainScreen
 from wingbay.tui.screens.pin import PinDialog
@@ -94,6 +96,7 @@ class Rig:
         self.pins = FakePins(self.world)
         self.probe = FakeSettingsProbe()
         self.acknowledgements = MemoryAcknowledgements()
+        self.history = MemoryHistory()
         self.service = PackageService(
             FakeCatalog(self.world),
             self.runner,
@@ -102,6 +105,7 @@ class Rig:
             pin_store=self.pins,
             settings_probe=self.probe,
             acknowledgements=self.acknowledgements,
+            history_store=self.history,
         )
         self.desktop = RecordingDesktop()
         self.app = WingbayApp(self.service, demo=True, desktop=self.desktop)
@@ -255,8 +259,8 @@ class BrokenCatalog(FakeCatalog):
         raise AppError(msg)
 
 
-AVAILABLE_PROMPT = "Press / and type a name to find packages that are not installed."
-ALL_PROMPT = "Press / and type a name to search every package, installed or available."
+AVAILABLE_PROMPT = "Press / and type to find packages that are not installed."
+ALL_PROMPT = "Press / and type to search installed and available packages."
 
 
 def empty_text(app: WingbayApp) -> str | None:
@@ -460,6 +464,19 @@ async def test_ux_04_one_prompt_and_review_count() -> None:
 # UX-05
 
 
+async def test_ux_05_shift_a_selects_pinned_and_unknown_too() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await show_type(pilot, TypeFilter.INSTALLED)
+        await pilot.press("A")
+        state = grid_state(rig.app)
+        visible = state.visible()
+        assert any(p.pinned or p.has_unknown_version for p in visible)
+        assert all(p.id in state.selection for p in visible), "A selects every shown row"
+
+
 async def test_ux_05_bulk_selection_skips_pinned_and_unknown() -> None:
     rig = Rig()
 
@@ -477,7 +494,7 @@ async def test_ux_05_bulk_selection_skips_pinned_and_unknown() -> None:
 
         await pilot.press("n")
         await highlight(pilot, rig.app, excluded[0].id)
-        assert "A skips it" in static_text(rig.app, "#info"), "the package line explains"
+        assert "a skips it" in static_text(rig.app, "#info"), "the package line explains"
         await pilot.press("space")
         assert static_text(rig.app, "#status") == "1 Selected · 0 Queued", "never hidden"
         assert excluded[0].id in state.selection, "one at a time still works"
@@ -780,7 +797,7 @@ def test_ux_09_every_action_has_a_key(screen: type[Screen[object]]) -> None:
         keys = {KEY_NAMES.get(k, k).casefold() for k in binding.key.split(",")}
         in_help = bool(keys & documented)
         assert binding.show or in_help, f"{screen.__name__}: {binding.key} is in neither"
-    assert {k for k, _ in GLOBAL} == {"?", "T", "Q", "Ctrl+C twice"}
+    assert {k for k, _ in GLOBAL} == {"?", "t", "q", "Escape", "Ctrl+C twice"}
 
 
 async def test_ux_09_help_lists_the_current_screen() -> None:
@@ -2077,7 +2094,7 @@ async def test_ux_30_a_stale_pin_has_its_own_state_and_only_unpins() -> None:
         assert stale not in column(table, "id")
         await show_type(pilot, TypeFilter.PINNED)
         await highlight(pilot, rig.app, stale)
-        assert "only P (unpin) applies" in static_text(rig.app, "#info")
+        assert "only an unpin (P) applies" in static_text(rig.app, "#info")
         await pilot.press("u", "i", "r")
         assert len(state.queue) == 0
         assert sum("only an unpin (P) applies" in n for n in notes_of(rig.app)) == 3
@@ -2128,16 +2145,14 @@ async def test_ux_31_search_rows_show_first_and_versions_fill_in() -> None:
 MANIFESTS = RiskySetting(
     "LocalManifestFiles",
     "--manifest",
-    "install from a manifest file on this PC, which no source has reviewed",
-    "To turn it off, run this in a terminal opened as administrator:\n"
-    "  winget settings --disable LocalManifestFiles",
+    "install from unreviewed manifest files on this PC",
+    "To turn it off (admin terminal):\n  winget settings --disable LocalManifestFiles",
 )
 HASHES = RiskySetting(
     "InstallerHashOverride",
     "--ignore-security-hash",
     "run an installer whose hash does not match its manifest",
-    "To turn it off, run this in a terminal opened as administrator:\n"
-    "  winget settings --disable InstallerHashOverride",
+    "To turn it off (admin terminal):\n  winget settings --disable InstallerHashOverride",
 )
 
 
@@ -2197,3 +2212,93 @@ async def test_ux_32_an_answer_that_cannot_be_saved_still_runs_and_says_so() -> 
         await pilot.press("y")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         assert any("will ask again" in note for note in notes_of(rig.app))
+
+
+# UX-33
+
+
+async def test_ux_33_escape_also_closes_notifications() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("slash", *"contoso", "escape")
+        await settle(pilot)
+        box = rig.app.screen.query_one("#filter", Input)
+        rig.app.notify("Something to read", timeout=30)
+        await pilot.pause()
+        await pilot.press("escape")
+        await settle(pilot)
+        assert notes_of(rig.app) == [], "Escape closes the notification"
+        assert box.value == "", "and still does its usual job"
+
+
+# UX-34
+
+
+async def test_ux_34_history_lists_every_step_newest_first() -> None:
+    rig = Rig()
+    first, second = [
+        i
+        for i, e in rig.world.installed.items()
+        if e.package.is_upgradable and not e.package.pinned and "Broken" not in i
+    ][:2]
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        for target in (first, second):
+            await settle(pilot)
+            await highlight(pilot, rig.app, target)
+            await pilot.press("u")
+            await run_queue(pilot, rig.app)
+            await pilot.press("escape")
+            await settle(pilot)
+        await pilot.press("h")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, HistoryScreen))
+        history = rig.app.screen
+        assert isinstance(history, HistoryScreen)
+        assert [e.package_id for e in history.shown] == [second, first], "newest first"
+        assert history.shown[0].status == "succeeded"
+        await pilot.press("slash", *first.split(".")[-1].lower())
+        await settle(pilot)
+        assert [e.package_id for e in history.shown] == [first]
+        await pilot.press("enter", "enter")
+        await settle(pilot)
+        assert LOG_GONE in notes_of(rig.app), "a log that was not kept says so"
+        await pilot.press("escape")
+        await pilot.press("escape")
+        await settle(pilot)
+        assert len(history.shown) == 2, "Escape clears the filter first"
+        await pilot.press("escape")
+        await settle(pilot)
+        assert isinstance(rig.app.screen, MainScreen)
+
+
+async def test_ux_34_an_empty_history_says_so() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("h")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, HistoryScreen))
+        assert "No history yet" in static_text(rig.app, "#history-detail")
+
+
+async def test_ux_34_enter_opens_a_kept_log(tmp_path: Path) -> None:
+    rig = Rig(logs=tmp_path)
+    target = unpinned_upgrade(rig)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, target)
+        await pilot.press("u")
+        await run_queue(pilot, rig.app)
+        await pilot.press("escape")
+        await settle(pilot)
+        await pilot.press("h")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, HistoryScreen))
+        assert rig.history.saved[0].log is not None
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, HistoryLogScreen))
+        await pilot.press("escape")
+        await settle(pilot)
+        assert isinstance(rig.app.screen, HistoryScreen)
