@@ -102,7 +102,7 @@ GLOBAL: Final = [
     ("?", "This help"),
     ("t", "Switch theme: dark, light, black; WinGBay remembers it"),
     ("q", "Quit"),
-    ("Escape", "Also closes notifications"),
+    ("Escape", "Close a problem popup first; then its usual job"),
     ("Ctrl+C twice", "Quit from anywhere, even during a run"),
 ]
 

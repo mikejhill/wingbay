@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import logging
 import math
 import re
 import threading
@@ -923,8 +924,10 @@ async def test_ux_13_a_theme_that_cannot_be_saved_still_applies_and_says_so() ->
         assert notes_of(app) == ["theme must be one of"], "a bad saved theme is reported"
         await pilot.press("t")
         assert app.theme == LIGHT.name
-        assert "not saved for next time" in notes_of(app)[-1]
-        assert "access denied" in notes_of(app)[-1]
+        waiting = [problem.message for problem in app.problems]
+        assert len(waiting) == 2, "the new problem waits behind the first"
+        assert "not saved for next time" in waiting[-1]
+        assert "access denied" in waiting[-1]
 
 
 async def test_ux_13_black_theme_keeps_black_and_separates_its_parts() -> None:
@@ -2228,7 +2231,7 @@ async def test_ux_32_an_answer_that_cannot_be_saved_still_runs_and_says_so() -> 
 # UX-33
 
 
-async def test_ux_33_escape_also_closes_notifications() -> None:
+async def test_ux_33_escape_closes_a_problem_before_its_usual_job() -> None:
     rig = Rig()
 
     async with rig.app.run_test(size=SIZE) as pilot:
@@ -2236,12 +2239,15 @@ async def test_ux_33_escape_also_closes_notifications() -> None:
         await pilot.press("slash", *"contoso", "escape")
         await settle(pilot)
         box = rig.app.screen.query_one("#filter", Input)
-        rig.app.notify("Something to read", timeout=30)
+        rig.app.notify("Something to read", severity="error")
         await pilot.pause()
         await pilot.press("escape")
         await settle(pilot)
-        assert notes_of(rig.app) == [], "Escape closes the notification"
-        assert box.value == "", "and still does its usual job"
+        assert notes_of(rig.app) == [], "Escape closes the problem"
+        assert box.value == "contoso", "and does nothing else while one showed"
+        await pilot.press("escape")
+        await settle(pilot)
+        assert box.value == "", "the next Escape does its usual job"
 
 
 # UX-34
@@ -2362,12 +2368,67 @@ async def test_ux_35_a_bulk_change_says_one_line_and_moves_nothing() -> None:
         assert not line.display, "the next key clears it"
 
 
-async def test_ux_35_popups_never_stack() -> None:
+async def test_ux_35_problems_wait_in_order_and_never_stack() -> None:
     rig = Rig()
 
     async with rig.app.run_test(size=SIZE) as pilot:
         await settle(pilot)
-        for text in ("First problem", "Second problem", "Second problem"):
-            rig.app.notify(text, severity="error", timeout=30)
-            await pilot.pause()
+        rig.app.notify("First problem", severity="error")
+        rig.app.notify("Second problem", severity="error")
+        await pilot.pause()
+        assert popups_of(rig.app) == ["First problem"], "one on screen, the oldest first"
+        assert rig.app._notifications.__iter__().__next__().title == "1 of 2"
+        await pilot.press("escape")
+        await pilot.pause()
+        assert popups_of(rig.app) == ["Second problem"], "the next shows once one is read"
+        await pilot.press("escape")
+        await pilot.pause()
+        assert popups_of(rig.app) == []
+
+
+async def test_ux_35_repeats_count_up_instead_of_stacking() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        for _ in range(3):
+            rig.app.notify("Cannot reach the source", severity="error")
+        await pilot.pause()
+        assert popups_of(rig.app) == ["Cannot reach the source (3 times)"]
+        assert len(rig.app.problems) == 1
+
+
+async def test_ux_35_a_problem_survives_screens_and_time() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        rig.app.notify("Cannot read packages", severity="error")
+        await pilot.pause()
+        notification = next(iter(rig.app._notifications))
+        assert notification.timeout >= 3600, "a problem does not expire"
+        await pilot.press("question_mark")
+        await pilot.pause()
+        assert isinstance(rig.app.screen, HelpScreen)
+        assert popups_of(rig.app) == ["Cannot read packages"]
+
+
+async def test_ux_35_a_click_dismisses_the_problem_shown() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        rig.app.notify("First problem", severity="error")
+        rig.app.notify("Second problem", severity="error")
+        # Tests run without toasts on screen; a click on one makes this same call.
+        rig.app._unnotify(next(iter(rig.app._notifications)), refresh=False)
+        await pilot.pause()
+        await pilot.pause()
         assert popups_of(rig.app) == ["Second problem"]
+
+
+def test_ux_35_problems_are_logged(caplog: pytest.LogCaptureFixture) -> None:
+    app = Rig().app
+    with caplog.at_level(logging.WARNING, logger="wingbay.tui.app"):
+        app.notify("Cannot read packages", severity="error")
+    assert "Cannot read packages" in caplog.text

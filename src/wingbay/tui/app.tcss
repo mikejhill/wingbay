@@ -361,3 +361,8 @@ ToastRack {
 MainScreen MessageLine {
     margin-bottom: 2;
 }
+
+/* A problem popup stays until dismissed, so keep it small. */
+Toast {
+    padding: 0 1;
+}
