@@ -196,8 +196,18 @@ class Queued:
     followed: int = 0
     split: Split = field(default_factory=Split)
 
+    @property
+    def speaks_for_itself(self) -> bool:
+        """True when one row gained or lost the step and nothing else happened.
+
+        The Queue column and the queued count already show that, so it needs no message.
+        """
+        if self.replaced or self.followed or self.split.skipped:
+            return False
+        return len(self.added) + len(self.removed) == 1
+
     def message(self) -> str:
-        """A sentence for the notification: what changed, then what was skipped."""
+        """A sentence for the message line: what changed, then what was skipped."""
         parts: list[str] = []
         name = self.step.label
         if self.added:

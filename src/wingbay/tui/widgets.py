@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import ClassVar, Final, Protocol, Self, override, runtime_checkable
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Protocol, Self, override, runtime_checkable
 
 from rich.cells import cell_len
 from rich.text import Text, TextType
@@ -16,8 +16,89 @@ from textual.scrollbar import ScrollBarRender
 from textual.widgets import DataTable, Input, RichLog, Static
 from textual.widgets.data_table import ColumnKey, CursorType, RowKey
 
+from wingbay.models import DisplayText
+
+if TYPE_CHECKING:
+    from textual.app import App
+    from textual.screen import Screen
+    from textual.timer import Timer
+
 # A flexible column never shrinks below this, so a name stays recognizable.
 MIN_FLEX: Final = 12
+
+
+# How long a message stays on the message line, unless a key clears it first.
+MESSAGE_SECONDS: Final = 6.0
+
+
+class MessageLine(Static):
+    """One line above the bottom bars for routine messages (UX-35).
+
+    It sits on the notification layer, so showing it never moves anything; it
+    covers the line just above the key bar (on the grid, the package line). A new
+    message replaces the last one, and the next key or a few seconds clear it.
+    """
+
+    DEFAULT_CSS = """
+    MessageLine {
+        layer: _toastrack;
+        dock: bottom;
+        width: 100%;
+        height: 1;
+        margin-bottom: 1;
+        padding: 0 2;
+        display: none;
+        text-wrap: nowrap;
+        text-overflow: ellipsis;
+        background: $primary-muted;
+        color: $foreground;
+    }
+    MessageLine.-warning {
+        background: $warning-muted;
+    }
+    """
+
+    def __init__(self) -> None:
+        super().__init__("", markup=False, id="message-line")
+        self._timer: Timer | None = None
+        # Every message this line showed, oldest first.
+        self.said: list[str] = []
+
+    def say(self, text: str, *, warning: bool = False) -> None:
+        """Show ``text`` in place of any earlier message."""
+        text = DisplayText.clean(text, limit=500)
+        self.said.append(text)
+        self.update(text)
+        self.set_class(warning, "-warning")
+        self.display = True
+        if self._timer is not None:
+            self._timer.stop()
+        self._timer = self.set_timer(MESSAGE_SECONDS, self.clear)
+
+    def clear(self) -> None:
+        """Hide the message."""
+        self.display = False
+        self.update("")
+
+    @property
+    def text(self) -> str:
+        """The message shown, or empty."""
+        return str(self.render()) if self.display else ""
+
+    @staticmethod
+    def of(screen: Screen[object]) -> MessageLine:
+        """The screen's message line, added the first time it is needed."""
+        found = screen.query(MessageLine)
+        if found:
+            return found.first()
+        line = MessageLine()
+        screen.mount(line)
+        return line
+
+
+def say(app: App[Any], text: str, *, warning: bool = False) -> None:
+    """Show a routine message on the current screen's message line (UX-35)."""
+    MessageLine.of(app.screen).say(text, warning=warning)
 
 
 class TitleBar(Static):

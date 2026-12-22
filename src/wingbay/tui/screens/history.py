@@ -15,7 +15,7 @@ from wingbay.core.history import COLUMNS, HistoryEntry
 from wingbay.models import DisplayText
 from wingbay.tui.desktop import desktop_of
 from wingbay.tui.screens.log import LogScreen
-from wingbay.tui.widgets import FitTable, TitleBar
+from wingbay.tui.widgets import FitTable, TitleBar, say
 
 EMPTY: Final = "No history yet. Every change WinGBay makes is listed here."
 NO_MATCH: Final = "Nothing in the history matches."
@@ -108,7 +108,7 @@ class HistoryScreen(Screen[None]):
             return
         lines = LogScreen.read(entry.log) if entry.log is not None else None
         if lines is None:
-            self.notify(LOG_GONE, severity="warning")
+            say(self.app, LOG_GONE, warning=True)
             return
         self.app.push_screen(HistoryLogScreen(entry, lines))
 
@@ -121,7 +121,7 @@ class HistoryScreen(Screen[None]):
             or not Path(folder).is_dir()
             or not desktop_of(self.app).open_folder(folder)
         ):
-            self.notify(LOG_GONE, severity="warning")
+            say(self.app, LOG_GONE, warning=True)
 
     def action_back(self) -> None:
         """Clear the filter first, then go back to the list."""

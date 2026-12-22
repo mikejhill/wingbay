@@ -107,7 +107,7 @@ Every run keeps its logs in `~\.local\state\wingbay\logs\<date-time>\` (`%XDG_ST
 
 Press `h` on the grid for **History**: every install, upgrade, uninstall, and pin change WinGBay made, newest first, with its versions, route, result, and how long it took. `/` filters it, and `Enter` opens a step's log while WinGBay still keeps it. The history lives in `~\.local\state\wingbay\history.jsonl` (`%XDG_STATE_HOME%\wingbay` when set) and is kept forever unless `[history] keep` in the settings file caps it; `wingbay history` prints it, and `--json` prints one JSON object per line. Administrator steps that went through the broker are also in the broker's own audit log, `%ProgramData%\WinGBay\audit.log`.
 
-Notifications close on a click, and `Escape` closes them too, as well as doing its usual job.
+A queue key on one row says nothing, since the Queue column shows the change. Other results, such as a bulk change and what it skipped, show on one line above the key bar until your next key. Popups appear only for problems, one at a time; a click or `Escape` closes them.
 
 Press `?` on any screen for its keys, `t` to cycle the dark, light, and black themes (WinGBay remembers your choice in the [settings file](#settings)), and `q` to quit.
 

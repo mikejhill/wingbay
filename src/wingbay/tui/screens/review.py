@@ -19,7 +19,7 @@ from wingbay.tui.screens.broker import BrokerDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.steps import ReviewRow
-from wingbay.tui.widgets import PlanTable, TitleBar
+from wingbay.tui.widgets import PlanTable, TitleBar, say
 
 if TYPE_CHECKING:
     from wingbay.tui.app import WingbayApp
@@ -91,9 +91,10 @@ class ReviewScreen(Screen[Proposal | None]):
         """Run the plan, once the user accepts risky settings, a missing broker, and uninstalls."""
         plan = self.proposal.plan
         if plan.needs_choice:
-            self.notify(
+            say(
+                self.app,
                 f"Choose a route for {len(plan.needs_choice)} item(s): u for user, a for admin.",
-                severity="warning",
+                warning=True,
             )
             return
         if self.proposal.risks:
@@ -138,7 +139,7 @@ class ReviewScreen(Screen[Proposal | None]):
             return
         wanted = Route(route)
         if item.route is wanted and not item.decision.needs_choice:
-            self.notify(f"This already runs as {labels.ROUTES[route].lower()}.")
+            say(self.app, f"This already runs as {labels.ROUTES[route].lower()}.")
             return
         others = {k: v for k, v in self.proposal.overrides.items() if k != item.package.id}
         # The default route needs no override; the other one does.
@@ -148,10 +149,11 @@ class ReviewScreen(Screen[Proposal | None]):
             if found is not None and found.route is wanted and not found.decision.needs_choice:
                 self._show(revised)
                 return
-        self.notify(
+        say(
+            self.app,
             f"This can only run as {labels.ROUTES[item.route.value].lower()}: "
             f"{item.decision.reason}.",
-            severity="warning",
+            warning=True,
         )
 
     def action_default_route(self) -> None:
@@ -161,7 +163,7 @@ class ReviewScreen(Screen[Proposal | None]):
             return
         overrides = dict(self.proposal.overrides)
         if overrides.pop(item.package.id, None) is None:
-            self.notify("This already uses its default route.")
+            say(self.app, "This already uses its default route.")
             return
         self._show(self._revised(overrides))
 
@@ -172,7 +174,7 @@ class ReviewScreen(Screen[Proposal | None]):
             return
         command = row.command(self.proposal)
         self.wingbay.desktop.copy(self.app, command)
-        self.notify(f"Copied: {command}")
+        say(self.app, f"Copied: {command}")
 
     @on(DataTable.RowHighlighted)
     def _row_highlighted(self, _event: DataTable.RowHighlighted) -> None:
@@ -192,7 +194,7 @@ class ReviewScreen(Screen[Proposal | None]):
         if confirmed is True:
             self.dismiss(self.proposal)
         else:
-            self.notify("Nothing was uninstalled.")
+            say(self.app, "Nothing was uninstalled.")
 
     def _revised(self, overrides: dict[str, Route]) -> Proposal:
         return self.wingbay.service.revise(self.proposal, overrides)
@@ -289,7 +291,7 @@ class ReviewScreen(Screen[Proposal | None]):
         if row is None:
             return None
         if row.item is None:
-            self.notify("Pins and unpins always run as you, with no UAC prompt.")
+            say(self.app, "Pins and unpins always run as you, with no UAC prompt.")
         return row.item
 
     @on(DataTable.RowSelected)
