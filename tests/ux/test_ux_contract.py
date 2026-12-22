@@ -15,6 +15,7 @@ from typing import override
 
 import pytest
 from rich.cells import cell_len
+from textual.geometry import Region
 from textual.pilot import Pilot
 from textual.screen import Screen
 from textual.widget import Widget
@@ -71,7 +72,7 @@ from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.summary import SummaryScreen
 from wingbay.tui.themes import BLACK, DARK, LIGHT
-from wingbay.tui.widgets import FitTable, LiveLog
+from wingbay.tui.widgets import FitTable, LiveLog, MessageLine
 
 pytestmark = pytest.mark.ux
 
@@ -531,7 +532,7 @@ async def test_ux_05_blocking_pin_refuses_upgrade() -> None:
         await pilot.press("u")
         await settle(pilot)
         assert isinstance(rig.app.screen, MainScreen), "a refused upgrade opens no Review"
-        notes = [n.message for n in rig.app._notifications]
+        notes = notes_of(rig.app)
         assert any("Blocking" in n and "unpin" in n for n in notes), notes
 
 
@@ -1665,8 +1666,18 @@ def up_to_date(rig: Rig) -> str:
     )
 
 
-def notes_of(app: WingbayApp) -> list[str]:
+def popups_of(app: WingbayApp) -> list[str]:
     return [n.message for n in app._notifications]
+
+
+def said_on(app: WingbayApp) -> list[str]:
+    """Every message the current screen's message line showed, oldest first."""
+    return [text for line in app.screen.query(MessageLine) for text in line.said]
+
+
+def notes_of(app: WingbayApp) -> list[str]:
+    """Popups, then the current screen's messages."""
+    return [*popups_of(app), *said_on(app)]
 
 
 async def test_ux_24_each_key_queues_on_the_rows_it_fits() -> None:
@@ -2302,3 +2313,61 @@ async def test_ux_34_enter_opens_a_kept_log(tmp_path: Path) -> None:
         await pilot.press("escape")
         await settle(pilot)
         assert isinstance(rig.app.screen, HistoryScreen)
+
+
+# UX-35
+
+
+def regions(app: WingbayApp) -> dict[str, Region]:
+    return {
+        name: app.screen.query_one(name).region
+        for name in ("#filter", "#grid", "#info", "#bar", "Footer")
+    }
+
+
+async def test_ux_35_one_row_queue_changes_say_nothing() -> None:
+    rig = Rig()
+    target = unpinned_upgrade(rig)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, target)
+        for _ in range(10):
+            await pilot.press("u")
+            await pilot.pause()
+        await settle(pilot)
+        assert notes_of(rig.app) == [], "the Queue column already shows it"
+        assert static_text(rig.app, "#status") == "0 Selected · 0 Queued"
+
+
+async def test_ux_35_a_bulk_change_says_one_line_and_moves_nothing() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await show_type(pilot, TypeFilter.INSTALLED)
+        before = regions(rig.app)
+        await pilot.press("A", "u")
+        await settle(pilot)
+        line = rig.app.screen.query_one(MessageLine)
+        assert popups_of(rig.app) == [], "a routine result is no popup"
+        assert line.display
+        assert "Queued Upgrade" in line.text
+        assert "Skips" in line.text
+        assert regions(rig.app) == before, "the message line moves nothing"
+        assert line.region.y == before["#info"].y, "it covers the package line only"
+        assert line.region.height == 1
+        await pilot.press("down")
+        await pilot.pause()
+        assert not line.display, "the next key clears it"
+
+
+async def test_ux_35_popups_never_stack() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        for text in ("First problem", "Second problem", "Second problem"):
+            rig.app.notify(text, severity="error", timeout=30)
+            await pilot.pause()
+        assert popups_of(rig.app) == ["Second problem"]

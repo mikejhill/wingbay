@@ -16,7 +16,7 @@ from wingbay.core.planner import Request
 from wingbay.models import DisplayText, ItemStatus, PinStepResult, PlanItem, RunSummary, Step
 from wingbay.tui.desktop import Desktop, desktop_of
 from wingbay.tui.screens.log import LogScreen
-from wingbay.tui.widgets import FitTable, TitleBar
+from wingbay.tui.widgets import FitTable, TitleBar, say
 
 COLUMNS: Final = (("Package", "package"), ("Action", "action"), ("Result", "result"))
 
@@ -149,7 +149,7 @@ class SummaryScreen(Screen[list[Request] | None]):
         item = self._highlighted()
         if item is None:
             if self._highlighted_pin() is not None:
-                self.notify("Pin changes keep no log; the run log above shows them.")
+                say(self.app, "Pin changes keep no log; the run log above shows them.")
             return
         summary = self.summary
         self.app.push_screen(
@@ -169,19 +169,19 @@ class SummaryScreen(Screen[list[Request] | None]):
             return
         command = WingetCommand.text(item) if item is not None else pin.command if pin else ""
         self.desktop.copy(self.app, command)
-        self.notify(f"Copied: {command}")
+        say(self.app, f"Copied: {command}")
 
     def action_open_folder(self) -> None:
         """Open this run's log folder."""
         folder = self.summary.log_dir
         if folder is None or not self.desktop.open_folder(folder):
-            self.notify("This run kept no log folder.", severity="warning")
+            say(self.app, "This run kept no log folder.", warning=True)
 
     def action_retry(self) -> None:
         """Plan the failed package actions again; failed pin changes can be queued again."""
         failed = self.summary.failed
         if not failed:
-            self.notify("Nothing failed.")
+            say(self.app, "Nothing failed.")
             return
         self.dismiss([Request(item.package, item.action) for item in failed])
 

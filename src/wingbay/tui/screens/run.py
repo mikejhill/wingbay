@@ -20,7 +20,7 @@ from wingbay.exceptions import AppError, RunDeclinedError
 from wingbay.models import DisplayText, ItemStatus, PinStepResult, RunSummary, Step
 from wingbay.tui.screens.broker import BrokerDialog
 from wingbay.tui.steps import ReviewRow
-from wingbay.tui.widgets import FitTable, LiveLog, TitleBar
+from wingbay.tui.widgets import FitTable, LiveLog, TitleBar, say
 
 if TYPE_CHECKING:
     from wingbay.tui.app import WingbayApp
@@ -147,7 +147,7 @@ class RunScreen(Screen[RunSummary | None]):
 
     def action_hold(self) -> None:
         """Refuse to leave mid-run."""
-        self.notify("A run is in progress. c stops after the current item; Ctrl+C stops now.")
+        say(self.app, "A run is in progress. c stops after the current item; Ctrl+C stops now.")
 
     # Worker
 

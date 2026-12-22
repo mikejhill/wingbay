@@ -9,6 +9,7 @@ from typing import ClassVar, Final, override
 from textual import events
 from textual.app import App
 from textual.binding import Binding, BindingType
+from textual.notifications import SeverityLevel
 from textual.scrollbar import ScrollBar
 from textual.widgets import Input
 
@@ -21,7 +22,7 @@ from wingbay.tui.model import TypeFilter
 from wingbay.tui.screens.help import HelpScreen
 from wingbay.tui.screens.main import MainScreen
 from wingbay.tui.themes import BY_SETTING, DARK, THEMES
-from wingbay.tui.widgets import Interruptible, SolidScrollBar
+from wingbay.tui.widgets import Interruptible, MessageLine, SolidScrollBar, say
 
 # Long enough to read a file path.
 NOTICE_SECONDS: Final = 10
@@ -87,8 +88,9 @@ class WingbayApp(App[int]):
         if self.demo:
             self.sub_title = messages.DEMO_SUBTITLE
         self.push_screen(MainScreen(TypeFilter(self._default_type)))
-        for notice in self._notices:
-            self.notify(notice, severity="warning", timeout=NOTICE_SECONDS, markup=False)
+        if self._notices:
+            text = "\n".join(self._notices)
+            self.notify(text, severity="warning", timeout=NOTICE_SECONDS, markup=False)
 
     def on_unmount(self) -> None:
         """End background reads; Python waits for their threads before it exits."""
@@ -97,10 +99,27 @@ class WingbayApp(App[int]):
 
     @override
     async def on_event(self, event: events.Event) -> None:
-        """Escape also closes every notification, then does its usual job."""
-        if isinstance(event, events.Key) and event.key == "escape":
-            self.clear_notifications()
+        """A key clears the message line, and Escape the popup; then the key does its job."""
+        if isinstance(event, events.Key):
+            for line in self.screen.query(MessageLine):
+                line.clear()
+            if event.key == "escape":
+                self.clear_notifications()
         await super().on_event(event)
+
+    @override
+    def notify(
+        self,
+        message: str,
+        *,
+        title: str = "",
+        severity: SeverityLevel = "information",
+        timeout: float | None = None,
+        markup: bool = True,
+    ) -> None:
+        """Show a popup for a problem: one at a time, so popups never stack (UX-35)."""
+        self.clear_notifications()
+        super().notify(message, title=title, severity=severity, timeout=timeout, markup=markup)
 
     def action_interrupt(self) -> None:
         """Ctrl+C: copy selected text, else interrupt a run; twice in a row quits."""
@@ -116,7 +135,7 @@ class WingbayApp(App[int]):
             self.exit()
             return
         text = messages.QUIT_AGAIN if run is None else messages.INTERRUPTED
-        self.notify(text, timeout=QUIT_SECONDS)
+        say(self, text)
 
     def _copied_selection(self) -> bool:
         """Copy the selected text, if any, as Ctrl+C does elsewhere."""
@@ -131,7 +150,7 @@ class WingbayApp(App[int]):
     def save_default_type(self, kind: TypeFilter) -> None:
         """Start on ``kind`` from now on."""
         if self._save("default_type", kind.value):
-            self.notify(f"WinGBay now starts on {kind.label}.")
+            say(self, f"WinGBay now starts on {kind.label}.")
 
     def action_help(self) -> None:
         """Show the keys for the current screen."""

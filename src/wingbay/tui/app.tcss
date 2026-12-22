@@ -356,3 +356,8 @@ ToastRack {
     padding: 0 2;
     color: $text-muted;
 }
+
+/* On the grid, the message line covers the package line, never the type and count bar. */
+MainScreen MessageLine {
+    margin-bottom: 2;
+}

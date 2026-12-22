@@ -14,7 +14,7 @@ from wingbay import labels
 from wingbay.core.commands import WingetCommand
 from wingbay.models import DisplayText, ExitCodes, ItemResult, ItemStatus, PlanItem
 from wingbay.tui.desktop import Desktop, desktop_of
-from wingbay.tui.widgets import TitleBar
+from wingbay.tui.widgets import TitleBar, say
 
 # WinGet logs can be large; show the end, where the failure is.
 MAX_LOG_CHARS: Final = 200_000
@@ -95,12 +95,12 @@ class LogScreen(Screen[None]):
     def action_copy_command(self) -> None:
         """Copy the plain winget command."""
         self.desktop.copy(self.app, self.command)
-        self.notify(f"Copied: {self.command}")
+        say(self.app, f"Copied: {self.command}")
 
     def action_open_folder(self) -> None:
         """Open the run's log folder."""
         if self.log_dir is None or not self.desktop.open_folder(self.log_dir):
-            self.notify("This run kept no log folder.", severity="warning")
+            say(self.app, "This run kept no log folder.", warning=True)
 
     def action_back(self) -> None:
         """Back to the summary."""

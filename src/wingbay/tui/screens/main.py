@@ -50,7 +50,7 @@ from wingbay.tui.screens.pin import PinChoice, PinDialog
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.summary import SummaryScreen
-from wingbay.tui.widgets import FilterInput, PackageTable, TitleBar
+from wingbay.tui.widgets import FilterInput, PackageTable, TitleBar, say
 
 if TYPE_CHECKING:
     from wingbay.tui.app import WingbayApp
@@ -228,7 +228,7 @@ class MainScreen(Screen[None]):
         """Open Review for everything queued, in run order."""
         queue = self.state.queue
         if not len(queue):
-            self.notify(NOTHING_QUEUED_NOTE, severity="warning", timeout=8)
+            say(self.app, NOTHING_QUEUED_NOTE, warning=True)
             return
         self._propose(queue.requests(), unpins=queue.unpins(), pins=queue.pins())
 
@@ -237,8 +237,10 @@ class MainScreen(Screen[None]):
         chosen = Step(step)
         targets = self._targets()
         if not targets:
-            self.notify(
-                f"Highlight or select packages to queue {chosen.value} first.", severity="warning"
+            say(
+                self.app,
+                f"Highlight or select packages to queue {chosen.value} first.",
+                warning=True,
             )
             return
         self._queued(self.state.queue_step(chosen, targets))
@@ -248,17 +250,17 @@ class MainScreen(Screen[None]):
         targets = self._targets()
         removed = self.state.dequeue(targets)
         if not removed:
-            self.notify("Nothing queued for these packages.", severity="warning")
+            say(self.app, "Nothing queued for these packages.", warning=True)
             return
         self.state.selection.clear()
-        self.notify(f"Dequeued {labels.counted(removed, 'change').lower()}.")
+        say(self.app, f"Dequeued {labels.counted(removed, 'change').lower()}.")
         self._show_rows()
 
     def action_copy_command(self) -> None:
         """Copy the WinGet command for the highlighted row's main action."""
         package = self._highlighted()
         if package is None:
-            self.notify("Highlight a package first.", severity="warning")
+            say(self.app, "Highlight a package first.", warning=True)
             return
         action = Rules.primary(package)
         if action is not None:
@@ -267,7 +269,7 @@ class MainScreen(Screen[None]):
             pin = self.state.pin_of(package) or Pin(package.id, PinKind.PINNING, package.source)
             command = WingetCommand.join(WingetCommand.pin_remove(pin.package_id, pin.source))
         self.wingbay.desktop.copy(self.app, command)
-        self.notify(f"Copied: {command}")
+        say(self.app, f"Copied: {command}")
 
     def action_history(self) -> None:
         """Show every change WinGBay made."""
@@ -312,14 +314,14 @@ class MainScreen(Screen[None]):
         """Queue a pin for the selection after choosing its kind, or dequeue it when all have it."""
         targets = self._targets()
         if not targets:
-            self.notify("Highlight or select packages to queue a pin.", severity="warning")
+            say(self.app, "Highlight or select packages to queue a pin.", warning=True)
             return
         if self.state.all_have(Step.PIN, targets):
             self._queued(self.state.queue_step(Step.PIN, targets))
             return
         split = self.state.eligible(Step.PIN, targets)
         if not split.chosen:
-            self.notify(split.note("pin"), severity="warning", timeout=8)
+            say(self.app, split.note("pin"), warning=True)
             return
         packages = split.chosen
         # Start from the pin queued for the first package, else the one it has.
@@ -341,7 +343,7 @@ class MainScreen(Screen[None]):
         """Show everything known about the highlighted package."""
         package = self._highlighted()
         if package is None:
-            self.notify("Highlight a package first.", severity="warning")
+            say(self.app, "Highlight a package first.", warning=True)
             return
         self.app.push_screen(DetailsDialog(package.id, package.name, self.facts_text(package)))
         if package.id not in self.state.details and package.source is not None:
@@ -516,13 +518,12 @@ class MainScreen(Screen[None]):
         self._queued(self.state.queue_step(Step.PIN, packages, request))
 
     def _queued(self, queued: Queued) -> None:
-        """Show what a queue key did, and clear the selection once anything changed."""
+        """Say what a queue key did, unless the Queue column shows it all; clear the selection."""
         if queued.split.chosen:
             self.state.selection.clear()
-        severity = "warning" if queued.split.skipped else "information"
         message = queued.message()
-        if message:
-            self.notify(message, severity=severity, timeout=8 if queued.split.skipped else 4)
+        if message and not queued.speaks_for_itself:
+            say(self.app, message, warning=bool(queued.split.skipped))
         self._show_rows()
 
     def _load_failed(self, message: str) -> None:

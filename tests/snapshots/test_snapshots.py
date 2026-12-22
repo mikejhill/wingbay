@@ -207,3 +207,8 @@ def test_history(snap_compare: SnapCompare, theme: str) -> None:
     )
     app = make_app(theme, history=history)
     assert snap_compare(app, terminal_size=SIZES["large"], run_before=after("h"))
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_grid_message_line(snap_compare: SnapCompare, theme: str) -> None:
+    assert snap(snap_compare, theme, "large", ["2", "A", "u"])
