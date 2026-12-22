@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import ClassVar, Final, override
 
 from textual import events
 from textual.app import App
 from textual.binding import Binding, BindingType
-from textual.notifications import SeverityLevel
+from textual.notifications import Notification, SeverityLevel
 from textual.scrollbar import ScrollBar
 from textual.widgets import Input
 
@@ -24,11 +26,23 @@ from wingbay.tui.screens.main import MainScreen
 from wingbay.tui.themes import BY_SETTING, DARK, THEMES
 from wingbay.tui.widgets import Interruptible, MessageLine, SolidScrollBar, say
 
-# Long enough to read a file path.
-NOTICE_SECONDS: Final = 10
 # A second Ctrl+C within this time quits.
 QUIT_SECONDS: Final = 2.0
+# A problem stays until it is dismissed; Textual needs some timeout, so a day.
+PROBLEM_SECONDS: Final = 86_400.0
+
+logger = logging.getLogger(__name__)
 ScrollBar.renderer = SolidScrollBar
+
+
+@dataclass(slots=True)
+class Problem:
+    """A popup waiting to be read, and how many times it came."""
+
+    message: str
+    severity: SeverityLevel
+    markup: bool
+    count: int = 1
 
 
 class WingbayApp(App[int]):
@@ -79,6 +93,9 @@ class WingbayApp(App[int]):
         self._release = release
         self._interrupted_at = -QUIT_SECONDS
         self._notices = tuple(notices)
+        # Problems not yet dismissed, oldest first; the first one is on screen (UX-35).
+        self.problems: list[Problem] = []
+        self._shown = ""
         for theme in THEMES:
             self.register_theme(theme)
 
@@ -90,7 +107,7 @@ class WingbayApp(App[int]):
         self.push_screen(MainScreen(TypeFilter(self._default_type)))
         if self._notices:
             text = "\n".join(self._notices)
-            self.notify(text, severity="warning", timeout=NOTICE_SECONDS, markup=False)
+            self.notify(text, severity="warning", markup=False)
 
     def on_unmount(self) -> None:
         """End background reads; Python waits for their threads before it exits."""
@@ -99,12 +116,15 @@ class WingbayApp(App[int]):
 
     @override
     async def on_event(self, event: events.Event) -> None:
-        """A key clears the message line, and Escape the popup; then the key does its job."""
+        """A key clears the message line. While a problem shows, Escape only dismisses it."""
         if isinstance(event, events.Key):
             for line in self.screen.query(MessageLine):
                 line.clear()
-            if event.key == "escape":
-                self.clear_notifications()
+            if event.key == "escape" and self.problems:
+                event.stop()
+                event.prevent_default()
+                self.dismiss_problem()
+                return
         await super().on_event(event)
 
     @override
@@ -117,9 +137,46 @@ class WingbayApp(App[int]):
         timeout: float | None = None,
         markup: bool = True,
     ) -> None:
-        """Show a popup for a problem: one at a time, so popups never stack (UX-35)."""
-        self.clear_notifications()
-        super().notify(message, title=title, severity=severity, timeout=timeout, markup=markup)
+        """Queue a problem; it shows once the ones before it are dismissed (UX-35).
+
+        Problems never time out or replace each other, and a repeat of one that is
+        waiting only counts up. Each is also written to the log.
+        """
+        del title, timeout
+        logger.log(logging.ERROR if severity == "error" else logging.WARNING, "Shown: %s", message)
+        same = next((p for p in self.problems if p.message == message), None)
+        if same is not None:
+            same.count += 1
+        else:
+            self.problems.append(Problem(message, severity, markup))
+        self._show_problem()
+
+    def dismiss_problem(self) -> None:
+        """Dismiss the problem on screen and show the next one."""
+        if self.problems:
+            self.problems.pop(0)
+        self._show_problem()
+
+    @override
+    def _unnotify(self, notification: Notification, refresh: bool = True) -> None:
+        """A click on the popup dismisses that problem."""
+        super()._unnotify(notification, refresh=refresh)
+        if self.problems and notification.message == self._shown:
+            self.problems.pop(0)
+            self.call_later(self._show_problem)
+
+    def _show_problem(self) -> None:
+        """Put the oldest waiting problem on screen, with how many wait behind it."""
+        self._notifications.clear()
+        self._shown = ""
+        if self.problems:
+            first = self.problems[0]
+            text = first.message if first.count == 1 else f"{first.message} ({first.count} times)"
+            title = f"1 of {len(self.problems)}" if len(self.problems) > 1 else ""
+            self._shown = text
+            shown = Notification(text, title, first.severity, PROBLEM_SECONDS, markup=first.markup)
+            self._notifications.add(shown)
+        self._refresh_notifications()
 
     def action_interrupt(self) -> None:
         """Ctrl+C: copy selected text, else interrupt a run; twice in a row quits."""
@@ -174,7 +231,6 @@ class WingbayApp(App[int]):
             self.notify(
                 f"This was not saved for next time: {err}",
                 severity="warning",
-                timeout=NOTICE_SECONDS,
                 markup=False,
             )
             return False
