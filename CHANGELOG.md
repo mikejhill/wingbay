@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/mikejhill/wingbay/compare/v0.11.0...v0.11.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* queue problem popups instead of replacing ([#58](https://github.com/mikejhill/wingbay/issues/58)) ([51faa03](https://github.com/mikejhill/wingbay/commit/51faa036f97935a5397e78fbdc4ee5cdeb3217ea))
+
 ## [0.11.0](https://github.com/mikejhill/wingbay/compare/v0.10.0...v0.11.0) (2026-12-22)
 
 
