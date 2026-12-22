@@ -202,8 +202,9 @@ class Queued:
 
         The Queue column and the queued count already show that, so it needs no message.
         """
-        quiet = not (self.replaced or self.followed or self.split.skipped)
-        return quiet and len(self.added) + len(self.removed) == 1
+        if self.replaced or self.followed or self.split.skipped:
+            return False
+        return len(self.added) + len(self.removed) == 1
 
     def message(self) -> str:
         """A sentence for the message line: what changed, then what was skipped."""
