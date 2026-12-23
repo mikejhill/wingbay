@@ -131,6 +131,9 @@ class RunJournal(Protocol):
     def item_log(self, seq: int) -> str | None:
         """The log file for item ``seq``, once it started."""
 
+    def keep_installer_log(self, seq: int, path: str) -> str:
+        """Copy an installer log written elsewhere into the run folder; return where it is."""
+
     def finished(self, item: PlanItem, result: ItemResult) -> None:
         """Record the result of ``item``."""
 
@@ -163,6 +166,10 @@ class NullJournal:
         """No item log."""
         return None
 
+    def keep_installer_log(self, seq: int, path: str) -> str:  # noqa: ARG002 - protocol signature
+        """Keep it where it is."""
+        return path
+
     def finished(self, item: PlanItem, result: ItemResult) -> None:
         """Keep nothing."""
 
@@ -187,6 +194,17 @@ class BrokerProblem:
     reason: str
     # A full sentence, which may hold a command on its own line; empty when there is none.
     fix: str = ""
+
+
+class BrokerRecovery(StrEnum):
+    """What to do when the broker stops during a run, before an item it would run."""
+
+    # Start the broker again (one UAC prompt) for the admin items that have not run.
+    RESTART = "restart"
+    # Run the remaining admin items without it: each installer asks on its own.
+    ONE_BY_ONE = "one by one"
+    # Run nothing more.
+    STOP = "stop"
 
 
 @dataclass(frozen=True, slots=True)
@@ -263,12 +281,29 @@ class BrokerGateway(Protocol):
         """
 
 
+class InstallerGate(Protocol):
+    """Whether Windows Installer is busy with another installation (ADR-0021)."""
+
+    def busy(self) -> str | None:
+        """What keeps it busy, in a few words, or None when it is free."""
+
+
 class CancelToken:
     """Cooperative cancellation: stop after the current item, or end its WinGet now."""
 
     def __init__(self) -> None:
         self._cancelled = False
         self._interrupted = False
+        self._skip = False
+
+    def skip(self) -> None:
+        """Ask the run to skip the step that is waiting to start."""
+        self._skip = True
+
+    def take_skip(self) -> bool:
+        """True once after :meth:`skip`."""
+        skip, self._skip = self._skip, False
+        return skip
 
     def cancel(self) -> None:
         """Ask the run to stop after the current item."""

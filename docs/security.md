@@ -107,7 +107,7 @@ That file only decides whether WinGBay warns again. The broker never reads it, n
 2. The broker builds the argument list itself: `install | upgrade | uninstall --exact --id <id> [--version <v>] --source <source> [--scope <scope>] --silent --disable-interactivity`, plus the agreement flags for install and upgrade. It asserts that no forbidden flag (`--override`, `--custom`, `--location`, `--manifest`, `--ignore-security-hash`, `--ignore-local-archive-malware-scan`, `--force`, `--dependency-source`, and their short forms) is present.
 3. While `winget.exe` runs, it relays the bytes winget prints as `output` messages (base64, at most 4,096 bytes each) and sends a `progress` note every two seconds while winget is silent. The app decodes them as text to show and parses nothing in them; they cannot start, change, or repeat an item. The broker never passes `--log`, so an elevated process never writes to a path the user chose.
 4. It appends a record (time, user, plan hash, arguments, and result) to `%ProgramData%\WinGBay\audit.log`. The folder ACL lets only administrators and SYSTEM write.
-5. It exits when every frozen item has run, when the pipe closes, when the parent exits, or after 120 seconds without a request.
+5. It exits when every frozen item has run, when the pipe closes, when the parent exits, or when no plan arrives within 120 seconds. Once the plan is accepted it waits for each run request without a limit, so user-route steps of any length can run in between; an app that hangs without exiting keeps it waiting, holding only the approved plan ([ADR-0021](decisions/0021-keep-the-broker-for-the-whole-run.md)).
 
 ### Display Safety
 

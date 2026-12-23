@@ -19,7 +19,7 @@ The command is `wingbay`, with the short alias `wgb`.
 > **Security notice: the optional elevated broker.** `wingbay broker install` copies a small PowerShell script into `%ProgramFiles%\WinGBay\` (one UAC prompt). After that, each run that has administrator items starts the broker once, elevated, for that run only.
 >
 > - **It can:** run `winget install`, `winget upgrade`, or `winget uninstall` with `--exact --id` for the items of the plan you confirmed on Review, from allowlisted sources only (default: `winget`). It writes each command and its result to `%ProgramData%\WinGBay\audit.log`.
-> - **It cannot:** take free-form arguments, run anything other than Microsoft's signed `winget.exe`, accept a plan from any process other than the WinGBay process that started it, run an item twice, or stay running after the run (it exits when the pipe closes, the app exits, or after 120 seconds idle).
+> - **It cannot:** take free-form arguments, run anything other than Microsoft's signed `winget.exe`, accept a plan from any process other than the WinGBay process that started it, run an item twice, or stay running after the run (it exits when the pipe closes or the app exits, or when no plan arrives within 120 seconds).
 > - **Without it:** WinGBay still works. Each installer that needs administrator rights shows its own UAC prompt.
 >
 > Read the [threat model and residual risks](https://github.com/mikejhill/wingbay/blob/main/docs/security.md) before you install the broker. Remove it with `wingbay broker uninstall`.

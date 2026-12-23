@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import Final
 
 from wingbay.core.commands import WingetCommand
-from wingbay.core.executor import BrokerFallback, Executor, OpenedBroker
+from wingbay.core.executor import BrokerFallback, BrokerLost, Executor, OpenedBroker
 from wingbay.core.history import HistoryEntry, HistoryStore
 from wingbay.core.pins import Pin, PinKind, PinOutcome, PinRules
 from wingbay.core.planner import Planner, Request
@@ -20,6 +20,7 @@ from wingbay.core.ports import (
     BrokerProblem,
     BrokerState,
     CancelToken,
+    InstallerGate,
     PackageCatalog,
     PackageRunner,
     PinStore,
@@ -156,6 +157,8 @@ class PackageService:
     acknowledgements: Acknowledgements | None = None
     # Every step that ran, kept across runs; None keeps none.
     history_store: HistoryStore | None = None
+    # Whether Windows Installer is busy; each step waits for it (ADR-0021).
+    installer_gate: InstallerGate | None = None
     # The local time, for history entries.
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(tz=UTC).astimezone())
 
@@ -384,15 +387,18 @@ class PackageService:
     def run(self, plan: Plan, progress: ProgressSink, cancel: CancelToken) -> RunSummary:
         """Run ``plan`` and return its summary, keeping logs when a journal is set."""
         journal = self.journal() if self.journal is not None else None
-        return Executor(self.runner, self.broker).run(plan, progress, cancel, journal)
+        executor = Executor(self.runner, self.broker, gate=self.installer_gate)
+        return executor.run(plan, progress, cancel, journal)
 
-    def run_queue(
+    def run_queue(  # noqa: PLR0913 - the run's callbacks
         self,
         proposal: Proposal,
         progress: ProgressSink,
         cancel: CancelToken,
         pin_progress: PinSink | None = None,
         fallback: BrokerFallback | None = None,
+        *,
+        lost: BrokerLost | None = None,
     ) -> RunSummary:
         """Run a reviewed queue in the order of ADR-0016 and return one summary.
 
@@ -403,23 +409,19 @@ class PackageService:
 
         The broker starts before the first step. A broker the proposal already
         calls unusable is not started, so it costs no UAC prompt; when it fails
-        to start, ``fallback`` decides whether to run without it.
+        to start, ``fallback`` decides whether to run without it. When it stops
+        during the run, ``lost`` decides what follows (ADR-0021).
 
         Raises:
             RunDeclinedError: If ``fallback`` says not to run; nothing has run then.
         """
         problem = proposal.broker_problem
-        executor = Executor(self.runner, self.broker if problem is None else None)
+        broker = self.broker if problem is None else None
+        executor = Executor(self.runner, broker, gate=self.installer_gate)
         opened = executor.open_broker(proposal.plan, fallback)
         if problem is not None and proposal.plan.admin_items:
             opened = OpenedBroker(warning=BROKER_NOT_USED.format(reason=problem.reason))
         timer = StepTimer(progress, pin_progress or (lambda _result: None))
-        # Asked before the run: a session no longer accepts a seq once it ran.
-        brokered = {
-            item.seq
-            for item in proposal.plan.admin_items
-            if opened.session is not None and opened.session.accepts(item.seq)
-        }
         try:
             summary = self._run_steps(
                 proposal,
@@ -428,8 +430,9 @@ class PackageService:
                 report=timer.report,
                 executor=executor,
                 opened=opened,
+                lost=lost,
             )
-            self._record(summary, brokered, timer)
+            self._record(summary, timer)
             return summary
         finally:
             if opened.session is not None:
@@ -444,6 +447,7 @@ class PackageService:
         report: PinSink,
         executor: Executor,
         opened: OpenedBroker,
+        lost: BrokerLost | None,
     ) -> RunSummary:
         """Run the unpins, the plan, and the pins; the broker, if any, is open."""
         unpinned = [self._unpin_step(pin, proposal, cancel, report) for pin in proposal.unpins]
@@ -459,7 +463,7 @@ class PackageService:
         runnable = Plan(tuple(i for i in plan.items if i not in held))
         if runnable.items:
             journal = self.journal() if self.journal is not None else None
-            summary = executor.run(runnable, progress, cancel, journal, opened)
+            summary = executor.run(runnable, progress, cancel, journal, opened, lost=lost)
         else:
             summary = RunSummary(runnable)
         summary.plan = plan
@@ -489,7 +493,7 @@ class PackageService:
             return []
         return list(reversed(self.history_store.entries()))
 
-    def _record(self, summary: RunSummary, brokered: set[int], timer: StepTimer) -> None:
+    def _record(self, summary: RunSummary, timer: StepTimer) -> None:
         """Add the run's steps to the history; a failure only adds a warning."""
         if self.history_store is None:
             return
@@ -508,7 +512,7 @@ class PackageService:
                     name=item.package.name,
                     from_version=item.package.installed_version,
                     to_version=item.target_version,
-                    route="broker" if item.seq in brokered else item.route.value,
+                    route="broker" if item.seq in summary.brokered else item.route.value,
                     status=result.status.name.lower(),
                     exit_code=result.exit_code,
                     message=result.message,

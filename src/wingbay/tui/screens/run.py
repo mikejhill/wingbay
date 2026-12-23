@@ -14,11 +14,11 @@ from textual.widgets import DataTable, Footer, ProgressBar, Static
 
 from wingbay import labels, messages
 from wingbay.core.commands import WingetCommand
-from wingbay.core.ports import BrokerProblem, CancelToken, Progress
+from wingbay.core.ports import BrokerProblem, BrokerRecovery, CancelToken, Progress
 from wingbay.core.service import Proposal
 from wingbay.exceptions import AppError, RunDeclinedError
 from wingbay.models import DisplayText, ItemStatus, PinStepResult, RunSummary, Step
-from wingbay.tui.screens.broker import BrokerDialog
+from wingbay.tui.screens.broker import BrokerDialog, BrokerLostDialog
 from wingbay.tui.steps import ReviewRow
 from wingbay.tui.widgets import FitTable, LiveLog, TitleBar, say
 
@@ -41,6 +41,7 @@ class RunScreen(Screen[RunSummary | None]):
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("c", "cancel", "Cancel After Current"),
+        Binding("s", "skip", "Skip Waiting", show=False),
         Binding("l", "toggle_log", "Log"),
         Binding("m", "maximize_log", "Maximize Log"),
         Binding("q", "hold", "Quit", show=False, priority=True),
@@ -149,6 +150,10 @@ class RunScreen(Screen[RunSummary | None]):
         """Refuse to leave mid-run."""
         say(self.app, "A run is in progress. c stops after the current item; Ctrl+C stops now.")
 
+    def action_skip(self) -> None:
+        """Skip the step that waits for another installation to finish."""
+        self.cancel.skip()
+
     # Worker
 
     def _run(self) -> None:
@@ -160,7 +165,7 @@ class RunScreen(Screen[RunSummary | None]):
 
         try:
             summary = self.wingbay.service.run_queue(
-                self.proposal, report, self.cancel, report_pin, self._ask
+                self.proposal, report, self.cancel, report_pin, self._ask, lost=self._lost
             )
         except RunDeclinedError:
             self.declined = True
@@ -182,6 +187,18 @@ class RunScreen(Screen[RunSummary | None]):
             except queue.Empty:
                 continue
         return False
+
+    def _lost(self, problem: BrokerProblem, steps: int) -> BrokerRecovery:
+        """Ask what to do now that the broker stopped; waits in the worker thread."""
+        answers: queue.Queue[BrokerRecovery | None] = queue.Queue()
+        dialog = BrokerLostDialog(problem, steps)
+        self._hand(lambda: self.app.push_screen(dialog, answers.put))
+        while not self.cancel.is_cancelled:
+            try:
+                return answers.get(timeout=ANSWER_SECONDS) or BrokerRecovery.STOP
+            except queue.Empty:
+                continue
+        return BrokerRecovery.STOP
 
     def _hand[**P](
         self, callback: Callable[P, object], /, *args: P.args, **kwargs: P.kwargs

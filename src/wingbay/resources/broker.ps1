@@ -84,7 +84,10 @@ class BrokerRules {
     static [int]$ChunkBytes = 4096
     # While winget is silent, a progress note goes to the parent this often.
     static [int]$TickMilliseconds = 2000
-    static [int]$IdleSeconds = 120
+    # How long the broker waits for its plan. Once the plan is accepted it waits for the
+    # next run request without a limit: user-route items between two admin items can
+    # take many minutes. It still exits as soon as the parent exits or closes the pipe.
+    static [int]$PlanSeconds = 120
     static [int]$ConnectMilliseconds = 10000
     static [int]$ToolTimeoutMilliseconds = 60000
     static [string]$PackageFamily = 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe'
@@ -599,6 +602,16 @@ class AuditLog {
 
 <#
 .SYNOPSIS
+The time, in UTC.
+#>
+class BrokerClock {
+    [System.DateTime] Now() {
+        return [System.DateTime]::UtcNow
+    }
+}
+
+<#
+.SYNOPSIS
 The broker session: handshake, plan, and serial execution over the pipe.
 #>
 class BrokerSession {
@@ -613,6 +626,8 @@ class BrokerSession {
     hidden [System.Collections.Generic.Dictionary[int, hashtable]]$_Frozen
     hidden [System.Collections.Generic.HashSet[int]]$_Done
     hidden [string]$_PlanHash
+    # The clock _ReadLine measures the plan wait with: anything with a Now() method; tests replace it.
+    hidden [object]$_Clock = [BrokerClock]::new()
 
     <#
     .SYNOPSIS
@@ -637,7 +652,7 @@ class BrokerSession {
             $this._Send([ordered]@{ type = 'hello'; protocol = [BrokerRules]::ProtocolVersion; sha256 = [BrokerSession]::FileSha256($scriptPath) })
             $this._ReceivePlan()
             while ($this._Done.Count -lt $this._Frozen.Count) {
-                $line = $this._ReadLine()
+                $line = $this._ReadLine(0)
                 if ($null -eq $line) { break }
                 $this._Serve($line)
             }
@@ -676,7 +691,7 @@ class BrokerSession {
     }
 
     hidden [void] _ReceivePlan() {
-        $line = $this._ReadLine()
+        $line = $this._ReadLine([BrokerRules]::PlanSeconds)
         if ($null -eq $line) { throw [BrokerRefusal]::new('pipe closed before a plan arrived') }
         $message = $this._Message($line, @('type', 'items'), 'plan')
         $this._Winget.Resolve()
@@ -767,12 +782,20 @@ class BrokerSession {
         return $message
     }
 
-    hidden [string] _ReadLine() {
+    <#
+    .SYNOPSIS
+    Read one line; null once the parent closes the pipe.
+
+    .DESCRIPTION
+    With limitSeconds above 0, waiting longer is refused as an idle timeout;
+    0 waits without a limit. Either way the wait ends when the parent exits.
+    #>
+    hidden [string] _ReadLine([int]$limitSeconds) {
         $task = $this._Reader.ReadLineAsync()
-        $deadline = [System.DateTime]::UtcNow.AddSeconds([BrokerRules]::IdleSeconds)
+        $deadline = if ($limitSeconds -gt 0) { $this._Clock.Now().AddSeconds($limitSeconds) } else { $null }
         while (-not $task.Wait(500)) {
             if ($this._Guard.ParentExited()) { throw [BrokerRefusal]::new('parent exited') }
-            if ([System.DateTime]::UtcNow -gt $deadline) { throw [BrokerRefusal]::new('idle timeout') }
+            if ($null -ne $deadline -and $this._Clock.Now() -gt $deadline) { throw [BrokerRefusal]::new('idle timeout') }
         }
         $line = $task.Result
         if ($null -ne $line -and $line.Length -gt [BrokerRules]::MaxLineChars) {

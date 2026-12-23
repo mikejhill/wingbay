@@ -38,3 +38,4 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0018](0018-run-the-broker-with-winget-settings-that-skip-a-check.md) | Run the broker with WinGet settings that skip a check | accepted |
 | [0019](0019-keep-a-history-of-changes-in-the-state-folder.md) | Keep a history of changes in the state folder | accepted |
 | [0020](0020-upgrade-wingbay-from-a-helper-window.md) | Upgrade WinGBay from a helper window and check its commands | accepted |
+| [0021](0021-keep-the-broker-for-the-whole-run.md) | Keep the broker for the whole run, and recover when it stops | accepted |

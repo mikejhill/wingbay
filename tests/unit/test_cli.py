@@ -21,8 +21,10 @@ from wingbay.backend.fake import (
 )
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Parser, TableWriter
 from wingbay.config import Settings, SettingsLoader
-from wingbay.core.ports import BrokerState, RiskySetting
+from wingbay.core.planner import Request
+from wingbay.core.ports import BrokerProblem, BrokerRecovery, BrokerState, RiskySetting
 from wingbay.core.service import PackageService
+from wingbay.models import Action
 from wingbay.paths import AppPaths
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.themes import DARK
@@ -569,3 +571,39 @@ def test_an_empty_history_says_so() -> None:
 
     assert cli.run("history") is ExitCode.OK
     assert "No history yet." in cli.out.getvalue() + cli.err.getvalue()
+
+
+# A broker that stops mid-run (ADR-0021)
+
+
+def admin_seqs(harness: Harness) -> list[int]:
+    proposal = harness.service.propose(
+        [Request(p, Action.UPGRADE) for p in harness.service.installed() if p.is_upgradable]
+    )
+    return [item.seq for item in proposal.plan.admin_items]
+
+
+def test_a_stopped_broker_without_a_terminal_stops_the_run() -> None:
+    harness = Harness()
+    harness.gateway.lose_before = {admin_seqs(harness)[0]}
+
+    code = harness.run("upgrade", "--all", "--yes")
+
+    err = harness.err.getvalue()
+    assert "The broker stopped during the run: Broker error: idle timeout." in err
+    assert "Not a terminal, so the run stops here." in err
+    assert code is ExitCode.ITEMS_FAILED
+    assert harness.gateway.prompts == 1, "no restart without an answer"
+
+
+@pytest.mark.parametrize(
+    ("answer", "recovery"),
+    [("r\n", BrokerRecovery.RESTART), ("o\n", BrokerRecovery.ONE_BY_ONE),
+     ("x\ns\n", BrokerRecovery.STOP), ("", BrokerRecovery.STOP)],
+)  # fmt: skip
+def test_a_stopped_broker_asks_at_a_terminal(answer: str, recovery: BrokerRecovery) -> None:
+    harness = Harness(Terminal(answer, tty=True))
+    cli = Cli(harness.service, out=harness.out, err=harness.err, stdin=harness.stdin)
+
+    assert cli._broker_lost(BrokerProblem("idle timeout"), 3) is recovery
+    assert "Administrator steps left: 3." in harness.err.getvalue()

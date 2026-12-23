@@ -15,7 +15,7 @@ from typing import Final
 from wingbay.core.history import HistoryEntry
 from wingbay.core.pins import Pin, PinKind, PinOutcome
 from wingbay.core.ports import BrokerState, CancelToken, Progress, ProgressSink, RiskySetting
-from wingbay.exceptions import BrokerError, CatalogError, PinError
+from wingbay.exceptions import BrokerError, BrokerLostError, CatalogError, PinError
 from wingbay.models import (
     Action,
     ElevationRequirement,
@@ -336,11 +336,15 @@ class FakeOutcome:
 class FakeBrokerSession:
     """BrokerSession that runs admin items in the FakeWorld."""
 
-    def __init__(self, world: FakeWorld, items: Sequence[PlanItem]) -> None:
+    def __init__(
+        self, world: FakeWorld, items: Sequence[PlanItem], lose_before: set[int] | None = None
+    ) -> None:
         self._world = world
         self._items = {item.seq: item for item in items if item.package.source == "winget"}
         self._done: set[int] = set()
         self.closed = False
+        # Seqs before which the broker stops, once each, as if it had exited.
+        self._lose_before = lose_before if lose_before is not None else set()
 
     def accepts(self, seq: int) -> bool:
         """True for frozen seqs that have not run."""
@@ -356,6 +360,11 @@ class FakeBrokerSession:
         if not self.accepts(seq):
             msg = f"Seq {seq} is not in the broker's frozen plan"
             raise BrokerError(msg)
+        if seq in self._lose_before:
+            self._lose_before.discard(seq)
+            self.closed = True
+            msg = "Broker error: idle timeout"
+            raise BrokerLostError(msg, started=False)
         self._done.add(seq)
         progress(Progress(seq, ItemStatus.RUNNING, "Running as administrator"))
         return FakeOutcome.apply(self._world, self._items[seq])
@@ -373,6 +382,8 @@ class FakeBrokerGateway:
         self._state = state
         self.prompts = 0
         self.fail_open = False
+        # Seqs before which an open broker stops once (ADR-0021).
+        self.lose_before: set[int] = set()
 
     def state(self) -> BrokerState:
         """Return the configured state."""
@@ -387,7 +398,7 @@ class FakeBrokerGateway:
         if self.fail_open:
             msg = "The UAC prompt was declined"
             raise BrokerError(msg)
-        session = FakeBrokerSession(self._world, items)
+        session = FakeBrokerSession(self._world, items, self.lose_before)
         if any(session.accepts(item.seq) for item in items):
             self.prompts += 1
         return session

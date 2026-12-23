@@ -22,7 +22,7 @@ from wingbay.elevation.launcher import (
 )
 from wingbay.elevation.protocol import PROTOCOL_VERSION, PlanRules
 from wingbay.elevation.win32 import StartedProcess, Win32
-from wingbay.exceptions import BrokerError, ProtocolError
+from wingbay.exceptions import BrokerError, BrokerLostError, ProtocolError
 from wingbay.models import ItemStatus
 from wingbay.relay import WingetLogs
 
@@ -198,6 +198,53 @@ def test_broker_error_mid_run_raises() -> None:
 
     with pytest.raises(BrokerError, match="parent exited"):
         session.run(1, lambda _: None)
+
+
+def test_a_broker_that_stopped_before_the_item_reports_it_had_not_started() -> None:
+    win32 = FakeWin32()
+    session = open_session(win32, [1])
+    win32.reply({"type": "error", "reason": "idle timeout"})
+
+    with pytest.raises(BrokerLostError, match="idle timeout") as raised:
+        session.run(1, lambda _: None)
+
+    assert not raised.value.started
+
+
+def test_a_closed_pipe_before_the_item_reports_it_had_not_started() -> None:
+    session = open_session(FakeWin32(), [1])
+
+    with pytest.raises(BrokerLostError, match="closed the pipe") as raised:
+        session.run(1, lambda _: None)
+
+    assert not raised.value.started
+
+
+def test_a_failed_run_request_reports_it_had_not_started() -> None:
+    win32 = FakeWin32()
+    session = open_session(win32, [1])
+
+    def broken(_pipe: int, _data: bytes, _timeout_ms: int) -> None:
+        msg = "The pipe is being closed"
+        raise BrokerError(msg)
+
+    win32.write = broken  # ty: ignore[invalid-assignment]
+
+    with pytest.raises(BrokerLostError) as raised:
+        session.run(1, lambda _: None)
+
+    assert not raised.value.started
+
+
+def test_a_broker_lost_after_the_item_started_says_so() -> None:
+    win32 = FakeWin32()
+    session = open_session(win32, [1])
+    win32.reply({"type": "progress", "seq": 1, "status": "running"})
+
+    with pytest.raises(BrokerLostError, match="closed the pipe") as raised:
+        session.run(1, lambda _: None)
+
+    assert raised.value.started
 
 
 def test_unexpected_message_mid_run_is_a_protocol_error() -> None:

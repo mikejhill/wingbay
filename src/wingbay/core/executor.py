@@ -3,23 +3,27 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Final
 
 from wingbay.core.commands import WingetCommand
 from wingbay.core.ports import (
     BrokerGateway,
     BrokerProblem,
+    BrokerRecovery,
     BrokerSession,
     BrokerState,
     CancelToken,
+    InstallerGate,
     NullJournal,
     PackageRunner,
     Progress,
     ProgressSink,
     RunJournal,
 )
-from wingbay.exceptions import AppError, BrokerError, RunDeclinedError
+from wingbay.exceptions import AppError, BrokerError, BrokerLostError, RunDeclinedError
 from wingbay.models import (
     DisplayText,
     ItemResult,
@@ -33,6 +37,35 @@ logger = logging.getLogger(__name__)
 
 # Asks whether to run without the broker; False goes back and runs nothing.
 type BrokerFallback = Callable[[BrokerProblem], bool]
+# Asks what to do when the broker stopped during a run, given how many admin items have
+# not run; without an answer the run stops, so admin items never run unelevated unasked.
+type BrokerLost = Callable[[BrokerProblem, int], BrokerRecovery]
+
+STOPPED: Final = "not run: the broker stopped and the run was stopped"
+WAITING: Final = "Waiting for another installation to finish ({holder}); s skips this step"
+WAIT_SKIPPED: Final = "skipped while another installation was running; nothing ran"
+RETRYING: Final = "Another installation was running, so nothing changed; trying again"
+BUSY_BROKERED: Final = "; another installation was running, so nothing changed: run it again"
+# Windows Installer's "another installation is already in progress": nothing ran.
+BUSY_CODE: Final = 1618
+BUSY_RETRIES: Final = 2
+POLL_SECONDS: Final = 2.0
+# While waiting, say so again this often.
+WAIT_NOTE_EVERY: Final = 15
+
+
+@dataclass(slots=True)
+class RunBroker:
+    """The broker during one run: its sessions, the admin items it froze, and its loss."""
+
+    session: BrokerSession | None
+    # Admin items the broker froze that have not run yet.
+    waiting: set[int]
+    sessions: list[BrokerSession]
+    # Why the broker stopped, until the user decides what to do about it.
+    lost: BrokerProblem | None = None
+    one_by_one: bool = False
+    stopped: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,17 +85,28 @@ class Executor:
     installer shows its own prompt.
     """
 
-    def __init__(self, runner: PackageRunner, broker: BrokerGateway | None = None) -> None:
+    def __init__(
+        self,
+        runner: PackageRunner,
+        broker: BrokerGateway | None = None,
+        *,
+        gate: InstallerGate | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self._runner = runner
         self._broker = broker
+        self._gate = gate
+        self._sleep = sleep
 
-    def run(
+    def run(  # noqa: PLR0913 - the parts of one run
         self,
         plan: Plan,
         progress: ProgressSink,
         cancel: CancelToken,
         journal: RunJournal | None = None,
         opened: OpenedBroker | None = None,
+        *,
+        lost: BrokerLost | None = None,
     ) -> RunSummary:
         """Run every item of ``plan`` and return the summary.
 
@@ -70,6 +114,12 @@ class Executor:
         ends the current WinGet command. A running installer is never killed.
         Remaining items are marked skipped.
         The journal, when given, keeps a log of the run and of each item.
+
+        When the broker stops during the run, ``lost`` decides, before the next
+        admin item it would have run, whether to restart it for the admin items
+        that have not run, run them one by one, or stop. An item that had not
+        started when the broker stopped runs after that choice; one that may
+        have started is never run again.
         """
         log = journal or NullJournal()
         summary = RunSummary(plan, log_dir=log.folder)
@@ -79,26 +129,31 @@ class Executor:
         if broker.warning is not None:
             summary.warnings.append(broker.warning)
         session = broker.session
+        state = RunBroker(
+            session,
+            {i.seq for i in plan.admin_items if session is not None and session.accepts(i.seq)},
+            [session] if session is not None else [],
+        )
         try:
             for item in plan.items:
+                if cancel.is_cancelled or state.stopped:
+                    summary.cancelled = summary.cancelled or cancel.is_cancelled
+                    skipped = self._skipped(item) if cancel.is_cancelled else self._stopped(item)
+                    self._finish(summary, report, log, item, skipped)
+                    continue
                 log.started(item, WingetCommand.text(item))
                 if (path := log.item_log(item.seq)) is not None:
                     summary.item_logs[item.seq] = path
-                if cancel.is_cancelled:
-                    summary.cancelled = True
-                    self._finish(summary, report, log, item, self._skipped(item))
-                    continue
                 if item.decision.blocked:
                     self._finish(summary, report, log, item, self._unrunnable(item))
                     continue
-                report(Progress(item.seq, ItemStatus.RUNNING))
-                result, session = self._run_one(
-                    item, session, summary=summary, progress=report, log=log, cancel=cancel
-                )
+                result = self._run_item(item, state, summary=summary, report=report, log=log,
+                                        cancel=cancel, lost=lost)  # fmt: skip
+                state.waiting.discard(item.seq)
                 self._finish(summary, report, log, item, result)
         finally:
-            if broker.session is not None:
-                broker.session.close()
+            for opened_session in state.sessions:
+                opened_session.close()
             log.end(summary)
         return summary
 
@@ -128,29 +183,170 @@ class Executor:
 
     # Internals
 
+    def _run_item(  # noqa: PLR0913 - the parts of one run
+        self,
+        item: PlanItem,
+        state: RunBroker,
+        *,
+        summary: RunSummary,
+        report: ProgressSink,
+        log: RunJournal,
+        cancel: CancelToken,
+        lost: BrokerLost | None,
+    ) -> ItemResult:
+        """Run one item, deciding first what to do if the broker stopped before it."""
+        while True:
+            if state.lost is not None and item.seq in state.waiting:
+                self._recover(state, item, summary=summary, lost=lost)
+                if state.stopped:
+                    return self._stopped(item)
+            if (held := self._wait(item, report, cancel)) is not None:
+                return held
+            report(Progress(item.seq, ItemStatus.RUNNING))
+            try:
+                result = self._busy_retries(item, state, summary=summary, report=report, log=log,
+                                            cancel=cancel)  # fmt: skip
+            except BrokerLostError as err:
+                logger.warning("Broker stopped on item %d: %s", item.seq, err)
+                state.session = None
+                state.lost = BrokerProblem(DisplayText.clean(str(err)))
+                if err.started:
+                    summary.warnings.append(f"Broker stopped during item {item.seq} ({err}).")
+                    return self._failed(item, err)
+                continue
+            return result
+
+    def _busy_retries(  # noqa: PLR0913 - the parts of one run
+        self,
+        item: PlanItem,
+        state: RunBroker,
+        *,
+        summary: RunSummary,
+        report: ProgressSink,
+        log: RunJournal,
+        cancel: CancelToken,
+    ) -> ItemResult:
+        """Run one item; if Windows Installer was busy (1618, nothing ran), wait and retry.
+
+        The broker runs each item once, so a brokered item is not retried; its
+        result says to run it again.
+        """
+        for attempt in range(BUSY_RETRIES + 1):
+            result = self._run_one(item, state, summary=summary, progress=report, log=log,
+                                   cancel=cancel)  # fmt: skip
+            if not self._busy(result):
+                return result
+            if item.seq in summary.brokered:
+                return replace(result, message=result.message + BUSY_BROKERED)
+            if attempt == BUSY_RETRIES or cancel.is_cancelled:
+                return result
+            report(Progress(item.seq, ItemStatus.RUNNING, output=RETRYING))
+            if (held := self._wait(item, report, cancel)) is not None:
+                return held
+        return result
+
+    @staticmethod
+    def _busy(result: ItemResult) -> bool:
+        """True when Windows Installer refused to start because another installation ran."""
+        return result.status is ItemStatus.FAILED and result.exit_code == BUSY_CODE
+
+    def _wait(self, item: PlanItem, report: ProgressSink, cancel: CancelToken) -> ItemResult | None:
+        """Wait while Windows Installer is busy; a result when the item will not run."""
+        if self._gate is None:
+            return None
+        polls = 0
+        while (holder := self._gate.busy()) is not None:
+            if polls % WAIT_NOTE_EVERY == 0:
+                note = WAITING.format(holder=holder)
+                report(Progress(item.seq, ItemStatus.RUNNING, note, output=note))
+            if cancel.take_skip():
+                return ItemResult(item.seq, ItemStatus.SKIPPED, message=WAIT_SKIPPED)
+            if cancel.is_cancelled:
+                return self._skipped(item)
+            self._sleep(POLL_SECONDS)
+            polls += 1
+        return None
+
     def _run_one(  # noqa: PLR0913 - the parts of one run
         self,
         item: PlanItem,
-        session: BrokerSession | None,
+        state: RunBroker,
         *,
         summary: RunSummary,
         progress: ProgressSink,
         log: RunJournal,
         cancel: CancelToken,
-    ) -> tuple[ItemResult, BrokerSession | None]:
-        """Run one item and return its result and the session to keep using."""
+    ) -> ItemResult:
+        """Run one item through the broker when it holds the item, else through the runner.
+
+        Raises:
+            BrokerLostError: If the broker stopped; the caller decides what follows.
+        """
+        session = state.session
         try:
             if session is not None and item.decision.is_admin and session.accepts(item.seq):
-                return session.run(item.seq, progress, cancel), session
+                result = session.run(item.seq, progress, cancel)
+                summary.brokered.add(item.seq)
+                if result.installer_log is not None:
+                    kept = log.keep_installer_log(item.seq, result.installer_log)
+                    result = replace(result, installer_log=kept)
+                return result
             path = log.installer_log(item.seq)
-            return self._runner.run(item, progress, path, cancel), session
+            return self._runner.run(item, progress, path, cancel)
+        except BrokerLostError:
+            raise
         except BrokerError as err:
             logger.warning("Broker failed on item %d: %s", item.seq, err)
-            summary.warnings.append(f"Broker stopped ({err}); later admin items prompt one by one.")
-            return self._failed(item, err), None
+            raise BrokerLostError(str(err), started=True) from err
         except AppError as err:
             logger.warning("Item %d failed: %s", item.seq, err)
-            return self._failed(item, err), session
+            return self._failed(item, err)
+
+    def _recover(
+        self,
+        state: RunBroker,
+        item: PlanItem,
+        *,
+        summary: RunSummary,
+        lost: BrokerLost | None,
+    ) -> None:
+        """Ask what to do now that the broker stopped, and do it; ask again if a restart fails."""
+        problem = state.lost
+        while problem is not None:
+            choice = lost(problem, len(state.waiting)) if lost is not None else BrokerRecovery.STOP
+            logger.warning("Broker stopped (%s); the user chose %s", problem.reason, choice)
+            if choice is BrokerRecovery.STOP:
+                summary.warnings.append(f"Broker stopped ({problem.reason}); the run was stopped.")
+                state.stopped = True
+                break
+            if choice is BrokerRecovery.ONE_BY_ONE:
+                summary.warnings.append(
+                    f"Broker stopped ({problem.reason}); later admin items prompted one by one."
+                )
+                state.waiting.clear()
+                break
+            problem = self._restart(state, item, summary)
+        state.lost = None
+
+    def _restart(
+        self, state: RunBroker, item: PlanItem, summary: RunSummary
+    ) -> BrokerProblem | None:
+        """Start the broker again for the admin items that have not run; the problem if it fails."""
+        if self._broker is None:
+            return BrokerProblem("the broker cannot start again")
+        waiting = [i for i in summary.plan.admin_items if i.seq in state.waiting]
+        try:
+            session = self._broker.open(waiting)
+        except BrokerError as err:
+            logger.warning("Broker restart failed: %s", err)
+            return BrokerProblem(DisplayText.clean(str(err)))
+        state.sessions.append(session)
+        state.session = session
+        state.waiting = {i.seq for i in waiting if session.accepts(i.seq)}
+        if item.seq not in state.waiting:
+            return BrokerProblem("the restarted broker did not accept the next item")
+        summary.warnings.append("Broker restarted for the admin items that had not run.")
+        return None
 
     @staticmethod
     def _journaled(progress: ProgressSink, log: RunJournal) -> ProgressSink:
@@ -182,6 +378,11 @@ class Executor:
     def _skipped(item: PlanItem) -> ItemResult:
         """Result for an item the user cancelled before it started."""
         return ItemResult(item.seq, ItemStatus.SKIPPED, message="cancelled before start")
+
+    @staticmethod
+    def _stopped(item: PlanItem) -> ItemResult:
+        """Result for an item not run because the run stopped when the broker did."""
+        return ItemResult(item.seq, ItemStatus.SKIPPED, message=STOPPED)
 
     @staticmethod
     def _unrunnable(item: PlanItem) -> ItemResult:

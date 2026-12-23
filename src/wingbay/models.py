@@ -460,6 +460,8 @@ class RunSummary:
     transcript: list[str] = field(default_factory=list)
     # Unpins that ran before the plan and pins that ran after it, in run order.
     pin_results: list[PinStepResult] = field(default_factory=list[PinStepResult])
+    # Plan items that ran through the broker.
+    brokered: set[int] = field(default_factory=set[int])
 
     def record(self, result: ItemResult) -> None:
         """Store the result for an item of the plan."""
@@ -522,6 +524,8 @@ class ExitCodes:
     REBOOT_FAILED: Final = 0x8A15010A
     # Installer exit codes are small; larger values read better as HRESULTs.
     HEX_ABOVE: Final = 0xFFFF
+    # Unsigned values from here up are small negative exit codes, not HRESULTs.
+    SMALL_NEGATIVE: Final = 0xFFFF0000
     NAMES: Final = {
         0x8A150010: "no applicable installer",
         0x8A150014: "package not found",
@@ -534,8 +538,10 @@ class ExitCodes:
         0x8A15010B: "restart required to finish",
         0x8A15010C: "cancelled by the user",
         0x8A15010F: "installer blocked by policy",
+        0x8A150030: "uninstall failed",
         1602: "cancelled by the user",
         1618: "another installation is in progress",
+        1730: "needs administrator rights",
         1641: "restart started",
         3010: "restart required to finish",
     }
@@ -555,7 +561,8 @@ class ExitCodes:
         0x8A15010F: "A policy blocks this installer.",
         1602: "The installer was cancelled.",
         1603: "The installer hit a fatal error; WinGet's log has the installer's own messages.",
-        1618: "Another installation is running; wait for it to finish and retry.",
+        1618: "Another installation was running, so this one did not start; nothing changed.",
+        1730: "Removing it needs administrator rights.",
         1641: "The installer started a restart.",
         3010: "The change succeeded and finishes after a restart.",
     }
@@ -585,5 +592,8 @@ class ExitCodes:
         """Return a short description such as ``0x8A15002B (no applicable upgrade)``."""
         value = cls.unsigned(code)
         text = f"0x{value:08X}" if value > cls.HEX_ABOVE else str(value)
+        if value >= cls.SMALL_NEGATIVE:
+            # A small negative exit code, such as -5, read as unsigned (0xFFFFFFFB).
+            text = f"{value - 2**32} (0x{value:08X})"
         name = cls.NAMES.get(value)
         return text if name is None else f"{text} ({name})"

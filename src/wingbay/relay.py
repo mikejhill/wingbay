@@ -10,10 +10,12 @@ heartbeat naming the installer processes while a phase is silent.
 from __future__ import annotations
 
 import ctypes
+import glob
 import locale
 import os
 import re
 import sys
+import tempfile
 import time
 from collections import deque
 from collections.abc import Callable, Sequence
@@ -456,6 +458,102 @@ class ItemRelay:
             self.emit(line)
 
 
+class InstallerLog:
+    """Why an installer failed, read from its own log (Inno Setup and Windows Installer)."""
+
+    # Read at most this much of the end of the log; the reason is near the end.
+    TAIL_BYTES: Final = 256 * 1024
+    INNO_BOX: Final = re.compile(r"Defaulting to \w+ for suppressed message box[^:]*:\s*(.*)")
+    INNO_PROCESS: Final = re.compile(r"^\s*(\S.*?\(PID \d+\))\s*$")
+    INNO_USERS: Final = re.compile(r"The following process\(es\) use (.+?):\s*$")
+    MSI_ERROR: Final = re.compile(r"(?:Product: .*? -- )?(Error \d{4}\.\s*.+)")
+    MSI_IN_USE: Final = re.compile(
+        r"RESTART MANAGER: Detected that application with id (\d+), friendly name '([^']+)'"
+    )
+
+    @staticmethod
+    def find(package_id: str, since: float, folder: Path | None = None) -> str | None:
+        """The installer log WinGet wrote for ``package_id`` since ``since``, newest first.
+
+        Without a log path of its own, WinGet has the installer write to
+        ``WinGet/defaultState/<id>.<version>-<time>.log`` in the temporary folder.
+        """
+        root = folder or Path(tempfile.gettempdir()) / "WinGet" / "defaultState"
+        try:
+            logs = [
+                (entry.stat().st_mtime, entry)
+                for entry in root.glob(f"{glob.escape(package_id)}.*.log")
+                if entry.is_file()
+            ]
+        except OSError:
+            return None
+        recent = [(mtime, entry) for mtime, entry in logs if mtime >= since - 1]
+        return str(max(recent)[1]) if recent else None
+
+    @classmethod
+    def reason(cls, path: str | None) -> str | None:
+        """The installer's own reason for failing, or None when its log does not say."""
+        if path is None:
+            return None
+        lines = cls._lines(Path(path))
+        return cls._inno(lines) or cls._msi(lines)
+
+    @classmethod
+    def _lines(cls, path: Path) -> list[str]:
+        try:
+            with path.open("rb") as file:
+                size = file.seek(0, 2)
+                file.seek(max(0, size - cls.TAIL_BYTES))
+                data = file.read()
+        except OSError:
+            return []
+        if data.startswith(b"\xff\xfe") or data[1:2] == b"\x00":
+            text = data.decode("utf-16-le", errors="replace")
+        else:
+            text = data.decode("utf-8-sig", errors="replace")
+        return text.splitlines()
+
+    @classmethod
+    def _inno(cls, lines: list[str]) -> str | None:
+        """Inno Setup logs the text of each message box that /SUPPRESSMSGBOXES answered."""
+        for index in range(len(lines) - 1, -1, -1):
+            if (match := cls.INNO_BOX.search(lines[index])) is None:
+                continue
+            body = [match.group(1), *cls._continued(lines[index + 1 :])]
+            users = next((m.group(1) for line in body if (m := cls.INNO_USERS.search(line))), None)
+            processes = [m.group(1) for line in body if (m := cls.INNO_PROCESS.match(line))]
+            if users is not None and processes:
+                return f"programs using {users} must close first: {', '.join(processes)}"
+            return DisplayText.clean(" ".join(part.strip() for part in body if part.strip()))
+        return None
+
+    @staticmethod
+    def _continued(lines: list[str]) -> list[str]:
+        """The indented lines that continue one Inno log entry."""
+        body: list[str] = []
+        for line in lines:
+            if line[:1] not in {" ", "\t"} and line.strip():
+                break
+            body.append(line)
+        return body
+
+    @classmethod
+    def _msi(cls, lines: list[str]) -> str | None:
+        """Windows Installer logs numbered errors and what Restart Manager found in use."""
+        in_use = list(
+            dict.fromkeys(m.group(2) for line in lines if (m := cls.MSI_IN_USE.search(line)))
+        )
+        error = next(
+            (m.group(1) for line in reversed(lines) if (m := cls.MSI_ERROR.search(line))), None
+        )
+        parts = []
+        if error is not None:
+            parts.append(DisplayText.clean(error, limit=300))
+        if in_use:
+            parts.append(f"files in use by {', '.join(in_use)}")
+        return "; ".join(parts) or None
+
+
 class RunOutcome:
     """Map winget's exit code, and the installer's when it printed one, to a result."""
 
@@ -484,7 +582,9 @@ class RunOutcome:
         installer = RunOutcome.installer_code(lines)
         message = f"winget exited with {ExitCodes.describe(code)}"
         if installer is not None:
-            message += f"; installer exit code {installer}"
+            message += f"; installer exit code {ExitCodes.describe(installer)}"
+        if (reason := InstallerLog.reason(installer_log)) is not None:
+            message += f"; the installer says: {reason}"
         return ItemResult(
             seq,
             ItemStatus.FAILED,
@@ -498,8 +598,11 @@ class RunOutcome:
 
     @staticmethod
     def installer_code(lines: Sequence[str]) -> int | None:
-        """The installer's own exit code, when winget printed it."""
+        """The installer's or uninstaller's own exit code, when winget printed it."""
         for line in reversed(lines):
-            if "installer" in line.lower() and (match := INSTALLER_EXIT.search(line)):
+            low = line.lower()
+            if ("installer" in low or "uninstall" in low) and (
+                match := INSTALLER_EXIT.search(line)
+            ):
                 return int(match.group(1))
         return None
