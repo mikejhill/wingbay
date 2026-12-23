@@ -32,6 +32,7 @@ from wingbay.backend.fake import (
     FakeBrokerGateway,
     FakeCatalog,
     FakeEntry,
+    FakeManifests,
     FakePins,
     FakeRunner,
     FakeSettingsProbe,
@@ -47,6 +48,8 @@ from wingbay.core.service import PackageService
 from wingbay.exceptions import AppError, ConfigurationError
 from wingbay.models import (
     Action,
+    CatalogEntry,
+    Dependency,
     DisplayText,
     InstallerFacts,
     ItemResult,
@@ -2489,3 +2492,39 @@ def test_ux_35_problems_are_logged(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING, logger="wingbay.tui.app"):
         app.notify("Cannot read packages", severity="error")
     assert "Cannot read packages" in caplog.text
+
+
+# UX-36
+
+
+async def test_ux_36_review_shows_dependencies_as_their_own_steps() -> None:
+    rig = Rig()
+    parents = upgradable_ids(rig.world)
+    parent = rig.world.installed[parents[0]].package
+    dependency = next(
+        e.package for k, e in rig.world.catalog.items() if k not in rig.world.installed
+    )
+    entries = [CatalogEntry(p, p, None, "winget") for p in parents[1:]]
+    entries += [
+        CatalogEntry(parent.id, parent.name, None, "winget", (Dependency(dependency.id),)),
+        CatalogEntry(dependency.id, dependency.name, dependency.available_version, "winget"),
+    ]
+    rig.service.dependency_reader = FakeManifests(entries)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        review = await open_review(pilot, "a", "u")
+        steps = {i.package.id: i for i in review.proposal.plan.items}
+        added, needing = steps[dependency.id], steps[parent.id]
+        assert added.seq < needing.seq
+        assert needing.needs == (added.seq,)
+        table = review.query_one("#plan", DataTable)
+        why = {
+            str(table.get_row_at(r)[2]): str(table.get_row_at(r)[5]) for r in range(table.row_count)
+        }
+        assert f"needed by {parent.name}".lower() in why[dependency.name].lower()
+        assert f"needs {dependency.name.lower()} first" in why[parent.name].lower()
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        summary = summary_of(rig.app)
+        assert summary.results[added.seq].status is ItemStatus.SUCCEEDED
+        assert rig.world.installed[dependency.id].package.is_installed

@@ -347,15 +347,38 @@ class WinGetSession {
     <#
     .SYNOPSIS
     Return elevation facts for packages read by the last list or search.
+
+    .DESCRIPTION
+    An install of a package no search found, such as a dependency (ADR-0022),
+    is looked up by its exact id in the pre-indexed sources first.
     #>
     [object[]] Facts([string]$action, [string[]]$ids) {
         $rows = [System.Collections.Generic.List[object]]::new()
         $cache = if ($action -eq 'install') { $this._Found } else { $this._Installed }
         foreach ($id in $ids) {
+            if ($action -eq 'install' -and -not $cache.ContainsKey($id)) { $this.FindExact($id) }
             if (-not $cache.ContainsKey($id)) { continue }
             $rows.Add($this.FactsOf($action, $this.Com($cache[$id])))
         }
         return $rows.ToArray()
+    }
+
+    <#
+    .SYNOPSIS
+    Add the package with exactly this id to the search results, if a
+    pre-indexed source has it.
+    #>
+    [void] FindExact([string]$id) {
+        foreach ($source in @(Get-WinGetSource)) {
+            if ([string]$source.Type -eq $script:RestSourceType) { continue }
+            $found = @(Find-WinGetPackage -Id $id -MatchOption Equals -Source ([string]$source.Name))
+            foreach ($wrapper in $found) {
+                if ([string]$this.Com($wrapper).Id -eq $id) {
+                    $this._Found[$id] = $wrapper
+                    return
+                }
+            }
+        }
     }
 
     <#

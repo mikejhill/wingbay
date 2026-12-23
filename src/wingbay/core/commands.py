@@ -41,8 +41,13 @@ class WingetCommand:
 
     @classmethod
     def arguments(cls, item: PlanItem) -> list[str]:
-        """Return the command for a plan item as a list of arguments."""
-        return cls.build(item.action, item.package, item.target_version, item.scope)
+        """Return the command for a plan item as a list of arguments.
+
+        An item whose dependencies earlier steps install skips them, so WinGet
+        does not install them again as the user (ADR-0022).
+        """
+        args = cls.build(item.action, item.package, item.target_version, item.scope)
+        return [*args, "--skip-dependencies"] if item.skip_dependencies else args
 
     @classmethod
     def run_arguments(cls, item: PlanItem, log: str | None = None) -> list[str]:

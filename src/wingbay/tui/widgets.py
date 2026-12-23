@@ -337,6 +337,14 @@ class LiveLog(RichLog):
     def add(self, line: str) -> None:
         """Add ``line``, and show it unless the user has scrolled up."""
         self.write(line, scroll_end=self.following)
+        if self.following:
+            # A busy app can lay the line out after write's own scroll ran; end again then.
+            self.call_after_refresh(self._end_if_following)
+
+    def _end_if_following(self) -> None:
+        """Scroll to the end, unless the user scrolled up meanwhile."""
+        if self.following:
+            self.scroll_end(animate=False)
 
     @override
     def watch_scroll_y(self, old_value: float, new_value: float) -> None:

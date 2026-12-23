@@ -274,7 +274,7 @@ class ReviewScreen(Screen[Proposal | None]):
             name,
             DisplayText.cell(item.target_version),
             labels.ROUTES[route],
-            labels.sentence(str(item.decision.reason)),
+            labels.sentence(item.why),
         )
 
     def _highlighted(self) -> ReviewRow | None:

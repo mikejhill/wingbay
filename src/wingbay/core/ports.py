@@ -10,6 +10,7 @@ from typing import Protocol
 from wingbay.core.pins import Pin, PinKind, PinOutcome
 from wingbay.models import (
     Action,
+    CatalogEntry,
     InstallerFacts,
     ItemResult,
     ItemStatus,
@@ -69,6 +70,15 @@ class PackageCatalog(Protocol):
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:
         """Return elevation facts for ``packages``, keyed by package id."""
+
+
+class DependencyReader(Protocol):
+    """Read a package's dependencies from its manifest (ADR-0022)."""
+
+    def read(
+        self, package_id: str, version: str | None = None, source: str | None = None
+    ) -> CatalogEntry | None:
+        """What the catalog says about one version, or None when it cannot be read."""
 
 
 class PackageRunner(Protocol):

@@ -18,6 +18,7 @@ from wingbay.core.ports import BrokerState, CancelToken, Progress, ProgressSink,
 from wingbay.exceptions import BrokerError, BrokerLostError, CatalogError, PinError
 from wingbay.models import (
     Action,
+    CatalogEntry,
     ElevationRequirement,
     InstallerFacts,
     InstallerScope,
@@ -496,3 +497,21 @@ class MemoryHistory:
     def entries(self) -> list[HistoryEntry]:
         """Return every entry, oldest first."""
         return list(self.saved)
+
+
+class FakeManifests:
+    """DependencyReader over fixed manifests; ids it does not know cannot be read."""
+
+    def __init__(self, entries: Sequence[CatalogEntry] = ()) -> None:
+        self.entries = {entry.id.casefold(): entry for entry in entries}
+        self.reads: list[str] = []
+
+    def read(
+        self, package_id: str, version: str | None = None, source: str | None = None
+    ) -> CatalogEntry | None:
+        """The fixed entry for ``package_id``, with the asked version and source."""
+        self.reads.append(package_id)
+        entry = self.entries.get(package_id.casefold())
+        if entry is None:
+            return None
+        return replace(entry, version=version or entry.version, source=source or entry.source)
