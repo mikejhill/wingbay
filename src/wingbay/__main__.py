@@ -12,6 +12,8 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Final, override
 
+from wingbay import VERSION
+from wingbay.backend.install import Install, InstallKind, SelfUpgrade
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Location, Parser
 from wingbay.config import AcknowledgementFile, Settings, SettingsLoader, UiWriter
 from wingbay.core.ports import BrokerState
@@ -142,6 +144,7 @@ class Backends:
                 checks.append(Check("Microsoft.WinGet.Client", ok=False, detail=str(err)))
             checks.append(Backends.broker_check(installation.state()))
             checks.append(Backends.settings_check(service))
+            checks.append(Backends.commands_check(Install()))
             return checks
 
         broker_files = [
@@ -167,6 +170,18 @@ class Backends:
         }
         ok = state in {BrokerState.READY, BrokerState.NOT_INSTALLED, BrokerState.UNSUPPORTED}
         return Check("Broker", ok=ok, detail=details[state])
+
+    @staticmethod
+    def commands_check(install: Install) -> Check:
+        """The doctor line for WinGBay's own commands: a warning, never a failure (ADR-0020)."""
+        problems = install.problems()
+        if problems:
+            return Check("WinGBay Commands", ok=True, detail=" ".join(problems), warn=True)
+        if install.kind is not InstallKind.UV:
+            return Check(
+                "WinGBay Commands", ok=True, detail=f"Not Checked (a {install.kind.value} install)"
+            )
+        return Check("WinGBay Commands", ok=True, detail="Intact")
 
     @staticmethod
     def settings_check(service: PackageService) -> Check:
@@ -245,6 +260,7 @@ class Application:
                 broker_admin=backend.broker_admin,
                 doctor=backend.doctor,
                 locations=lambda: cls._locations(paths, settings, backend),
+                self_upgrade=cls._upgrade_self,
             )
             return cli.run(args)
         except KeyboardInterrupt:
@@ -252,6 +268,12 @@ class Application:
             return ExitCode.INTERRUPTED
         finally:
             backend.close()
+
+    @staticmethod
+    def _upgrade_self() -> tuple[list[str], bool]:
+        """Start ``wgb self-upgrade`` (ADR-0020)."""
+        result = SelfUpgrade(Install(), VERSION).run()
+        return result.lines, result.ok
 
     @staticmethod
     def _locations(paths: AppPaths, settings: Settings, backend: Backend) -> list[Location]:
@@ -269,6 +291,12 @@ class Application:
         return locations + backend.locations
 
     @staticmethod
+    def _notices(settings: Settings, backend: Backend) -> list[str]:
+        """Startup popups: settings warnings, then broken WinGBay commands (ADR-0020)."""
+        groups = [settings.warnings, [] if backend.demo else Install().problems()]
+        return ["\n".join(group) for group in groups if group]
+
+    @staticmethod
     def _tui(backend: Backend, settings: Settings, config_file: Path) -> int:
         """Run the interactive view; preferences set there go to ``config_file``."""
         from wingbay.tui.app import WingbayApp  # noqa: PLC0415 - Textual loads only for the TUI
@@ -280,7 +308,7 @@ class Application:
             default_type=settings.default_type,
             save_setting=lambda key, value: UiWriter.save(key, value, config_file),
             release=backend.close,
-            notices=settings.warnings,
+            notices=Application._notices(settings, backend),
         )
         app.run()
         return app.return_code or ExitCode.OK

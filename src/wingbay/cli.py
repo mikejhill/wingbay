@@ -226,6 +226,13 @@ class Parser:
         )
         history.add_argument("--json", action="store_true", help="Print JSON lines.")
 
+        Parser._titled(
+            command(
+                "self-upgrade",
+                "Upgrade WinGBay itself, once every WinGBay window has closed.",
+            )
+        )
+
         config = Parser._titled(command("config", "Show where WinGBay keeps its files."))
         config.add_argument("action", choices=["path"], help="Print the file locations.")
         config.add_argument("--json", action="store_true", help="Print JSON.")
@@ -276,8 +283,10 @@ class Cli:
         err: TextIO | None = None,
         stdin: TextIO | None = None,
         locations: Callable[[], list[Location]] | None = None,
+        self_upgrade: Callable[[], tuple[list[str], bool]] | None = None,
     ) -> None:
         self._service = service
+        self._self_upgrade = self_upgrade
         self._locations = locations
         self._broker_admin = broker_admin
         self._doctor = doctor
@@ -297,6 +306,7 @@ class Cli:
             "doctor": lambda _: self._check(),
             "history": self._history,
             "config": self._config,
+            "self-upgrade": lambda _: self._upgrade_self(),
         }
         command = commands.get(args.command)
         if command is None:
@@ -328,7 +338,9 @@ class Cli:
         action = Action(args.command)
         requests = self._requests(action, args)
         if not requests:
-            self._say("Nothing to do.")
+            hint = " To upgrade WinGBay itself, run: wgb self-upgrade"
+            hint = hint if action is Action.UPGRADE else ""
+            self._say(f"Nothing to do.{hint}")
             return ExitCode.OK
         proposal = self._service.propose(requests)
         overrides = {item.package.id: Route.USER for item in proposal.plan.needs_choice}
@@ -358,6 +370,15 @@ class Cli:
             self._broker_admin.uninstall()
         self._say(f"{labels.CLI_BROKER}: {CliText.value(self._broker_admin.state())}")
         return ExitCode.OK
+
+    def _upgrade_self(self) -> ExitCode:
+        if self._self_upgrade is None:
+            self._say("This copy of WinGBay cannot upgrade itself.", error=True)
+            return ExitCode.ERROR
+        lines, ok = self._self_upgrade()
+        for line in lines:
+            self._say(line, error=not ok)
+        return ExitCode.OK if ok else ExitCode.ERROR
 
     def _history(self, args: argparse.Namespace) -> ExitCode:
         text = " ".join(args.filter)

@@ -2386,6 +2386,22 @@ async def test_ux_35_problems_wait_in_order_and_never_stack() -> None:
         assert popups_of(rig.app) == []
 
 
+async def test_ux_35_each_startup_notice_is_its_own_problem() -> None:
+    rig = Rig()
+    notices = ["theme must be one of", "The wgb command is missing from the bin folder."]
+    app = WingbayApp(rig.service, demo=True, notices=notices)
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        assert popups_of(app) == ["theme must be one of"]
+        assert [problem.message for problem in app.problems] == notices
+        await pilot.press("escape")
+        await pilot.pause()
+        assert popups_of(app) == [notices[1]], (
+            "a broken command is not hidden by a settings warning"
+        )
+
+
 async def test_ux_35_repeats_count_up_instead_of_stacking() -> None:
     rig = Rig()
 

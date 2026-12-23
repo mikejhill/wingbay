@@ -81,7 +81,7 @@ class WingbayApp(App[int]):
             default_type: The Type filter to start with, as the settings file names it.
             save_setting: Remembers a ``[ui]`` setting by key; None keeps it for this run only.
             release: Ends background reads when the app closes, so quitting never waits.
-            notices: Warnings to show once the app starts.
+            notices: Warnings to show once the app starts, one popup each.
         """
         super().__init__()
         self.service = service
@@ -105,9 +105,8 @@ class WingbayApp(App[int]):
         if self.demo:
             self.sub_title = messages.DEMO_SUBTITLE
         self.push_screen(MainScreen(TypeFilter(self._default_type)))
-        if self._notices:
-            text = "\n".join(self._notices)
-            self.notify(text, severity="warning", markup=False)
+        for notice in self._notices:
+            self.notify(notice, severity="warning", markup=False)
 
     def on_unmount(self) -> None:
         """End background reads; Python waits for their threads before it exits."""
