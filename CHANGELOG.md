@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/mikejhill/wingbay/compare/v0.12.0...v0.12.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* keep the broker for the whole run ([#63](https://github.com/mikejhill/wingbay/issues/63)) ([826c3a5](https://github.com/mikejhill/wingbay/commit/826c3a579b98b7404a41ebd9d9ff1806d115c420))
+
 ## [0.12.0](https://github.com/mikejhill/wingbay/compare/v0.11.1...v0.12.0) (2026-12-23)
 
 
