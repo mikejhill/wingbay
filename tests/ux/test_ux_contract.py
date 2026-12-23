@@ -60,7 +60,7 @@ from wingbay.models import (
 )
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import GridState, TypeFilter
-from wingbay.tui.screens.broker import BrokerDialog
+from wingbay.tui.screens.broker import BrokerDialog, BrokerLostDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.details import DetailsDialog
 from wingbay.tui.screens.help import GLOBAL, KEYS, HelpScreen
@@ -998,6 +998,47 @@ async def test_ux_14_broker_fallback_is_announced() -> None:
         warning = rig.app.screen.query_one("#summary-warnings", Static)
         assert warning.display
         assert "prompt one by one" in str(warning.render())
+
+
+async def test_ux_14_a_broker_that_stops_mid_run_asks_and_can_restart() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        review = await open_review(pilot, "a", "u")
+        admin = [item.seq for item in review.proposal.plan.admin_items]
+        assert len(admin) >= 2
+        rig.gateway.lose_before = {admin[1]}
+        await pilot.press("enter")
+        await wait_for(
+            pilot, lambda: isinstance(rig.app.screen, BrokerLostDialog), then_settle=False
+        )
+        reason = static_text(rig.app, "#broker-reason")
+        assert "idle timeout" in reason
+        assert "had not started" in reason
+        await pilot.press("r")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        summary = summary_of(rig.app)
+        assert admin[1] in summary.brokered, "it ran through the restarted broker"
+        assert rig.gateway.prompts == 2, "one more UAC prompt for the restart"
+        assert "Broker restarted" in static_text(rig.app, "#summary-warnings")
+
+
+async def test_ux_14_escape_on_a_stopped_broker_stops_the_run() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        review = await open_review(pilot, "a", "u")
+        admin = [item.seq for item in review.proposal.plan.admin_items]
+        rig.gateway.lose_before = {admin[0]}
+        await pilot.press("enter")
+        await wait_for(
+            pilot, lambda: isinstance(rig.app.screen, BrokerLostDialog), then_settle=False
+        )
+        await pilot.press("escape")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        summary = summary_of(rig.app)
+        assert summary.results[admin[0]].status is ItemStatus.SKIPPED
+        assert "the run was stopped" in static_text(rig.app, "#summary-warnings")
 
 
 async def test_ux_14_an_outdated_broker_is_never_called_ready() -> None:

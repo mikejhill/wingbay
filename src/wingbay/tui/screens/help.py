@@ -47,6 +47,7 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
     ],
     "RunScreen": [
         ("c", "Stop after the current item; installers are never killed"),
+        ("s", "Skip a step that waits for another installation to finish"),
         ("Ctrl+C", "End the current WinGet command and skip the rest"),
         ("l", "Show or hide the log"),
         ("m", "Maximize or restore the log; Escape also restores it"),

@@ -151,3 +151,60 @@ Describe 'BrokerSession output streaming' {
         @($output[0].Keys) | Sort-Object | Should -Be @('data', 'seq', 'type')
     }
 }
+
+Describe 'BrokerSession waiting for the parent' {
+    BeforeAll {
+        # A clock that jumps ten minutes on each reading; after three, the parent "exits".
+        class StepClock {
+            [int]$Reads = 0
+            [System.DateTime]$Time = [System.DateTime]::UtcNow
+            [object]$Guard
+
+            StepClock([object]$guard) {
+                $this.Guard = $guard
+            }
+
+            [System.DateTime] Now() {
+                $this.Reads++
+                if ($this.Reads -gt 3) { $this.Guard.Parent = $null }
+                $this.Time = $this.Time.AddMinutes(10)
+                return $this.Time
+            }
+        }
+    }
+
+    BeforeEach {
+        $session = [BrokerSession]::new($false)
+        # An asynchronous pipe nobody writes to: the read never completes.
+        $name = "wingbay-test-$([guid]::NewGuid())"
+        $script:Server = [System.IO.Pipes.NamedPipeServerStream]::new($name, 'Out', 1, 'Byte', 'Asynchronous')
+        $client = [System.IO.Pipes.NamedPipeClientStream]::new('.', $name, 'In', 'Asynchronous')
+        $connected = $script:Server.WaitForConnectionAsync()
+        $client.Connect(5000)
+        $connected.Wait()
+        $session._Reader = [System.IO.StreamReader]::new($client)
+        $session._Guard.Parent = [System.Diagnostics.Process]::GetCurrentProcess()
+        $session._Clock = [StepClock]::new($session._Guard)
+    }
+
+    AfterEach {
+        $session._Reader.Dispose()
+        $script:Server.Dispose()
+    }
+
+    It 'refuses a plan that does not arrive in time' {
+        { $session._ReadLine([BrokerRules]::PlanSeconds) } | Should -Throw '*idle timeout*'
+    }
+
+    It 'waits for the next run request without a limit until the parent exits' {
+        # A parent that has already exited; the wait ends on its first check.
+        $info = [System.Diagnostics.ProcessStartInfo]::new($env:ComSpec, '/c exit')
+        $info.CreateNoWindow = $true
+        $info.UseShellExecute = $false
+        $parent = [System.Diagnostics.Process]::Start($info)
+        $parent.WaitForExit()
+        $session._Guard.Parent = $parent
+        { $session._ReadLine(0) } | Should -Throw '*parent exited*'
+        $session._Clock.Reads | Should -Be 0 -Because 'no limit means the clock is never read'
+    }
+}

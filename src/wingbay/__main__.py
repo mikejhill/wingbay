@@ -14,6 +14,7 @@ from typing import Final, override
 
 from wingbay import VERSION
 from wingbay.backend.install import Install, InstallKind, SelfUpgrade
+from wingbay.backend.msi import WindowsInstallerGate
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Location, Parser
 from wingbay.config import AcknowledgementFile, Settings, SettingsLoader, UiWriter
 from wingbay.core.ports import BrokerState
@@ -124,6 +125,7 @@ class Backends:
             settings_probe=WingetSettingsProbe(),
             acknowledgements=AcknowledgementFile(paths.acknowledged_file),
             history_store=HistoryFile(paths.history_file, settings.history_keep),
+            installer_gate=WindowsInstallerGate(),
         )
         admin = BrokerAdmin(installation.state, installation.install, installation.uninstall)
 

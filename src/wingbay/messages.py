@@ -33,6 +33,14 @@ INTERRUPTED: Final = "Interrupting the run. Press Ctrl+C again to quit."
 # The broker cannot run the plan's admin steps.
 BROKER_PROBLEM: Final = "The broker cannot run the administrator steps: {reason}."
 BROKER_WITHOUT: Final = "Without it, expect {prompts}, one for each step."
+BROKER_LOST: Final = (
+    "The broker stopped during the run: {reason}. The next administrator step had not started."
+    " Administrator steps left: {steps}."
+)
+BROKER_LOST_CHOICES: Final = (
+    "Restart the broker with one UAC prompt, prompt for each step (an installer that cannot"
+    " ask for administrator rights may fail), or stop the run here."
+)
 
 # Risky WinGet settings (ADR-0018).
 RISK_ON: Final = "{name} is on. It lets programs {allows} ({flag})."

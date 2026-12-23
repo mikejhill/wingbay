@@ -33,11 +33,12 @@ from wingbay.elevation.protocol import (
     Rejected,
 )
 from wingbay.elevation.win32 import StartedProcess, Win32
-from wingbay.exceptions import BrokerError, ProtocolError
+from wingbay.exceptions import BrokerError, BrokerLostError, ProtocolError
 from wingbay.models import ItemResult, ItemStatus, PlanItem
 from wingbay.relay import (
     HEARTBEAT_SECONDS,
     DiagnosticTail,
+    InstallerLog,
     ItemRelay,
     ProcessTree,
     RunOutcome,
@@ -260,6 +261,7 @@ class BrokerPipeSession:
         progress(
             Progress(seq, ItemStatus.RUNNING, output="Running as administrator through the broker")
         )
+        began = time.time()
         relay = ItemRelay(
             seq,
             progress,
@@ -267,9 +269,14 @@ class BrokerPipeSession:
             heartbeat=self._settings.heartbeat,
             processes=self._broker_processes,
         )
-        self._channel.send(MessageParser.run_message(seq))
+        try:
+            self._channel.send(MessageParser.run_message(seq))
+        except BrokerError as err:
+            raise BrokerLostError(str(err), started=False) from err
+        started = False
         while True:
-            message = self._channel.receive(NO_TIMEOUT)
+            message = self._receive(started=started)
+            started = started or self._about(message, seq)
             if cancel is not None and cancel.is_interrupted and not isinstance(message, Outcome):
                 return replace(relay.interrupted(), message=LEFT_RUNNING)
             match message:
@@ -285,14 +292,34 @@ class BrokerPipeSession:
                         message.exit_code,
                         lines,
                         winget_log=relay.log_path,
+                        installer_log=InstallerLog.find(entry.id, began),
                         reboot=message.reboot_required,
                     )
                 case Failure(reason=reason):
+                    # The broker refuses or exits only between messages; before its first
+                    # message for this seq, the item had not started.
                     msg = f"Broker error: {reason}"
-                    raise BrokerError(msg)
+                    raise BrokerLostError(msg, started=started)
                 case _:
                     msg = f"Unexpected broker message while running seq {seq}"
                     raise ProtocolError(msg)
+
+    def _receive(self, *, started: bool) -> BrokerMessage:
+        """The next message; a closed pipe means the broker is lost."""
+        if self._channel is None:
+            msg = "The broker is not running"
+            raise BrokerLostError(msg, started=started)
+        try:
+            return self._channel.receive(NO_TIMEOUT)
+        except ProtocolError:
+            raise
+        except BrokerError as err:
+            raise BrokerLostError(str(err), started=started) from err
+
+    @staticmethod
+    def _about(message: BrokerMessage, seq: int) -> bool:
+        """True when the broker said something about ``seq``: it has started it."""
+        return isinstance(message, (OutputChunk, ProgressNote, Outcome)) and message.seq == seq
 
     def close(self) -> None:
         """Close the pipe so the broker exits, then release its handle."""

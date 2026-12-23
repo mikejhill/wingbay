@@ -103,6 +103,18 @@ class FileJournal:
         path = self._items.get(seq)
         return str(path) if path is not None else None
 
+    def keep_installer_log(self, seq: int, path: str) -> str:
+        """Copy an installer log into the run folder beside the item log; the copy's path."""
+        target = self.installer_log(seq)
+        if target is None:
+            return path
+        try:
+            shutil.copy2(path, target)
+        except OSError as err:
+            logger.warning("Cannot copy installer log %s: %s", path, err)
+            return path
+        return target
+
     def finished(self, item: PlanItem, result: ItemResult) -> None:
         """Write the result, what it means, and where WinGet's log is."""
         lines = ["", f"result: {result.status}"]

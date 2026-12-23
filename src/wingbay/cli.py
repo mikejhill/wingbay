@@ -16,7 +16,7 @@ from wingbay import VERSION, labels, messages
 from wingbay.core.commands import WingetCommand
 from wingbay.core.history import COLUMNS as HISTORY_COLUMNS
 from wingbay.core.planner import Request
-from wingbay.core.ports import BrokerState, CancelToken, Progress
+from wingbay.core.ports import BrokerProblem, BrokerRecovery, BrokerState, CancelToken, Progress
 from wingbay.core.selection import Selection
 from wingbay.core.service import PackageService, Proposal
 from wingbay.exceptions import AppError, ConfirmationRequiredError, PlanError
@@ -354,7 +354,9 @@ class Cli:
         if args.dry_run:
             return ExitCode.OK
         self._confirm(proposal, args)
-        summary = self._service.run_queue(proposal, self._progress(args.json), CancelToken())
+        summary = self._service.run_queue(
+            proposal, self._progress(args.json), CancelToken(), lost=self._broker_lost
+        )
         self._show_summary(summary, as_json=args.json)
         return ExitCode.OK if summary.all_succeeded else ExitCode.ITEMS_FAILED
 
@@ -477,6 +479,27 @@ class Cli:
             raise ConfirmationRequiredError(msg)
         if not self._service.acknowledge(proposal.risks):
             self._say(messages.RISK_NOT_SAVED, error=True)
+
+    def _broker_lost(self, problem: BrokerProblem, steps: int) -> BrokerRecovery:
+        """Ask what to do now that the broker stopped; without a terminal, stop the run."""
+        self._say(messages.BROKER_LOST.format(reason=problem.reason, steps=steps), error=True)
+        if not self._stdin.isatty():
+            self._say("Not a terminal, so the run stops here.", error=True)
+            return BrokerRecovery.STOP
+        self._say(messages.BROKER_LOST_CHOICES, error=True)
+        choices = {
+            "r": BrokerRecovery.RESTART,
+            "o": BrokerRecovery.ONE_BY_ONE,
+            "s": BrokerRecovery.STOP,
+        }
+        while True:
+            self._err.write("[r]estart the broker, prompt for each [o]ne, or [s]top? ")
+            self._err.flush()
+            line = self._stdin.readline()
+            if not line:
+                return BrokerRecovery.STOP
+            if (choice := choices.get(line.strip().lower()[:1])) is not None:
+                return choice
 
     def _progress(self, quiet: bool) -> Callable[[Progress], None]:  # noqa: FBT001
         """Return a progress sink that prints final item states."""
