@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/mikejhill/wingbay/compare/v0.11.1...v0.12.0) (2026-12-23)
+
+
+### Features
+
+* add self-upgrade and a launcher check ([#61](https://github.com/mikejhill/wingbay/issues/61)) ([f0df166](https://github.com/mikejhill/wingbay/commit/f0df16675680dab03c344d44b2d4e3057f62aeb4))
+
 ## [0.11.1](https://github.com/mikejhill/wingbay/compare/v0.11.0...v0.11.1) (2026-12-22)
 
 
