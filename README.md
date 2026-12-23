@@ -47,7 +47,7 @@ WinGBay is published on [PyPI](https://pypi.org/project/wingbay/).
    uv tool install wingbay
    ```
 
-   Upgrade later with `uv tool upgrade wingbay`. To try unreleased changes, install from the repository: `uv tool install git+https://github.com/mikejhill/wingbay`.
+   Upgrade later with `wgb self-upgrade`: it waits for every WinGBay window to close, upgrades, and reopens WinGBay. A uv upgrade run while WinGBay is open can leave a command missing; WinGBay reports that at startup and in `wingbay doctor`, and `uv tool install wingbay --force` repairs it with WinGBay closed. To try unreleased changes, install from the repository: `uv tool install git+https://github.com/mikejhill/wingbay`.
 
 2. Try it with synthetic packages. Nothing on the PC changes:
 
@@ -61,7 +61,7 @@ WinGBay is published on [PyPI](https://pypi.org/project/wingbay/).
    wingbay doctor
    ```
 
-   Each line starts with `ok` or `FAIL`. The broker line reports `not installed` until you add it; that is not a failure.
+   Each line starts with `OK`, `WARN`, or `FAIL`. The broker line reports `not installed` until you add it; that is not a failure.
 
 4. Start the interactive view:
 
@@ -126,7 +126,8 @@ Run `wingbay` with no command for the interactive view. Commands that change pac
 | `wingbay broker status` | Show whether the broker is `not installed`, `ready`, `hash mismatch`, or `unsupported on this system`. |
 | `wingbay broker install` | Install or update the broker (one UAC prompt). |
 | `wingbay broker uninstall` | Remove the broker (one UAC prompt). The audit log is kept. |
-| `wingbay doctor` | Check Windows PowerShell 5.1, the Microsoft.WinGet.Client module, and the broker. |
+| `wingbay doctor` | Check Windows PowerShell 5.1, the Microsoft.WinGet.Client module, the broker, WinGet settings, and WinGBay's own commands. |
+| `wingbay self-upgrade` | Upgrade WinGBay itself from a new window once every WinGBay window has closed; for pipx, pip, or a source checkout, print the command to run. |
 | `wingbay history [WORDS] [-n N] [--json]` | Show the changes WinGBay made, newest first; words filter them, `-n 0` shows all. |
 | `wingbay config path` | Show where the settings file, history, logs, and broker files are (`--json` for scripts). |
 
