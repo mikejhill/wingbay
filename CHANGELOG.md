@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/mikejhill/wingbay/compare/v0.12.1...v0.13.0) (2026-12-23)
+
+
+### Features
+
+* plan missing dependencies as their own steps ([#65](https://github.com/mikejhill/wingbay/issues/65)) ([5985c9b](https://github.com/mikejhill/wingbay/commit/5985c9bd19d1c9ab11a1a82140b537871406d5f2))
+
 ## [0.12.1](https://github.com/mikejhill/wingbay/compare/v0.12.0...v0.12.1) (2026-12-23)
 
 
