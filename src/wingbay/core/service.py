@@ -10,11 +10,11 @@ from datetime import UTC, datetime
 from typing import Final
 
 from wingbay.core.commands import WingetCommand
-from wingbay.core.dependencies import DependencyResolver, Resolution
+from wingbay.core.dependencies import DependencyResolver
 from wingbay.core.executor import BrokerFallback, BrokerLost, Executor, OpenedBroker
 from wingbay.core.history import HistoryEntry, HistoryStore
 from wingbay.core.pins import Pin, PinKind, PinOutcome, PinRules
-from wingbay.core.planner import Planner, Request
+from wingbay.core.planner import Planner, Request, Resolution
 from wingbay.core.ports import (
     Acknowledgements,
     BrokerGateway,

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Final
+from dataclasses import dataclass, field, replace
+from typing import Final
 
 from wingbay.core.router import ElevationRouter
 from wingbay.exceptions import PlanError
@@ -20,9 +20,6 @@ from wingbay.models import (
     RouteDecision,
 )
 
-if TYPE_CHECKING:
-    from wingbay.core.dependencies import Resolution
-
 # Execution and review order: one group per action, as the run order puts them
 # (ADR-0016): uninstalls, then installs, then upgrades.
 ACTION_ORDER: Final = tuple(action for step in RUN_ORDER if (action := step.action) is not None)
@@ -34,6 +31,28 @@ class Request:
 
     package: Package
     action: Action
+
+
+@dataclass(frozen=True, slots=True)
+class Resolution:
+    """The dependency steps a plan adds, and what each step needs."""
+
+    # Installs to add, one per missing dependency.
+    extra: tuple[Request, ...] = ()
+    # Package id to the ids of the steps it needs, by casefolded id.
+    needs: Mapping[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
+    # How far below a selected package each dependency step sits (1 = direct).
+    depth: Mapping[str, int] = field(default_factory=dict[str, int])
+    # Packages whose dependencies could not be read or planned.
+    unknown: frozenset[str] = frozenset()
+    # Packages that also need Windows features or other things WinGBay cannot plan.
+    others: Mapping[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
+    warnings: tuple[str, ...] = ()
+
+    @staticmethod
+    def fold(package_id: str) -> str:
+        """The key ids are compared by, as WinGet compares them."""
+        return package_id.casefold()
 
 
 class Planner:
