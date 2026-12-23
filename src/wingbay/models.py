@@ -302,6 +302,50 @@ class Privilege(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class Dependency:
+    """A package another package's installer needs first, as its manifest says."""
+
+    id: str
+    minimum: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogEntry:
+    """What ``winget show`` says about one package version (ADR-0022)."""
+
+    id: str
+    name: str
+    version: str | None = None
+    source: str | None = None
+    dependencies: tuple[Dependency, ...] = ()
+    # Dependencies WinGBay cannot plan as steps: Windows features, libraries,
+    # and external ones, by kind.
+    others: tuple[str, ...] = ()
+
+
+class WinGetVersion:
+    """Compare package versions roughly as WinGet does: dotted parts, numbers first."""
+
+    PART: Final = re.compile(r"(\d+)(.*)")
+
+    @classmethod
+    def key(cls, version: str) -> tuple[tuple[int, str], ...]:
+        """A sort key; trailing zero parts do not count."""
+        parts: list[tuple[int, str]] = []
+        for part in version.strip().lstrip("vV").split("."):
+            match = cls.PART.fullmatch(part)
+            parts.append((int(match[1]), match[2].lower()) if match else (-1, part.lower()))
+        while parts and parts[-1] == (0, ""):
+            parts.pop()
+        return tuple(parts)
+
+    @classmethod
+    def at_least(cls, version: str, minimum: str) -> bool:
+        """True when ``version`` is ``minimum`` or newer."""
+        return cls.key(version) >= cls.key(minimum)
+
+
+@dataclass(frozen=True, slots=True)
 class PlanItem:
     """One frozen step of a run."""
 
@@ -311,6 +355,13 @@ class PlanItem:
     decision: RouteDecision
     target_version: str | None = None
     scope: InstallerScope = InstallerScope.UNKNOWN
+    # Steps that install this item's missing dependencies; it runs only if they
+    # all succeed (ADR-0022).
+    needs: tuple[int, ...] = ()
+    # Why this step is in the plan, or what about its dependencies Review shows.
+    note: str | None = None
+    # Run as the user with --skip-dependencies: earlier steps installed them.
+    skip_dependencies: bool = False
 
     def __post_init__(self) -> None:
         """Reject sequence numbers below one."""
@@ -322,6 +373,12 @@ class PlanItem:
     def route(self) -> Route:
         """The route this item runs on."""
         return self.decision.route
+
+    @property
+    def why(self) -> str:
+        """The route's reason, with what the item's dependencies add."""
+        reason = str(self.decision.reason)
+        return f"{reason}; {self.note}" if self.note is not None else reason
 
 
 @dataclass(frozen=True, slots=True)

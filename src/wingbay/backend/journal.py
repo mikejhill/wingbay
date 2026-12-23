@@ -63,8 +63,7 @@ class FileJournal:
         self._write_run(f"WinGBay run, {len(plan)} item(s)")
         for item in plan.items:
             self._write_run(
-                f"  [{item.seq}] {item.action} {item.package.id} -> {item.route} "
-                f"({item.decision.reason})"
+                f"  [{item.seq}] {item.action} {item.package.id} -> {item.route} ({item.why})"
             )
         self._prune()
 

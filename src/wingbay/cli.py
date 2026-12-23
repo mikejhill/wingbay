@@ -555,6 +555,8 @@ class Cli:
                     "version": i.target_version,
                     "route": str(i.route),
                     "reason": str(i.decision.reason),
+                    "note": i.note,
+                    "needs": list(i.needs),
                     "wingetCommand": WingetCommand.text(i),
                 }
                 for i in plan.items
@@ -564,7 +566,7 @@ class Cli:
             return
         rows_text = [
             (str(i.seq), CliText.value(i.action), i.package.id, i.target_version or "",
-             CliText.value(i.route), CliText.sentence(i.decision.reason))
+             CliText.value(i.route), CliText.sentence(i.why))
             for i in plan.items
         ]  # fmt: skip
         out = self._err if to_err else self._out

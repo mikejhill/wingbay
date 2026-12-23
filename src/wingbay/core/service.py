@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Final
 
 from wingbay.core.commands import WingetCommand
+from wingbay.core.dependencies import DependencyResolver, Resolution
 from wingbay.core.executor import BrokerFallback, BrokerLost, Executor, OpenedBroker
 from wingbay.core.history import HistoryEntry, HistoryStore
 from wingbay.core.pins import Pin, PinKind, PinOutcome, PinRules
@@ -20,6 +21,7 @@ from wingbay.core.ports import (
     BrokerProblem,
     BrokerState,
     CancelToken,
+    DependencyReader,
     InstallerGate,
     PackageCatalog,
     PackageRunner,
@@ -82,6 +84,8 @@ class Proposal:
     broker_problem: BrokerProblem | None = None
     # Risky WinGet settings that are on and that the user has not accepted yet.
     risks: tuple[RiskySetting, ...] = ()
+    # Dependency steps the plan adds, and what each step needs (ADR-0022).
+    dependencies: Resolution | None = None
 
     @property
     def steps(self) -> int:
@@ -159,6 +163,9 @@ class PackageService:
     history_store: HistoryStore | None = None
     # Whether Windows Installer is busy; each step waits for it (ADR-0021).
     installer_gate: InstallerGate | None = None
+    # Reads manifests for dependencies to install first (ADR-0022).
+    dependency_reader: DependencyReader | None = None
+    _installed_now: dict[str, Package] | None = field(default=None, init=False, repr=False)
     # The local time, for history entries.
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(tz=UTC).astimezone())
 
@@ -171,6 +178,7 @@ class PackageService:
         reports it.
         """
         packages = self.catalog.installed()
+        self._installed_now = {p.id.casefold(): p for p in packages}
         pinned = self._pinned_ids()
         if pinned:
             packages = [self._with_pin(p) if p.id.casefold() in pinned else p for p in packages]
@@ -243,8 +251,12 @@ class PackageService:
             raise PlanError(msg)
         facts: dict[str, InstallerFacts] = {}
         warnings: list[str] = []
+        resolution = self._dependencies(requests)
+        if resolution is not None:
+            warnings.extend(resolution.warnings)
+        every = [*requests, *(resolution.extra if resolution is not None else ())]
         for action in Action:
-            packages = [r.package for r in requests if r.action is action]
+            packages = [r.package for r in every if r.action is action]
             if not packages:
                 continue
             try:
@@ -253,7 +265,7 @@ class PackageService:
                 logger.warning("Elevation facts unavailable for %s: %s", action, err)
                 warnings.append(f"No elevation data for {action} items ({err}).")
         chosen = dict(overrides or {})
-        plan = Planner(self.router).build(requests, facts, chosen)
+        plan = Planner(self.router).build(requests, facts, chosen, resolution)
         state = self.broker_state()
         asks = any(i.decision.is_admin or i.decision.is_unknown for i in plan.items)
         problem = self._broker_problem(state) if asks else None
@@ -269,12 +281,27 @@ class PackageService:
             tuple(pins),
             problem,
             self._risks(),
+            resolution,
         )
+
+    def _dependencies(self, requests: Sequence[Request]) -> Resolution | None:
+        """The dependency steps ``requests`` need, when manifests can be read."""
+        if self.dependency_reader is None or all(r.action is Action.UNINSTALL for r in requests):
+            return None
+        if self._installed_now is None:
+            try:
+                self._installed_now = {p.id.casefold(): p for p in self.catalog.installed()}
+            except CatalogError as err:
+                logger.warning("Installed packages unavailable for dependencies: %s", err)
+                return None
+        return DependencyResolver(self.dependency_reader, self._installed_now).resolve(requests)
 
     def revise(self, proposal: Proposal, overrides: Mapping[str, Route]) -> Proposal:
         """Rebuild ``proposal`` with new route choices, reusing its facts."""
         chosen = dict(overrides)
-        plan = Planner(self.router).build(proposal.requests, proposal.facts, chosen)
+        plan = Planner(self.router).build(
+            proposal.requests, proposal.facts, chosen, proposal.dependencies
+        )
         return Proposal(
             plan,
             proposal.warnings,
@@ -287,6 +314,7 @@ class PackageService:
             proposal.pins,
             proposal.broker_problem,
             proposal.risks,
+            proposal.dependencies,
         )
 
     def acknowledge(self, risks: Iterable[RiskySetting]) -> bool:
@@ -485,6 +513,8 @@ class PackageService:
             cancel.is_cancelled and any(r.message == CANCELLED for r in [*unpinned, *pinned])
         )
         summary.pin_results = [*unpinned, *pinned]
+        # Installed versions changed; dependencies are checked against a fresh list.
+        self._installed_now = None
         return summary
 
     def history(self) -> list[HistoryEntry]:

@@ -141,6 +141,9 @@ class Executor:
                     skipped = self._skipped(item) if cancel.is_cancelled else self._stopped(item)
                     self._finish(summary, report, log, item, skipped)
                     continue
+                if (unmet := self._unmet(item, plan, summary)) is not None:
+                    self._finish(summary, report, log, item, unmet)
+                    continue
                 log.started(item, WingetCommand.text(item))
                 if (path := log.item_log(item.seq)) is not None:
                     summary.item_logs[item.seq] = path
@@ -373,6 +376,24 @@ class Executor:
         summary.record(result)
         log.finished(item, result)
         progress(Progress(result.seq, result.status, result.message))
+
+    @staticmethod
+    def _unmet(item: PlanItem, plan: Plan, summary: RunSummary) -> ItemResult | None:
+        """A skip when a dependency step this item needs did not succeed (ADR-0022)."""
+        names = {i.seq: i.package.name for i in plan.items}
+        for seq in item.needs:
+            result = summary.results.get(seq)
+            if result is not None and result.status is ItemStatus.SUCCEEDED:
+                if not result.reboot_required:
+                    continue
+                why = "needs a restart first"
+            elif result is None:
+                why = "did not run"
+            else:
+                why = "failed" if result.status is ItemStatus.FAILED else "was skipped"
+            message = f"not run: it needs {names.get(seq, f'step {seq}')}, which {why}"
+            return ItemResult(item.seq, ItemStatus.SKIPPED, message=message)
+        return None
 
     @staticmethod
     def _skipped(item: PlanItem) -> ItemResult:

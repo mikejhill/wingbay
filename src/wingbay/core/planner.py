@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from typing import Final
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Final
 
 from wingbay.core.router import ElevationRouter
 from wingbay.exceptions import PlanError
@@ -19,6 +19,9 @@ from wingbay.models import (
     Route,
     RouteDecision,
 )
+
+if TYPE_CHECKING:
+    from wingbay.core.dependencies import Resolution
 
 # Execution and review order: one group per action, as the run order puts them
 # (ADR-0016): uninstalls, then installs, then upgrades.
@@ -44,6 +47,7 @@ class Planner:
         requests: Sequence[Request],
         facts: Mapping[str, InstallerFacts],
         overrides: Mapping[str, Route] | None = None,
+        dependencies: Resolution | None = None,
     ) -> Plan:
         """Return the plan for ``requests``.
 
@@ -51,17 +55,29 @@ class Planner:
             requests: Selected packages with their actions, in list order.
             facts: Elevation facts by package id; missing ids count as unknown.
             overrides: Routes the user chose on the Review screen, by package id.
+            dependencies: Dependency steps to add, and what each step needs (ADR-0022).
 
         Raises:
             PlanError: If a package appears twice or an action does not apply.
         """
-        self._validate(requests)
+        every = [*requests, *(dependencies.extra if dependencies is not None else ())]
+        self._validate(every)
         chosen = overrides or {}
-        ordered = sorted(requests, key=lambda r: ACTION_ORDER.index(r.action))
-        items = tuple(
-            self._item(seq, request, facts.get(request.package.id), chosen)
-            for seq, request in enumerate(ordered, start=1)
+        depth = dependencies.depth if dependencies is not None else {}
+        order = sorted(
+            range(len(every)),
+            key=lambda i: (
+                ACTION_ORDER.index(every[i].action),
+                -depth.get(every[i].package.id.casefold(), 0),
+                i,
+            ),
         )
+        items = tuple(
+            self._item(seq, every[i], facts.get(every[i].package.id), chosen)
+            for seq, i in enumerate(order, start=1)
+        )
+        if dependencies is not None:
+            items = DependencyLinks(dependencies).apply(items)
         return Plan(items)
 
     # Internals
@@ -131,3 +147,51 @@ class Planner:
             if request.action is Action.INSTALL and package.source is None:
                 msg = f"Package {package.id} has no source to install from"
                 raise PlanError(msg)
+
+
+class DependencyLinks:
+    """Tie each plan item to the dependency steps it needs, and say so (ADR-0022)."""
+
+    def __init__(self, resolution: Resolution) -> None:
+        self._resolution = resolution
+
+    def apply(self, items: tuple[PlanItem, ...]) -> tuple[PlanItem, ...]:
+        """The items with their needs, notes, and dependency flags filled in."""
+        by_id = {item.package.id.casefold(): item for item in items}
+        parents: dict[str, list[str]] = {}
+        for parent, needed in self._resolution.needs.items():
+            for key in needed:
+                if parent in by_id:
+                    parents.setdefault(key, []).append(by_id[parent].package.name)
+        return tuple(self._linked(item, by_id, parents) for item in items)
+
+    def _linked(
+        self, item: PlanItem, by_id: Mapping[str, PlanItem], parents: Mapping[str, list[str]]
+    ) -> PlanItem:
+        key = item.package.id.casefold()
+        needed = [by_id[k] for k in self._resolution.needs.get(key, ()) if k in by_id]
+        ahead = tuple(n.seq for n in needed if n.seq < item.seq)
+        unordered = len(ahead) < len(needed)
+        notes: list[str] = []
+        if key in parents:
+            notes.append(f"needed by {', '.join(dict.fromkeys(parents[key]))}")
+        if ahead:
+            names = ", ".join(n.package.name for n in needed if n.seq < item.seq)
+            notes.append(f"needs {names} first")
+        decision = item.decision
+        user = decision.route is Route.USER and not decision.blocked
+        doubt = None
+        if key in self._resolution.unknown or unordered:
+            doubt = "dependencies unknown"
+        elif key in self._resolution.others:
+            doubt = f"needs {', '.join(self._resolution.others[key]).lower()}"
+        if doubt is not None and user and item.action is not Action.UNINSTALL:
+            notes.append(f"{doubt}; may prompt")
+            decision = replace(decision, may_prompt=True)
+        return replace(
+            item,
+            decision=decision,
+            needs=ahead,
+            note="; ".join(notes) or None,
+            skip_dependencies=user and bool(ahead) and doubt is None,
+        )
