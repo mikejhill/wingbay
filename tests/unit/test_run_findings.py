@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import override
 
 import pytest
 
-from tests.support.builders import ProgressLog, item
+from tests.support import builders
+from tests.support.builders import ProgressLog
 from wingbay.backend.journal import FileJournal
 from wingbay.backend.processes import PortableProcesses
 from wingbay.core.executor import Executor, RunningCheck
@@ -31,13 +33,13 @@ class Runner:
 
     def run(
         self,
-        plan_item: PlanItem,
+        item: PlanItem,
         progress: ProgressSink,  # noqa: ARG002 - protocol signature
         installer_log: str | None = None,  # noqa: ARG002 - protocol signature
         cancel: CancelToken | None = None,  # noqa: ARG002 - protocol signature
     ) -> ItemResult:
-        self.ran.append(plan_item.seq)
-        return ItemResult(plan_item.seq, ItemStatus.SUCCEEDED)
+        self.ran.append(item.seq)
+        return ItemResult(item.seq, ItemStatus.SUCCEEDED)
 
 
 class Running:
@@ -135,7 +137,7 @@ def test_heartbeats_reach_the_logs_at_growing_gaps_and_when_processes_change() -
 
 def test_the_journal_keeps_item_only_lines_out_of_the_run_log(tmp_path: Path) -> None:
     journal = FileJournal(tmp_path)
-    plan = Plan((item(1),))
+    plan = Plan((builders.item(1),))
     journal.begin(plan)
     journal.started(plan.items[0], "winget upgrade")
 
@@ -154,11 +156,12 @@ def test_the_executor_routes_each_echo() -> None:
     lines: list[tuple[str, bool]] = []
 
     class Journal(NullJournal):
-        def line(self, seq: int, text: str, *, run: bool = True) -> None:  # noqa: ARG002
+        @override
+        def line(self, seq: int, text: str, *, run: bool = True) -> None:
             lines.append((text, run))
 
     shown = ProgressLog()
-    sink = Executor._journaled(shown, Journal())  # noqa: SLF001 - the sink under test
+    sink = Executor._journaled(shown, Journal())
     for echo in Echo:
         sink(Progress(1, ItemStatus.RUNNING, output=echo.value, echo=echo))
 
@@ -168,7 +171,7 @@ def test_the_executor_routes_each_echo() -> None:
 
 def test_review_notes_a_portable_program_that_is_running() -> None:
     check = RunningCheck(Running({PORTABLE.id: ["relay.exe"]}))
-    plan = Plan((item(1, pkg=PORTABLE), item(2, action=Action.INSTALL)))
+    plan = Plan((builders.item(1, pkg=PORTABLE), builders.item(2, action=Action.INSTALL)))
 
     noted, warnings = check.noted(plan)
 
@@ -181,7 +184,7 @@ def test_review_notes_a_portable_program_that_is_running() -> None:
 def test_a_step_whose_program_still_runs_is_skipped_and_nothing_is_ended() -> None:
     runner = Runner()
     executor = Executor(runner, processes=Running({PORTABLE.id: ["relay.exe"]}))
-    plan = Plan((item(1, pkg=PORTABLE), item(2)))
+    plan = Plan((builders.item(1, pkg=PORTABLE), builders.item(2)))
 
     summary = executor.run(plan, ProgressLog(), CancelToken())
 
@@ -192,7 +195,9 @@ def test_a_step_whose_program_still_runs_is_skipped_and_nothing_is_ended() -> No
 
 
 def test_installs_are_never_checked() -> None:
-    assert RunningCheck(Running({"X": ["x.exe"]})).running(item(1, action=Action.INSTALL)) == []
+    install = builders.item(1, action=Action.INSTALL)
+
+    assert RunningCheck(Running({"X": ["x.exe"]})).running(install) == []
 
 
 def test_portable_processes_match_only_the_packages_own_folder(

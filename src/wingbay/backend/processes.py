@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 QUERY_LIMITED: Final = 0x1000
 PATH_CHARACTERS: Final = 32_768
 # WinGet's folder of command links to portable programs.
-LINKS: Final = os.path.normcase(os.path.join("microsoft", "winget", "links", ""))
+LINKS: Final = os.path.normcase(str(Path("microsoft", "winget", "links"))) + os.sep
 
 
 class PortableProcesses:
