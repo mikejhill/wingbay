@@ -420,6 +420,7 @@ class PowerShellCatalog:
             publisher=BridgeRows.text(fields, "publisher"),
             homepage=BridgeRows.text(fields, "homepage"),
             license=BridgeRows.text(fields, "license"),
+            license_url=BridgeRows.text(fields, "licenseUrl"),
         )
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:

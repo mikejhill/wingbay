@@ -49,7 +49,20 @@ def test_names_are_added_and_kept(tmp_path: Path) -> None:
 
     assert file.acknowledged() == {"LocalManifestFiles", "InstallerHashOverride"}
     data = json.loads(file.path.read_text(encoding="utf-8"))
-    assert data == {"winget_settings": ["InstallerHashOverride", "LocalManifestFiles"]}
+    assert data == {"accepted": ["InstallerHashOverride", "LocalManifestFiles"]}
+
+
+def test_names_an_earlier_version_wrote_still_count_and_move(tmp_path: Path) -> None:
+    path = tmp_path / "acknowledged.json"
+    path.write_text('{"winget_settings": ["LocalManifestFiles"]}', encoding="utf-8")
+    file = AcknowledgementFile(path)
+
+    file.acknowledge(["InstallerNotice"])
+
+    assert file.acknowledged() == {"LocalManifestFiles", "InstallerNotice"}
+    assert json.loads(path.read_text(encoding="utf-8")) == {
+        "accepted": ["InstallerNotice", "LocalManifestFiles"]
+    }
 
 
 @pytest.mark.parametrize(

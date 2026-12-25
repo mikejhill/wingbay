@@ -33,7 +33,7 @@ class RiskDialog(ModalScreen[bool]):
 
     @override
     def compose(self) -> ComposeResult:
-        """Lay out each setting with its fix, what it means for WinGBay, and the answers."""
+        """Lay out each setting with its fix, what it means for Wingbay, and the answers."""
         with Vertical(id="risk-dialog"):
             yield Static(labels.RISK_TITLE, id="risk-banner")
             with VerticalScroll(id="risk-list"):

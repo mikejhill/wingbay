@@ -15,7 +15,7 @@ BeforeAll {
 
     <#
     .SYNOPSIS
-    Run the bridge as WinGBay does, feed it request lines, and return the parsed responses.
+    Run the bridge as Wingbay does, feed it request lines, and return the parsed responses.
     #>
     function Invoke-BridgeProcess {
         param(

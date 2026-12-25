@@ -1,6 +1,6 @@
 """Run user-route items with ``winget.exe`` and relay its output live.
 
-The run is the same command WinGBay shows and copies, plus the flags that keep
+The run is the same command Wingbay shows and copies, plus the flags that keep
 it silent and non-interactive. :mod:`wingbay.relay` turns what winget prints
 and logs into progress lines.
 """

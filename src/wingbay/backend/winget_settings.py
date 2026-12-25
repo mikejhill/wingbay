@@ -1,8 +1,8 @@
 """Read the WinGet settings and policies that let a WinGet flag skip a safety check.
 
 Each one only allows a flag (``--manifest``, ``--ignore-security-hash``, or
-``--ignore-local-archive-malware-scan``) that WinGBay never passes and the broker
-refuses, so WinGBay runs the same either way. The user still hears about each
+``--ignore-local-archive-malware-scan``) that Wingbay never passes and the broker
+refuses, so Wingbay runs the same either way. The user still hears about each
 one once, before a run (ADR-0018).
 """
 

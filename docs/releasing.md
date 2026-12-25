@@ -35,7 +35,7 @@ Releases are automated with Release Please from Conventional Commits on `main`. 
 
 ## Version Rules
 
-WinGBay follows semantic versioning, driven by commit types. The pre-1.0 column assumes Release Please's `bump-minor-pre-major` option:
+Wingbay follows semantic versioning, driven by commit types. The pre-1.0 column assumes Release Please's `bump-minor-pre-major` option:
 
 | Commit | Version change (before 1.0) | Version change (1.0 and later) |
 | --- | --- | --- |

@@ -60,7 +60,7 @@ class FileJournal:
         except OSError as err:
             logger.warning("Cannot write the run log: %s", err)
             return
-        self._write_run(f"WinGBay run, {len(plan)} item(s)")
+        self._write_run(f"Wingbay run, {len(plan)} item(s)")
         for item in plan.items:
             self._write_run(
                 f"  [{item.seq}] {item.action} {item.package.id} -> {item.route} ({item.why})"

@@ -17,6 +17,7 @@ from wingbay.core.service import Proposal
 from wingbay.models import RUN_ORDER, DisplayText, PlanItem, Route, Step
 from wingbay.tui.screens.broker import BrokerDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall
+from wingbay.tui.screens.notice import NoticeDialog
 from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.steps import ReviewRow
 from wingbay.tui.widgets import PlanTable, TitleBar, say
@@ -88,7 +89,7 @@ class ReviewScreen(Screen[Proposal | None]):
         self.dismiss(None)
 
     def action_run(self) -> None:
-        """Run the plan, once the user accepts risky settings, a missing broker, and uninstalls."""
+        """Run the plan once the notice, risky settings, the broker, and uninstalls are accepted."""
         plan = self.proposal.plan
         if plan.needs_choice:
             say(
@@ -97,6 +98,20 @@ class ReviewScreen(Screen[Proposal | None]):
                 warning=True,
             )
             return
+        if self.wingbay.service.needs_notice():
+            self.app.push_screen(NoticeDialog(), self._notice_answered)
+            return
+        self._check_risks()
+
+    def _notice_answered(self, go_on: bool | None) -> None:  # noqa: FBT001 - dismiss callback
+        if go_on is not True:
+            return
+        if not self.wingbay.service.accept_notice():
+            self.notify(messages.NOTICE_NOT_SAVED, severity="warning")
+        self._check_risks()
+
+    def _check_risks(self) -> None:
+        """Explain risky WinGet settings first, then the broker and uninstalls."""
         if self.proposal.risks:
             self.app.push_screen(RiskDialog(self.proposal.risks), self._risks_answered)
             return

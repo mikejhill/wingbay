@@ -45,7 +45,7 @@ class Resolution:
     depth: Mapping[str, int] = field(default_factory=dict[str, int])
     # Packages whose dependencies could not be read or planned.
     unknown: frozenset[str] = frozenset()
-    # Packages that also need Windows features or other things WinGBay cannot plan.
+    # Packages that also need Windows features or other things Wingbay cannot plan.
     others: Mapping[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
     warnings: tuple[str, ...] = ()
 

@@ -1,4 +1,4 @@
-"""Settings: preferences, the warnings already accepted, the broker, and WinGBay's files."""
+"""Settings: preferences, the warnings already accepted, the broker, and Wingbay's files."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from textual.widgets import Button, Footer, Static
 
 from wingbay import labels, messages
 from wingbay.core.ports import BrokerAdmin, BrokerState
+from wingbay.core.service import INSTALLER_NOTICE
 from wingbay.exceptions import AppError
 from wingbay.models import DisplayText
 from wingbay.tui.desktop import desktop_of
@@ -39,7 +40,7 @@ BROKER_STATUS: Final = {
     BrokerState.UNSUPPORTED: "Unavailable",
 }
 NOW: Final = "Applies now."
-NEXT_START: Final = "Applies the next time WinGBay starts."
+NEXT_START: Final = "Applies the next time Wingbay starts."
 
 
 class RowKind(StrEnum):
@@ -167,7 +168,8 @@ class SettingsScreen(Screen[None]):
             self._choice("history", labels.SETTING_HISTORY, prefs.history_keep),
             self._choice("logs", labels.SETTING_LOGS, prefs.logs_keep),
         ]
-        accepted = sorted(self.wingbay.service.acknowledged())
+        shown = {INSTALLER_NOTICE: labels.INSTALLER_NOTICE}
+        accepted = sorted(shown.get(name, name) for name in self.wingbay.service.acknowledged())
         rows.append(
             Row(
                 "accepted",

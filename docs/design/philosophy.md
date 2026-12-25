@@ -9,7 +9,7 @@ review:
 
 # Design Philosophy
 
-WinGBay is for people who keep a Windows PC up to date with WinGet and want to handle many packages at once, safely, from the keyboard.
+Wingbay is for people who keep a Windows PC up to date with WinGet and want to handle many packages at once, safely, from the keyboard.
 
 **Promise:** select the packages, see exactly what will run and why, and run the whole batch with at most one UAC prompt.
 
@@ -30,7 +30,7 @@ Review comes before change: nothing runs until the user has seen every item, its
 
 ### P2. One Prompt, Not Forty
 
-A batch that needs administrator rights should cost one UAC prompt, so the user can confirm once and walk away. The optional broker delivers this; without it, WinGBay falls back to the installers' own prompts and says so. This rules out designs that elevate the whole app or keep an elevated process running between runs.
+A batch that needs administrator rights should cost one UAC prompt, so the user can confirm once and walk away. The optional broker delivers this; without it, Wingbay falls back to the installers' own prompts and says so. This rules out designs that elevate the whole app or keep an elevated process running between runs.
 
 ### P3. Keyboard First and Fast
 
@@ -42,7 +42,7 @@ The app says what it knows and what it does not. Items with no elevation data sa
 
 ### P5. No New Trust
 
-WinGBay uses WinGet's own APIs and Microsoft's signed `winget.exe`; it never downloads or runs installers itself and adds no package source. The elevated part is a small, hash-pinned script that can run only `winget install | upgrade | uninstall --exact --id` for a confirmed plan. This rules out a resident service, an elevated scheduled task, free-form arguments, and any feature that would make the broker a general-purpose elevation tool.
+Wingbay uses WinGet's own APIs and Microsoft's signed `winget.exe`; it never downloads or runs installers itself and adds no package source. The elevated part is a small, hash-pinned script that can run only `winget install | upgrade | uninstall --exact --id` for a confirmed plan. This rules out a resident service, an elevated scheduled task, free-form arguments, and any feature that would make the broker a general-purpose elevation tool.
 
 ### P6. Scriptable
 
@@ -64,12 +64,12 @@ Main flow: list packages, select, build a frozen plan with a route per item, rev
 
 ## Prior Art
 
-| Tool | What WinGBay takes from it | Why WinGBay is still needed |
+| Tool | What Wingbay takes from it | Why Wingbay is still needed |
 | --- | --- | --- |
 | WinGet CLI | The engine, the catalog, the exit codes, and the exact-id command shape. | No multi-select review, and one UAC prompt per elevating installer. |
 | `winget upgrade --all` | The idea of a one-command batch. | All or nothing; no per-item review or route control. |
 | Graphical WinGet front ends | Multi-select lists and batch runs. | Mouse-driven and not scriptable from the same tool; elevation handling varies. |
-| Sudo for Windows | Elevating one command from an unelevated terminal. | Elevates arbitrary commands; WinGBay needs a narrower, plan-bound capability (see [ADR-0003](../decisions/0003-use-optional-single-uac-broker-over-per-run-pipe.md)). |
+| Sudo for Windows | Elevating one command from an unelevated terminal. | Elevates arbitrary commands; Wingbay needs a narrower, plan-bound capability (see [ADR-0003](../decisions/0003-use-optional-single-uac-broker-over-per-run-pipe.md)). |
 | Keyboard-driven terminal UIs | Footer key hints, filter-as-you-type, and help on `?`. | None manage WinGet. |
 
 ## Out of Scope

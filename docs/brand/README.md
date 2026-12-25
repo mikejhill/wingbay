@@ -1,9 +1,12 @@
-# WinGBay Brand
+# Wingbay Brand
 
-WinGBay (say "wing bay") is a terminal app for bulk WinGet installs, upgrades,
+Wingbay (say "wing bay") is a terminal app for bulk WinGet installs, upgrades,
 and uninstalls. The name joins WinGet with a loading bay: the place where many
-packages are lined up and moved in one batch. Write it as "WinGBay" in prose and
-as `wingbay` (alias `wgb`) for the command and package.
+packages are lined up and moved in one batch. Write it as "Wingbay" in prose and
+as `wingbay` (alias `wgb`) for the command and package. Releases before 0.15
+wrote it "WinGBay"; the install folders under `%ProgramFiles%` and
+`%ProgramData%` keep that spelling, because the installed broker is found there
+(ADR-0025).
 
 ## Mark
 
@@ -13,8 +16,10 @@ once. It is drawn on a 4-unit grid in a 64-unit square, so every edge lands on a
 whole pixel at 16x16.
 
 The wordmark is the icon plus the name drawn as monoline geometric strokes
-(round caps, stroke width 8). No font is involved. The "G" and "B" take the
-primary color to mark the two halves of the name, WinG(et) and Bay.
+(round caps, stroke width 8). No font is involved. Every letter after the "W"
+is lowercase, and the "g" and "b" take the primary color to mark the two halves
+of the name, WinG(et) and bay, so the origin stays visible without the hard to
+type capitals.
 
 ## Assets
 
@@ -24,7 +29,7 @@ primary color to mark the two halves of the name, WinG(et) and Bay.
 | `wordmark-light.svg` | Icon plus name for light surfaces |
 | `wordmark-dark.svg` | Icon plus name for dark surfaces |
 | `icon-<size>.png` | Transparent icons: 16 to 512 px |
-| `wordmark-light.png`, `wordmark-dark.png` | 2x wordmarks, 792x144 |
+| `wordmark-light.png`, `wordmark-dark.png` | 2x wordmarks, 772x144 |
 | `wingbay.ico` | Windows icon, 16 to 256 px frames |
 | `social-preview.png` | 1280x640 repository social image, dark theme |
 

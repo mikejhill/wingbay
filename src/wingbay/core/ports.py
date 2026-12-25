@@ -245,8 +245,8 @@ class BrokerRecovery(StrEnum):
 class RiskySetting:
     """A WinGet setting or policy that lets a WinGet flag skip a safety check.
 
-    WinGBay and its broker never pass the flag, so the setting does not change
-    what WinGBay runs; the user still hears about it once before a run.
+    Wingbay and its broker never pass the flag, so the setting does not change
+    what Wingbay runs; the user still hears about it once before a run.
     """
 
     # The setting or policy name, such as "LocalManifestFiles"; also the acknowledgement key.

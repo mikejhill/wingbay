@@ -9,7 +9,7 @@ review:
 
 # Design
 
-The design documents state what WinGBay promises its users and why. The philosophy comes first: scope, architecture, and UX decisions each trace to one of its principles. The UX contract turns those principles into observable promises, each backed by a test.
+The design documents state what Wingbay promises its users and why. The philosophy comes first: scope, architecture, and UX decisions each trace to one of its principles. The UX contract turns those principles into observable promises, each backed by a test.
 
 Change a principle only through a new [decision record](../decisions/README.md). Change a promise only together with its test.
 

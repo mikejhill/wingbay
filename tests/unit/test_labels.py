@@ -182,8 +182,9 @@ def test_pin_kind_meanings_are_sentences(line: str) -> None:
 
 @pytest.mark.parametrize("name", [n for n in vars(messages) if n.isupper()])
 def test_messages_are_in_sentence_case(name: str) -> None:
-    text = str(getattr(messages, name))
-    assert SentenceCase.problems(text) == [], f"messages.{name} = {text!r}"
+    value = getattr(messages, name)
+    for text in value if isinstance(value, tuple) else (str(value),):
+        assert SentenceCase.problems(text) == [], f"messages.{name} = {text!r}"
 
 
 @pytest.mark.parametrize(

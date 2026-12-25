@@ -73,7 +73,7 @@ class PinDatabase:
 
     @staticmethod
     def pin(row: Sequence[object]) -> Pin | None:
-        """Turn one row into a pin; None for rows WinGBay does not show."""
+        """Turn one row into a pin; None for rows Wingbay does not show."""
         package_id, source_id, kind, version = row
         if not isinstance(package_id, str) or not isinstance(kind, int):
             return None
@@ -94,7 +94,7 @@ class PinDatabase:
         columns = tuple(row[1] for row in db.execute("PRAGMA table_info(pin)"))
         if major is None or str(major[0]) != SCHEMA_MAJOR or columns != PIN_COLUMNS:
             msg = (
-                "WinGet's pin store has a layout WinGBay does not know "
+                "WinGet's pin store has a layout Wingbay does not know "
                 f"(schema {major[0] if major else 'missing'}, columns {', '.join(columns)}). "
                 "Use 'winget pin list' to see pins."
             )

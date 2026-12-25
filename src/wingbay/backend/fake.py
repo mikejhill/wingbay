@@ -246,6 +246,7 @@ class FakeCatalog:
             publisher=publisher,
             homepage=f"https://example.com/{package.id.lower()}",
             license="MIT",
+            license_url=f"https://example.com/{package.id.lower()}/license",
         )
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:

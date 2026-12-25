@@ -59,6 +59,8 @@ from wingbay.models import (
     Step,
 )
 
+# The acknowledgement name of the notice shown before the first run (UX-41).
+INSTALLER_NOTICE: Final = "InstallerNotice"
 logger = logging.getLogger(__name__)
 
 # Why a run skips a step whose earlier step did not succeed.
@@ -67,7 +69,7 @@ INSTALL_FAILED: Final = "the install did not succeed, so there is nothing to pin
 CANCELLED: Final = "cancelled before start"
 BROKER_NOT_USED: Final = "Broker not used ({reason}); admin items prompt one by one."
 OUTDATED_BROKER: Final = BrokerProblem(
-    "the installed broker does not match this version of WinGBay",
+    "the installed broker does not match this version of Wingbay",
     "To fix it, replace it (one UAC prompt):\n  wingbay broker install",
 )
 PinSink = Callable[[PinStepResult], None]
@@ -341,6 +343,23 @@ class PackageService:
             return False
         return True
 
+    def needs_notice(self) -> bool:
+        """Whether the installer notice has not been accepted yet (UX-41)."""
+        if self.acknowledgements is None:
+            return False
+        return INSTALLER_NOTICE not in self.acknowledgements.acknowledged()
+
+    def accept_notice(self) -> bool:
+        """Record that the user read the installer notice; False when it was not saved."""
+        if self.acknowledgements is None:
+            return True
+        try:
+            self.acknowledgements.acknowledge([INSTALLER_NOTICE])
+        except OSError as err:
+            logger.warning("Could not save the installer notice: %s", err)
+            return False
+        return True
+
     def reset_acknowledgements(self) -> bool:
         """Forget every acknowledgement, so each warning shows again; False when it failed."""
         if self.acknowledgements is None:
@@ -543,7 +562,7 @@ class PackageService:
         return summary
 
     def history(self) -> list[HistoryEntry]:
-        """Every step WinGBay ran, newest first; empty without a history store."""
+        """Every step Wingbay ran, newest first; empty without a history store."""
         if self.history_store is None:
             return []
         return list(reversed(self.history_store.entries()))

@@ -1,4 +1,4 @@
-"""WinGBay's own install: launcher checks and ``wgb self-upgrade`` (ADR-0020)."""
+"""Wingbay's own install: launcher checks and ``wgb self-upgrade`` (ADR-0020)."""
 
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ def test_a_package_outside_its_environment_is_a_source_checkout(tmp_path: Path) 
     install = Install(tmp_path / ".venv", tmp_path / "src" / "wingbay")
 
     assert install.kind is InstallKind.SOURCE
-    assert install.upgrade_hint() == "Close WinGBay, then run git pull and uv sync in the checkout."
+    assert install.upgrade_hint() == "Close Wingbay, then run git pull and uv sync in the checkout."
 
 
 @pytest.mark.parametrize(
@@ -93,7 +93,7 @@ def test_the_upgrade_hint_names_the_installer(tmp_path: Path, kind_dir: str, com
         prefix = tmp_path / "pipx" / "venvs" / "wingbay"
         install = Install(prefix, prefix / "wingbay")
 
-    assert install.upgrade_hint() == f"Close WinGBay, then run: {command}"
+    assert install.upgrade_hint() == f"Close Wingbay, then run: {command}"
 
 
 def test_a_pip_hint_uses_this_python(tmp_path: Path) -> None:
@@ -122,7 +122,7 @@ def test_a_missing_launcher_is_reported_with_the_repair(tool: ToolDir) -> None:
 
     assert tool.install.problems() == [
         f"The wingbay command is missing from {tool.bin}.",
-        f"To repair it, close WinGBay, then run: {REPAIR}",
+        f"To repair it, close Wingbay, then run: {REPAIR}",
     ]
 
 
@@ -234,8 +234,8 @@ def test_a_newer_version_starts_the_helper_window(tool: ToolDir) -> None:
 
     assert result.ok
     assert result.lines == [
-        "Upgrading WinGBay 0.11.1 to 0.12.0 in a new window.",
-        "It waits for every WinGBay window to close, then upgrades and reopens WinGBay.",
+        "Upgrading Wingbay 0.11.1 to 0.12.0 in a new window.",
+        "It waits for every Wingbay window to close, then upgrades and reopens Wingbay.",
     ]
     [command] = launches.commands
     script = Path(command[command.index("-File") + 1])
@@ -265,7 +265,7 @@ def test_the_newest_version_does_nothing(tool: ToolDir) -> None:
     result = runner.run()
 
     assert result.ok
-    assert result.lines == ["WinGBay 0.11.1 is the newest version."]
+    assert result.lines == ["Wingbay 0.11.1 is the newest version."]
     assert launches.commands == []
 
 
@@ -288,8 +288,8 @@ def test_another_installer_gets_its_own_command(tmp_path: Path) -> None:
 
     assert not result.ok
     assert result.lines == [
-        "WinGBay is installed as a pipx; it cannot upgrade itself.",
-        "Close WinGBay, then run: pipx upgrade wingbay",
+        "Wingbay is installed as a pipx; it cannot upgrade itself.",
+        "Close Wingbay, then run: pipx upgrade wingbay",
     ]
     assert launches.commands == []
 
@@ -316,7 +316,7 @@ def test_a_missing_uv_gets_the_command_to_run(tool: ToolDir) -> None:
     assert not result.ok
     assert result.lines == [
         "uv is not on PATH.",
-        "Close WinGBay, then run: uv tool upgrade wingbay",
+        "Close Wingbay, then run: uv tool upgrade wingbay",
     ]
     assert launches.commands == []
 
@@ -417,7 +417,7 @@ def test_upgrade_without_ids_points_to_self_upgrade() -> None:
     cli, out, _err = cli_with(None)
 
     assert cli.run(Parser.build().parse_args(["upgrade"])) is ExitCode.OK
-    assert out.getvalue() == "Nothing to do. To upgrade WinGBay itself, run: wgb self-upgrade\n"
+    assert out.getvalue() == "Nothing to do. To upgrade Wingbay itself, run: wgb self-upgrade\n"
 
 
 def test_upgrade_keeps_its_package_meaning() -> None:

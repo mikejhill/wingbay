@@ -1,4 +1,4 @@
-"""The three WinGBay themes; each meets WCAG AA contrast for body text."""
+"""The three Wingbay themes; each meets WCAG AA contrast for body text."""
 
 from __future__ import annotations
 

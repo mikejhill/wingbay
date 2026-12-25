@@ -1,4 +1,4 @@
-"""History: every change WinGBay made, newest first, with each step's log (ADR-0019)."""
+"""History: every change Wingbay made, newest first, with each step's log (ADR-0019)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from wingbay.tui.desktop import desktop_of
 from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.widgets import FitTable, TitleBar, say
 
-EMPTY: Final = "No history yet. Every change WinGBay makes is listed here."
+EMPTY: Final = "No history yet. Every change Wingbay makes is listed here."
 NO_MATCH: Final = "Nothing in the history matches."
 LOG_GONE: Final = (
     "This log is no longer kept; Run Logs Kept in Settings (,) sets how many runs keep theirs."

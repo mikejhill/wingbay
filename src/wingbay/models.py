@@ -153,13 +153,27 @@ class PackageDetails:
     publisher: str | None = None
     homepage: str | None = None
     license: str | None = None
+    license_url: str | None = None
+
+    @property
+    def license_text(self) -> str | None:
+        """The license name and its link, as far as the manifest gives them."""
+        if self.license is not None and self.license_url is not None:
+            return f"{self.license} ({self.license_url})"
+        return self.license if self.license is not None else self.license_url
 
     @property
     def is_empty(self) -> bool:
         """Whether the catalog had nothing to say, as for local-only packages."""
         return all(
             value is None
-            for value in (self.description, self.publisher, self.homepage, self.license)
+            for value in (
+                self.description,
+                self.publisher,
+                self.homepage,
+                self.license,
+                self.license_url,
+            )
         )
 
 
@@ -318,7 +332,7 @@ class CatalogEntry:
     version: str | None = None
     source: str | None = None
     dependencies: tuple[Dependency, ...] = ()
-    # Dependencies WinGBay cannot plan as steps: Windows features, libraries,
+    # Dependencies Wingbay cannot plan as steps: Windows features, libraries,
     # and external ones, by kind.
     others: tuple[str, ...] = ()
 

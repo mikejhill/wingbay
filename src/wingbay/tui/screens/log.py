@@ -21,7 +21,7 @@ MAX_LOG_CHARS: Final = 200_000
 
 
 class LogScreen(Screen[None]):
-    """Show what happened to one item: WinGBay's log, then WinGet's log."""
+    """Show what happened to one item: Wingbay's log, then WinGet's log."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("c", "copy_command", "Copy Command"),

@@ -49,7 +49,7 @@ def test_old_settings_move_once_and_the_old_folder_goes(tmp_path: Path) -> None:
     assert message is not None
     assert str(paths.config_file) in message
     assert paths.config_file.read_text(encoding="utf-8") == '[ui]\ntheme = "light"\n'
-    assert not legacy.parent.exists(), "the emptied WinGBay folder is removed"
+    assert not legacy.parent.exists(), "the emptied Wingbay folder is removed"
     assert paths.migrate_legacy() is None, "a second start has nothing to move"
 
 

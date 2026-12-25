@@ -58,7 +58,7 @@ class Desktop:
         if not path.is_dir():
             return False
         if sys.platform == "win32":
-            os.startfile(path)  # noqa: S606 - opens a folder WinGBay created
+            os.startfile(path)  # noqa: S606 - opens a folder Wingbay created
             return True
         opener = "open" if sys.platform == "darwin" else "xdg-open"
         try:

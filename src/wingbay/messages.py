@@ -42,6 +42,26 @@ BROKER_LOST_CHOICES: Final = (
     " ask for administrator rights may fail), or stop the run here."
 )
 
+# The name, and the notice before the first run (UX-41).
+NAME_ORIGIN: Final = (
+    "Wingbay joins WinGet and a loading bay: the dock where packages line up and leave in "
+    "one batch."
+)
+NOTICE_LINES: Final = (
+    "Wingbay runs the installers of the packages you pick. They come from third parties, not "
+    "from Wingbay, and some run as administrator, so they can change anything on this PC. "
+    "Wingbay cannot see or undo what an installer does.",
+    "Each install and upgrade passes --accept-package-agreements and "
+    "--accept-source-agreements to WinGet, so running it accepts that package's license terms "
+    "and its source's agreements for you. The details (d) show a package's license.",
+    "Wingbay comes with no warranty of any kind, under the MIT license. Back up what matters, "
+    "or create a restore point, before a large run.",
+    "Wingbay is not affiliated with or endorsed by Microsoft.",
+)
+NOTICE_ONCE: Final = "This shows once; forget it on the settings page (,) to see it again."
+NOTICE_CLI_YES: Final = "The --yes option accepts this notice and the agreements above."
+NOTICE_NOT_SAVED: Final = "Your answer was not saved; Wingbay will show this again."
+
 # Settings (UX-40).
 BROKER_ABOUT: Final = (
     "The optional broker runs a run's administrator steps with one UAC prompt per run. "
@@ -52,7 +72,7 @@ BROKER_ABOUT: Final = (
     "Without it, each installer that needs administrator rights asks on its own."
 )
 BROKER_SOURCES: Final = (
-    "Sources WinGBay sends to the broker, from [broker] sources in the settings file. "
+    "Sources Wingbay sends to the broker, from [broker] sources in the settings file. "
     "The broker never reads that file: it checks each source against its own list in "
     "%ProgramFiles%\\WinGBay\\allowlist.json (only winget when that file is absent), so "
     "this setting can only narrow what it runs."
@@ -65,19 +85,20 @@ BROKER_REMOVE_NOTE: Final = (
     "Deletes %ProgramFiles%\\WinGBay (one UAC prompt); the audit log is kept. Enter asks first."
 )
 BROKER_INSTALL_ASK: Final = (
-    "WinGBay will copy its broker script into %ProgramFiles%\\WinGBay. Windows shows one UAC "
-    "prompt for Windows PowerShell running WinGBay's install-broker.ps1; its details show the "
+    "Wingbay will copy its broker script into %ProgramFiles%\\WinGBay. Windows shows one UAC "
+    "prompt for Windows PowerShell running Wingbay's install-broker.ps1; its details show the "
     "full command. After that, each run with administrator steps starts the broker once, for "
     "that run only.\n\n"
     "It can run winget install, upgrade, and uninstall by exact ID, for the plan you reviewed "
     "and confirmed, from allowed sources only. It cannot take other arguments, run anything but "
-    "winget.exe, or stay running after the run.\n\n"
-    "Read docs/security.md in the WinGBay repository before you install it. "
+    "winget.exe, or stay running after the run. The installers it starts still run as "
+    "administrator and can change anything on this PC.\n\n"
+    "Read docs/security.md in the Wingbay repository before you install it. "
     "Settings or wingbay broker uninstall removes it."
 )
 BROKER_REMOVE_ASK: Final = (
-    "WinGBay will delete %ProgramFiles%\\WinGBay. Windows shows one UAC prompt for Windows "
-    "PowerShell running WinGBay's install-broker.ps1 to remove it. The audit log in "
+    "Wingbay will delete %ProgramFiles%\\WinGBay. Windows shows one UAC prompt for Windows "
+    "PowerShell running Wingbay's install-broker.ps1 to remove it. The audit log in "
     "%ProgramData%\\WinGBay stays. Afterwards, each installer that needs administrator rights "
     "asks on its own."
 )
@@ -93,11 +114,11 @@ SETTING_NOT_SAVED: Final = "This was not saved: {reason}"
 
 # Risky WinGet settings (ADR-0018).
 RISK_ON: Final = "{name} is on. It lets programs {allows} ({flag})."
-RISK_SAFE: Final = "WinGBay never uses it, so it adds no risk here."
+RISK_SAFE: Final = "Wingbay never uses it, so it adds no risk here."
 RISK_ONCE: Final = "You will not be asked again."
 RISK_CLI_ONCE: Final = "A yes at the prompt hides this next time; --yes does not."
 RISK_REVIEW: Final = "WinGet setting notice before the run: {names}."
-RISK_NOT_SAVED: Final = "Your answer was not saved; WinGBay will ask again."
+RISK_NOT_SAVED: Final = "Your answer was not saved; Wingbay will ask again."
 
 # CLI.
 CLI_COMMANDS: Final = "WinGet commands (run them yourself in a terminal):"

@@ -35,7 +35,7 @@ Only two preferences could be changed in the app, each by a shortcut (`t` for th
 
 Chosen option: "A Settings page that edits `config.toml` line by line", because it keeps one file, keeps the user's comments and layout, and reuses the check `UiWriter` already made.
 
-- `,` on the grid opens it. Rows: Theme, Start On, Unknown Elevation Runs As, History Entries Kept, Run Logs Kept (new `[logs] keep`, 1 to 1000, default 30), Accepted Warnings, Broker, Broker Sources, the broker's actions, and WinGBay's files.
+- `,` on the grid opens it. Rows: Theme, Start On, Unknown Elevation Runs As, History Entries Kept, Run Logs Kept (new `[logs] keep`, 1 to 1000, default 30), Accepted Warnings, Broker, Broker Sources, the broker's actions, and Wingbay's files.
 - `SettingsWriter` changes only the key's own line, or adds the key or table. It parses the result and saves only when the result means the old settings plus that one change; otherwise it refuses with the reason. A file that is not valid settings is never rewritten. Writes go through a temporary file and a rename.
 - The theme and the route apply at once; the rest at the next start. Each row's note says which.
 - Accepted Warnings lists the risky WinGet settings already accepted (ADR-0018); `Enter` deletes `acknowledged.json`, so each warning shows again.

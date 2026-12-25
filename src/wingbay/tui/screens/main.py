@@ -292,7 +292,7 @@ class MainScreen(Screen[None]):
         say(self.app, f"Copied: {command}")
 
     def action_history(self) -> None:
-        """Show every change WinGBay made."""
+        """Show every change Wingbay made."""
         self.run_worker(self._read_history, thread=True, exclusive=True, group="history")
 
     def _read_history(self) -> None:
@@ -331,7 +331,7 @@ class MainScreen(Screen[None]):
         self.wingbay.action_settings()
 
     def action_save_type(self) -> None:
-        """Make the current Type filter the one WinGBay starts on."""
+        """Make the current Type filter the one Wingbay starts on."""
         self.wingbay.save_default_type(self.state.type)
 
     def action_pin(self) -> None:
@@ -995,7 +995,7 @@ class MainScreen(Screen[None]):
             (labels.DETAIL_SOURCE, package.source or LOCAL_SOURCE),
             (labels.DETAIL_PUBLISHER, read.publisher),
             (labels.DETAIL_HOMEPAGE, read.homepage),
-            (labels.DETAIL_LICENSE, read.license),
+            (labels.DETAIL_LICENSE, read.license_text),
         ]
         lines = [self._description(package, limit=2000), Content("")]
         if hint is not None:

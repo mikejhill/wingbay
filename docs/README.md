@@ -7,9 +7,9 @@ review:
   status: unreviewed
 ---
 
-# WinGBay Documentation
+# Wingbay Documentation
 
-This folder holds everything deeper than the [root README](../README.md): why WinGBay works the way it does, how it is built, how the elevated broker is secured, and how it is tested and released.
+This folder holds everything deeper than the [root README](../README.md): why Wingbay works the way it does, how it is built, how the elevated broker is secured, and how it is tested and released.
 
 Start with the [design philosophy](design/philosophy.md). Every other decision traces to one of its principles. Read [security.md](security.md) before you install the broker or change anything under `src/wingbay/elevation/` or `src/wingbay/resources/`.
 

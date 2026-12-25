@@ -1,10 +1,10 @@
-"""How WinGBay itself was installed, whether its commands are intact, and its upgrade (ADR-0020).
+"""How Wingbay itself was installed, whether its commands are intact, and its upgrade (ADR-0020).
 
 A uv tool install keeps the real launchers (``wgb.exe``, ``wingbay.exe``) in
 the tool's environment and copies them to uv's bin folder. When a launcher is
 in use while uv upgrades, the copy fails and the command can go missing; uv
 then reports nothing to upgrade. ``uv tool install wingbay --force`` repairs it
-once WinGBay is closed.
+once Wingbay is closed.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 RECEIPT: Final = "uv-receipt.toml"
-# Verified to restore missing or stale launchers once WinGBay is closed.
+# Verified to restore missing or stale launchers once Wingbay is closed.
 REPAIR: Final = "uv tool install wingbay --force"
 PYPI_URL: Final = "https://pypi.org/pypi/wingbay/json"
 PYPI_TIMEOUT: Final = 10.0
@@ -41,7 +41,7 @@ CREATE_NEW_CONSOLE: Final = 0x00000010
 
 
 class InstallKind(StrEnum):
-    """How this copy of WinGBay was installed."""
+    """How this copy of Wingbay was installed."""
 
     UV = "uv tool"
     PIPX = "pipx"
@@ -69,7 +69,7 @@ class Launcher:
 
 
 class Install:
-    """This copy of WinGBay: its kind, its launchers, and the commands to upgrade or repair it."""
+    """This copy of Wingbay: its kind, its launchers, and the commands to upgrade or repair it."""
 
     def __init__(self, prefix: Path | None = None, package: Path | None = None) -> None:
         self.prefix = prefix if prefix is not None else Path(sys.prefix)
@@ -106,11 +106,11 @@ class Install:
         try:
             found = [p for launcher in self.launchers() if (p := launcher.problem()) is not None]
         except OSError as err:
-            logger.warning("Cannot check the WinGBay commands: %s", err)
+            logger.warning("Cannot check the Wingbay commands: %s", err)
             return []
         if not found:
             return []
-        return [*found, f"To repair it, close WinGBay, then run: {REPAIR}"]
+        return [*found, f"To repair it, close Wingbay, then run: {REPAIR}"]
 
     def upgrade_hint(self) -> str:
         """How to upgrade this kind of install by hand."""
@@ -120,8 +120,8 @@ class Install:
             InstallKind.PIP: f'"{sys.executable}" -m pip install --upgrade wingbay',
         }
         if self.kind is InstallKind.SOURCE:
-            return "Close WinGBay, then run git pull and uv sync in the checkout."
-        return f"Close WinGBay, then run: {commands[self.kind]}"
+            return "Close Wingbay, then run git pull and uv sync in the checkout."
+        return f"Close Wingbay, then run: {commands[self.kind]}"
 
     @staticmethod
     def digest(path: Path) -> str:
@@ -168,7 +168,7 @@ class SelfUpgradeResult:
 
 
 class SelfUpgrade:
-    """Upgrade WinGBay from a helper window that waits for every WinGBay window to close."""
+    """Upgrade Wingbay from a helper window that waits for every Wingbay window to close."""
 
     def __init__(
         self,
@@ -191,7 +191,7 @@ class SelfUpgrade:
         if install.kind is not InstallKind.UV:
             return SelfUpgradeResult(
                 [
-                    f"WinGBay is installed as a {install.kind.value}; it cannot upgrade itself.",
+                    f"Wingbay is installed as a {install.kind.value}; it cannot upgrade itself.",
                     install.upgrade_hint(),
                 ],
                 ok=False,
@@ -203,7 +203,7 @@ class SelfUpgrade:
         problems = install.problems()
         if not PyPI.newer(latest, self.current):
             return SelfUpgradeResult(
-                [f"WinGBay {self.current} is the newest version.", *problems], ok=not problems
+                [f"Wingbay {self.current} is the newest version.", *problems], ok=not problems
             )
         uv = self._uv()
         if uv is None:
@@ -215,8 +215,8 @@ class SelfUpgrade:
         self._launch(self.command(uv, latest, [str(launcher.installed) for launcher in launchers]))
         return SelfUpgradeResult(
             [
-                f"Upgrading WinGBay {self.current} to {latest} in a new window.",
-                "It waits for every WinGBay window to close, then upgrades and reopens WinGBay.",
+                f"Upgrading Wingbay {self.current} to {latest} in a new window.",
+                "It waits for every Wingbay window to close, then upgrades and reopens Wingbay.",
             ]
         )
 

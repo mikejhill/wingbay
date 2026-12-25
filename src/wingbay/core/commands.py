@@ -13,9 +13,9 @@ PLAIN_WORD: Final = re.compile(r"^[A-Za-z0-9._+\-]+$")
 
 
 class WingetCommand:
-    """Build the ``winget`` command equivalent to what WinGBay runs.
+    """Build the ``winget`` command equivalent to what Wingbay runs.
 
-    The command does what WinGBay does for the item: the exact id, the source,
+    The command does what Wingbay does for the item: the exact id, the source,
     the pinned version for an upgrade, and the scope for an install or an
     uninstall. It leaves out ``--silent`` so the installer can show its own
     progress and errors when the user runs it by hand.
@@ -51,7 +51,7 @@ class WingetCommand:
 
     @classmethod
     def run_arguments(cls, item: PlanItem, log: str | None = None) -> list[str]:
-        """The command WinGBay runs: the shown command plus silent, non-interactive flags."""
+        """The command Wingbay runs: the shown command plus silent, non-interactive flags."""
         args = [*cls.arguments(item), "--silent", "--disable-interactivity"]
         if item.action is not Action.UNINSTALL:
             args += ["--accept-source-agreements", "--accept-package-agreements"]
