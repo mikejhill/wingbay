@@ -47,6 +47,11 @@ class ElevationRouter:
     def __init__(self, unknown: UnknownRoutePolicy = UnknownRoutePolicy.USER) -> None:
         self._unknown = unknown
 
+    @property
+    def unknown(self) -> UnknownRoutePolicy:
+        """Where a step goes when its installer does not say whether it needs admin rights."""
+        return self._unknown
+
     def classify(self, action: Action, facts: InstallerFacts) -> RouteDecision:
         """Return the route for running ``action`` with the given facts."""
         if action is Action.UNINSTALL:

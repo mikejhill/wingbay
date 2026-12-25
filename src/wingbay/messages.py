@@ -42,6 +42,55 @@ BROKER_LOST_CHOICES: Final = (
     " ask for administrator rights may fail), or stop the run here."
 )
 
+# Settings (UX-40).
+BROKER_ABOUT: Final = (
+    "The optional broker runs a run's administrator steps with one UAC prompt per run. "
+    "It can run winget install, upgrade, and uninstall by exact ID, only for the plan you "
+    "reviewed and confirmed, only from its allowed sources, and it logs each command to "
+    "%ProgramData%\\WinGBay\\audit.log. It cannot take other arguments, run anything but "
+    "winget.exe, accept a plan from another process, or stay running after the run. "
+    "Without it, each installer that needs administrator rights asks on its own."
+)
+BROKER_SOURCES: Final = (
+    "Sources WinGBay sends to the broker, from [broker] sources in the settings file. "
+    "The broker never reads that file: it checks each source against its own list in "
+    "%ProgramFiles%\\WinGBay\\allowlist.json (only winget when that file is absent), so "
+    "this setting can only narrow what it runs."
+)
+BROKER_INSTALL_NOTE: Final = (
+    "Copies the broker script into %ProgramFiles%\\WinGBay (one UAC prompt). Enter explains "
+    "it first and asks."
+)
+BROKER_REMOVE_NOTE: Final = (
+    "Deletes %ProgramFiles%\\WinGBay (one UAC prompt); the audit log is kept. Enter asks first."
+)
+BROKER_INSTALL_ASK: Final = (
+    "WinGBay will copy its broker script into %ProgramFiles%\\WinGBay. Windows shows one UAC "
+    "prompt for Windows PowerShell running WinGBay's install-broker.ps1; its details show the "
+    "full command. After that, each run with administrator steps starts the broker once, for "
+    "that run only.\n\n"
+    "It can run winget install, upgrade, and uninstall by exact ID, for the plan you reviewed "
+    "and confirmed, from allowed sources only. It cannot take other arguments, run anything but "
+    "winget.exe, or stay running after the run.\n\n"
+    "Read docs/security.md in the WinGBay repository before you install it. "
+    "Settings or wingbay broker uninstall removes it."
+)
+BROKER_REMOVE_ASK: Final = (
+    "WinGBay will delete %ProgramFiles%\\WinGBay. Windows shows one UAC prompt for Windows "
+    "PowerShell running WinGBay's install-broker.ps1 to remove it. The audit log in "
+    "%ProgramData%\\WinGBay stays. Afterwards, each installer that needs administrator rights "
+    "asks on its own."
+)
+BROKER_ASKING: Final = "Windows is asking for administrator approval…"
+BROKER_INSTALLED: Final = "The broker is installed."
+BROKER_REMOVED: Final = "The broker is removed."
+BROKER_SETUP_FAILED: Final = "The broker was not changed: {reason}"
+ACCEPTED_RESET: Final = "Accepted warnings are forgotten; each shows again when it applies."
+ACCEPTED_NOT_RESET: Final = "The accepted warnings could not be reset; see wingbay.log."
+FOLDER_MISSING: Final = "The folder {folder} does not exist yet."
+COPIED_PATH: Final = "Path copied."
+SETTING_NOT_SAVED: Final = "This was not saved: {reason}"
+
 # Risky WinGet settings (ADR-0018).
 RISK_ON: Final = "{name} is on. It lets programs {allows} ({flag})."
 RISK_SAFE: Final = "WinGBay never uses it, so it adds no risk here."

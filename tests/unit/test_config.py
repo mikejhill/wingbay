@@ -6,7 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from wingbay.config import EXAMPLE, TYPES, Settings, SettingsLoader, UiWriter
+from wingbay.config import (
+    EXAMPLE,
+    TYPES,
+    AcknowledgementFile,
+    Settings,
+    SettingsLoader,
+    SettingsWriter,
+    UiWriter,
+)
 from wingbay.core.router import UnknownRoutePolicy
 from wingbay.exceptions import ConfigurationError
 from wingbay.tui.model import TypeFilter
@@ -162,3 +170,55 @@ def test_saving_one_preference_keeps_another_that_is_wrong() -> None:
 
 def test_default_types_are_the_type_filters() -> None:
     assert tuple(kind.value for kind in TypeFilter) == TYPES
+
+
+@pytest.mark.parametrize(
+    ("table", "key", "value", "line"),
+    [
+        ("routing", "unknown", "ask", 'unknown = "ask"'),
+        ("history", "keep", 500, "keep = 500"),
+        ("logs", "keep", 100, "keep = 100"),
+    ],
+)
+def test_any_setting_saves_in_place_and_keeps_comments(
+    table: str, key: str, value: str | int, line: str
+) -> None:
+    text = EXAMPLE + "\n# a note of my own\n"
+
+    updated = SettingsWriter.updated(text, table, key, value)
+
+    assert line in updated
+    assert "# a note of my own" in updated
+    assert len(updated.splitlines()) == len(text.splitlines()), "only the one line changes"
+
+
+def test_a_missing_table_is_added_at_the_end() -> None:
+    assert SettingsWriter.updated('[ui]\ntheme = "dark"\n', "logs", "keep", 10) == (
+        '[ui]\ntheme = "dark"\n\n[logs]\nkeep = 10\n'
+    )
+
+
+def test_a_key_the_app_does_not_own_cannot_be_saved() -> None:
+    with pytest.raises(ConfigurationError, match="cannot be saved"):
+        SettingsWriter.updated("", "broker", "sources", "winget")
+
+
+@pytest.mark.parametrize("keep", ["0", "1001", "true", '"30"'])
+def test_logs_keep_must_be_a_whole_number_in_range(keep: str) -> None:
+    with pytest.raises(ConfigurationError, match=r"logs\.keep"):
+        SettingsLoader.parse(f"[logs]\nkeep = {keep}\n")
+
+
+def test_logs_keep_defaults_to_thirty_runs() -> None:
+    assert SettingsLoader.parse("").logs_keep == 30
+    assert SettingsLoader.parse("[logs]\nkeep = 5\n").logs_keep == 5
+
+
+def test_clearing_acknowledgements_forgets_them(tmp_path: Path) -> None:
+    store = AcknowledgementFile(tmp_path / "acknowledged.json")
+    store.acknowledge(["LocalManifestFiles"])
+
+    store.clear()
+    store.clear()
+
+    assert store.acknowledged() == frozenset()

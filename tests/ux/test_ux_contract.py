@@ -28,6 +28,7 @@ from textual.worker import WorkerCancelled
 from tests.support.builders import package
 from tests.support.desktop import RecordingDesktop
 from tests.support.title_case import TitleCase
+from wingbay import labels
 from wingbay.__main__ import Application
 from wingbay.backend.fake import (
     FakeBrokerGateway,
@@ -44,9 +45,16 @@ from wingbay.backend.fake import (
 from wingbay.backend.journal import FileJournal
 from wingbay.cli import Cli, ExitCode, Parser
 from wingbay.core.pins import Pin, PinKind
-from wingbay.core.ports import BrokerState, CancelToken, ProgressSink, RiskySetting
+from wingbay.core.ports import (
+    BrokerAdmin,
+    BrokerState,
+    CancelToken,
+    ProgressSink,
+    RiskySetting,
+)
+from wingbay.core.router import UnknownRoutePolicy
 from wingbay.core.service import PackageService
-from wingbay.exceptions import AppError, ConfigurationError
+from wingbay.exceptions import AppError, BrokerError, ConfigurationError
 from wingbay.models import (
     Action,
     CatalogEntry,
@@ -82,6 +90,7 @@ from wingbay.tui.screens.pin import PinDialog
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.screens.run import RunScreen
+from wingbay.tui.screens.settings import BrokerSetupDialog, Preferences, SettingsScreen
 from wingbay.tui.screens.summary import SummaryScreen
 from wingbay.tui.themes import BLACK, DARK, LIGHT
 from wingbay.tui.widgets import FitTable, LiveLog, MessageLine
@@ -911,7 +920,7 @@ async def test_ux_13_a_picked_theme_is_remembered() -> None:
         rig.service,
         theme_name="light",
         demo=True,
-        save_setting=lambda key, value: saved.append(f"{key}={value}"),
+        save_setting=lambda _table, key, value: saved.append(f"{key}={value}"),
     )
 
     async with app.run_test(size=SIZE) as pilot:
@@ -925,7 +934,7 @@ async def test_ux_13_a_picked_theme_is_remembered() -> None:
 async def test_ux_13_a_theme_that_cannot_be_saved_still_applies_and_says_so() -> None:
     rig = Rig()
 
-    def refuse(_key: str, _value: str) -> None:
+    def refuse(_table: str, _key: str, _value: str | int) -> None:
         msg = "Cannot save the theme in [config.toml]: access denied"
         raise ConfigurationError(msg)
 
@@ -1132,7 +1141,7 @@ async def test_ux_29_the_default_type_is_used_and_saved() -> None:
         rig.service,
         demo=True,
         default_type="upgrades",
-        save_setting=lambda key, value: saved.append((key, value)),
+        save_setting=lambda _table, key, value: saved.append((key, str(value))),
     )
 
     async with app.run_test(size=SIZE) as pilot:
@@ -2634,3 +2643,183 @@ async def test_ux_39_empty_states_say_why() -> None:
         await pilot.press("slash", *installed, "enter")
         await settle(pilot)
         assert empty_text(rig.app) == ALL_INSTALLED.format(query=installed)
+
+
+# UX-40
+
+
+class FakeBrokerAdmin:
+    """A broker that installs and removes in memory; ``fail`` makes both raise."""
+
+    def __init__(self, state: BrokerState = BrokerState.NOT_INSTALLED) -> None:
+        self.current = state
+        self.calls: list[str] = []
+        self.fail = False
+
+    def admin(self) -> BrokerAdmin:
+        return BrokerAdmin(lambda: self.current, self.install, self.uninstall)
+
+    def install(self) -> None:
+        self.calls.append("install")
+        if self.fail:
+            msg = "The UAC prompt was declined"
+            raise BrokerError(msg)
+        self.current = BrokerState.READY
+
+    def uninstall(self) -> None:
+        self.calls.append("uninstall")
+        self.current = BrokerState.NOT_INSTALLED
+
+
+def settings_app(
+    rig: Rig,
+    broker: FakeBrokerAdmin | None = None,
+    saved: list[tuple[str, str, str | int]] | None = None,
+) -> WingbayApp:
+    files = (("settings file", Path("C:/Synthetic/config.toml")),)
+    return WingbayApp(
+        rig.service,
+        demo=True,
+        desktop=rig.desktop,
+        save_setting=None if saved is None else lambda t, k, v: saved.append((t, k, v)),
+        preferences=Preferences(files=files),
+        broker=broker.admin() if broker is not None else None,
+    )
+
+
+def settings_rows(app: WingbayApp) -> dict[str, str]:
+    screen = app.screen
+    assert isinstance(screen, SettingsScreen)
+    return {row.label: row.value for row in screen.rows}
+
+
+async def highlight_setting(pilot: Pilot[int], app: WingbayApp, label: str) -> None:
+    screen = app.screen
+    assert isinstance(screen, SettingsScreen)
+    index = [row.label for row in screen.rows].index(label)
+    screen.query_one("#settings-items", DataTable).move_cursor(row=index)
+    await pilot.pause()
+
+
+async def test_ux_40_comma_opens_settings_and_changes_apply_and_save() -> None:
+    rig = Rig()
+    saved: list[tuple[str, str, str | int]] = []
+    app = settings_app(rig, saved=saved)
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("comma")
+        await pilot.pause()
+        assert isinstance(app.screen, SettingsScreen)
+        rows = settings_rows(app)
+        assert rows[labels.SETTING_THEME] == "Dark"
+        assert rows[labels.SETTING_LOGS] == "30"
+        assert rows["Settings File"] == str(Path("C:/Synthetic/config.toml"))
+        await highlight_setting(pilot, app, labels.SETTING_THEME)
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.theme == LIGHT.name, "the theme applies at once"
+        await highlight_setting(pilot, app, labels.SETTING_ROUTE)
+        await pilot.press("right")
+        await pilot.pause()
+        assert rig.service.router.unknown is UnknownRoutePolicy.ADMIN, "from the next Review"
+        await highlight_setting(pilot, app, labels.SETTING_LOGS)
+        await pilot.press("left")
+        await pilot.pause()
+        assert settings_rows(app)[labels.SETTING_LOGS] == "10"
+        assert saved == [
+            ("ui", "theme", "light"),
+            ("routing", "unknown", "admin"),
+            ("logs", "keep", 10),
+        ]
+        await highlight_setting(pilot, app, "Settings File")
+        await pilot.press("c")
+        assert rig.desktop.copied == [str(Path("C:/Synthetic/config.toml"))]
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, MainScreen)
+
+
+async def test_ux_40_a_setting_that_cannot_be_saved_does_not_change() -> None:
+    rig = Rig()
+
+    def refuse(_table: str, _key: str, _value: str | int) -> None:
+        msg = "config.toml is not valid TOML"
+        raise ConfigurationError(msg)
+
+    app = WingbayApp(rig.service, demo=True, save_setting=refuse)
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("comma")
+        await pilot.pause()
+        await highlight_setting(pilot, app, labels.SETTING_ROUTE)
+        await pilot.press("enter")
+        await pilot.pause()
+        assert settings_rows(app)[labels.SETTING_ROUTE] == "User"
+        assert rig.service.router.unknown is UnknownRoutePolicy.USER
+        assert any("not valid TOML" in n for n in notes_of(app))
+
+
+async def test_ux_40_accepted_warnings_can_be_forgotten() -> None:
+    rig = Rig()
+    rig.acknowledgements.names.add("LocalManifestFiles")
+    app = settings_app(rig)
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("comma")
+        await pilot.pause()
+        assert settings_rows(app)[labels.SETTING_ACCEPTED] == "LocalManifestFiles"
+        await highlight_setting(pilot, app, labels.SETTING_ACCEPTED)
+        await pilot.press("enter")
+        await pilot.pause()
+        assert settings_rows(app)[labels.SETTING_ACCEPTED] == labels.NONE
+        assert rig.acknowledgements.names == set()
+
+
+async def test_ux_40_the_broker_installs_only_after_its_explanation_and_a_yes() -> None:
+    rig = Rig()
+    broker = FakeBrokerAdmin()
+    app = settings_app(rig, broker)
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("comma")
+        await pilot.pause()
+        assert settings_rows(app)[labels.SETTING_BROKER] == "Not Installed"
+        await highlight_setting(pilot, app, labels.INSTALL_BROKER)
+        await pilot.press("enter")
+        await pilot.pause()
+        dialog = app.screen
+        assert isinstance(dialog, BrokerSetupDialog)
+        assert "%ProgramFiles%\\WinGBay" in static_text(app, "#broker-reason")
+        assert app.focused is not None
+        assert app.focused.id == "no", "focus starts on Go Back"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert broker.calls == [], "Enter keeps the default: nothing installs"
+        await pilot.press("enter")
+        await pilot.pause()
+        await pilot.press("y")
+        await settle(pilot)
+        assert broker.calls == ["install"]
+        rows = settings_rows(app)
+        assert rows[labels.SETTING_BROKER] == "Ready"
+        assert labels.REMOVE_BROKER in rows
+
+
+async def test_ux_40_a_declined_broker_prompt_says_so() -> None:
+    rig = Rig()
+    broker = FakeBrokerAdmin()
+    broker.fail = True
+    app = settings_app(rig, broker)
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("comma")
+        await pilot.pause()
+        await highlight_setting(pilot, app, labels.INSTALL_BROKER)
+        await pilot.press("enter", "y")
+        await settle(pilot)
+        assert settings_rows(app)[labels.SETTING_BROKER] == "Not Installed"
+        assert any("declined" in n for n in notes_of(app))

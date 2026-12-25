@@ -208,6 +208,19 @@ class BrokerState(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class BrokerAdmin:
+    """Broker install, status, and removal, supplied by the composition root.
+
+    Install and removal each show one UAC prompt and raise ``BrokerError``
+    when it is declined or the step fails.
+    """
+
+    state: Callable[[], BrokerState]
+    install: Callable[[], None]
+    uninstall: Callable[[], None]
+
+
+@dataclass(frozen=True, slots=True)
 class BrokerProblem:
     """Why an installed broker cannot run a plan, and what the user can do about it."""
 
@@ -264,6 +277,13 @@ class Acknowledgements(Protocol):
 
         Raises:
             OSError: If the record cannot be written.
+        """
+
+    def clear(self) -> None:
+        """Forget every acknowledgement, so each warning shows again.
+
+        Raises:
+            OSError: If the record cannot be removed.
         """
 
 

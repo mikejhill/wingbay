@@ -17,12 +17,15 @@ from textual.widgets import Input
 
 from wingbay import messages
 from wingbay.config import DEFAULT_TYPE
+from wingbay.core.ports import BrokerAdmin
+from wingbay.core.router import ElevationRouter, UnknownRoutePolicy
 from wingbay.core.service import PackageService
 from wingbay.exceptions import ConfigurationError
 from wingbay.tui.desktop import Desktop
 from wingbay.tui.model import TypeFilter
 from wingbay.tui.screens.help import HelpScreen
 from wingbay.tui.screens.main import MainScreen
+from wingbay.tui.screens.settings import Preferences, SettingsScreen
 from wingbay.tui.themes import BY_SETTING, DARK, THEMES
 from wingbay.tui.widgets import Interruptible, MessageLine, SolidScrollBar, say
 
@@ -67,9 +70,11 @@ class WingbayApp(App[int]):
         demo: bool = False,
         desktop: Desktop | None = None,
         default_type: str = DEFAULT_TYPE,
-        save_setting: Callable[[str, str], None] | None = None,
+        save_setting: Callable[[str, str, str | int], None] | None = None,
         release: Callable[[], None] | None = None,
         notices: Sequence[str] = (),
+        preferences: Preferences | None = None,
+        broker: BrokerAdmin | None = None,
     ) -> None:
         """Set up the app.
 
@@ -79,9 +84,12 @@ class WingbayApp(App[int]):
             demo: Whether the packages are synthetic.
             desktop: The clipboard and file opener.
             default_type: The Type filter to start with, as the settings file names it.
-            save_setting: Remembers a ``[ui]`` setting by key; None keeps it for this run only.
+            save_setting: Remembers a setting by table, key, and value; None keeps it
+                for this run only.
             release: Ends background reads when the app closes, so quitting never waits.
             notices: Warnings to show once the app starts, one popup each.
+            preferences: What the Settings page shows; the theme and type above by default.
+            broker: Installs and removes the broker from Settings; None hides those rows.
         """
         super().__init__()
         self.service = service
@@ -93,6 +101,8 @@ class WingbayApp(App[int]):
         self._release = release
         self._interrupted_at = -QUIT_SECONDS
         self._notices = tuple(notices)
+        self.preferences = preferences or Preferences(theme=theme_name, default_type=default_type)
+        self.broker = broker
         # Problems not yet dismissed, oldest first; the first one is on screen (UX-35).
         self.problems: list[Problem] = []
         self._shown = ""
@@ -205,8 +215,28 @@ class WingbayApp(App[int]):
 
     def save_default_type(self, kind: TypeFilter) -> None:
         """Start on ``kind`` from now on."""
-        if self._save("default_type", kind.value):
+        if self._save("ui", "default_type", kind.value):
+            self.preferences.default_type = kind.value
             say(self, f"WinGBay now starts on {kind.label}.")
+
+    def action_settings(self) -> None:
+        """Open the Settings page."""
+        if not isinstance(self.screen, SettingsScreen):
+            self.push_screen(SettingsScreen(self.preferences, self.broker))
+
+    def change_setting(self, table: str, key: str, value: str | int) -> bool:
+        """Apply a setting from the Settings page and remember it; False when it was not saved.
+
+        The theme and the route for unknown elevation apply at once; the rest at the
+        next start. Nothing changes when the file cannot be saved.
+        """
+        if not self._save(table, key, value, now=True):
+            return False
+        if (table, key) == ("ui", "theme") and isinstance(value, str):
+            self.theme = BY_SETTING.get(value, DARK.name)
+        elif (table, key) == ("routing", "unknown") and isinstance(value, str):
+            self.service.router = ElevationRouter(UnknownRoutePolicy(value))
+        return True
 
     def action_help(self) -> None:
         """Show the keys for the current screen."""
@@ -218,14 +248,19 @@ class WingbayApp(App[int]):
         names = [theme.name for theme in THEMES]
         current = names.index(self.theme) if self.theme in names else -1
         self.theme = names[(current + 1) % len(names)]
-        self._save("theme", next(key for key, name in BY_SETTING.items() if name == self.theme))
+        setting = next(key for key, name in BY_SETTING.items() if name == self.theme)
+        self.preferences.theme = setting
+        self._save("ui", "theme", setting)
 
-    def _save(self, key: str, value: str) -> bool:
-        """Remember a setting; say so when it cannot be saved."""
+    def _save(self, table: str, key: str, value: str | int, *, now: bool = False) -> bool:
+        """Remember a setting; say so when it cannot be saved.
+
+        With ``now``, a session without a settings file still takes the change.
+        """
         if self._save_setting is None:
-            return False
+            return now
         try:
-            self._save_setting(key, value)
+            self._save_setting(table, key, value)
         except ConfigurationError as err:
             self.notify(
                 f"This was not saved for next time: {err}",

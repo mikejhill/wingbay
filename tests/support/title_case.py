@@ -10,7 +10,7 @@ MINOR: Final = frozenset({"a", "an", "the", "and", "but", "or", "nor", "so", "ye
                          "by", "for", "from", "in", "into", "of", "off", "on", "onto", "per",
                          "to", "up", "via", "vs", "with"})  # fmt: skip
 # Product names and acronyms keep their own spelling.
-NAMES: Final = frozenset({"WinGet", "WinGBay", "UAC", "PowerShell", "ID"})
+NAMES: Final = frozenset({"WinGet", "WinGBay", "UAC", "PowerShell", "ID", "Windows"})
 # Format fields and quoted commands are not words of the label.
 SKIP: Final = re.compile(r"\{[^}]*\}|'[^']*'|\"[^\"]*\"|“[^”]*”")
 # A colon or a middle dot starts a new part, whose first word is capitalized.

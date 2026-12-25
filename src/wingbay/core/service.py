@@ -341,6 +341,17 @@ class PackageService:
             return False
         return True
 
+    def reset_acknowledgements(self) -> bool:
+        """Forget every acknowledgement, so each warning shows again; False when it failed."""
+        if self.acknowledgements is None:
+            return True
+        try:
+            self.acknowledgements.clear()
+        except OSError as err:
+            logger.warning("Could not reset the acknowledgements: %s", err)
+            return False
+        return True
+
     def risky_settings(self) -> tuple[RiskySetting, ...]:
         """Every risky WinGet setting that is on now, accepted or not."""
         return self.settings_probe.risky() if self.settings_probe is not None else ()

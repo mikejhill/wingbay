@@ -18,7 +18,7 @@ from wingbay.backend.manifest import WingetShow
 from wingbay.backend.msi import WindowsInstallerGate
 from wingbay.backend.processes import PortableProcesses
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Location, Parser
-from wingbay.config import AcknowledgementFile, Settings, SettingsLoader, UiWriter
+from wingbay.config import AcknowledgementFile, Settings, SettingsLoader, SettingsWriter
 from wingbay.core.ports import BrokerState
 from wingbay.core.router import ElevationRouter
 from wingbay.core.service import PackageService
@@ -122,7 +122,7 @@ class Backends:
             WingetRunner(),
             launcher,
             ElevationRouter(settings.unknown_route),
-            journal=lambda: FileJournal(paths.logs_dir),
+            journal=lambda: FileJournal(paths.logs_dir, keep=settings.logs_keep),
             pin_store=WingetPins(),
             settings_probe=WingetSettingsProbe(),
             acknowledgements=AcknowledgementFile(paths.acknowledged_file),
@@ -258,7 +258,7 @@ class Application:
         try:
             if args.command is None:
                 AppLog.start(paths.logs_dir / AppLog.NAME, args.log_level)
-                return cls._tui(backend, settings, settings.path or paths.config_file)
+                return cls._tui(backend, settings, paths)
             for warning in settings.warnings:
                 sys.stderr.write(f"Settings warning: {warning}\n")
             cli = Cli(
@@ -303,18 +303,28 @@ class Application:
         return ["\n".join(group) for group in groups if group]
 
     @staticmethod
-    def _tui(backend: Backend, settings: Settings, config_file: Path) -> int:
-        """Run the interactive view; preferences set there go to ``config_file``."""
+    def _tui(backend: Backend, settings: Settings, paths: AppPaths) -> int:
+        """Run the interactive view; preferences set there go to the settings file."""
         from wingbay.tui.app import WingbayApp  # noqa: PLC0415 - Textual loads only for the TUI
+        from wingbay.tui.screens.settings import Preferences  # noqa: PLC0415
 
+        config_file = settings.path or paths.config_file
+        files = tuple(
+            (location.name, location.path)
+            for location in Application._locations(paths, settings, backend)
+        )
         app = WingbayApp(
             backend.service,
             theme_name=settings.theme,
             demo=backend.demo,
             default_type=settings.default_type,
-            save_setting=lambda key, value: UiWriter.save(key, value, config_file),
+            save_setting=lambda table, key, value: SettingsWriter.save(
+                table, key, value, config_file
+            ),
             release=backend.close,
             notices=Application._notices(settings, backend),
+            preferences=Preferences.of(settings, files),
+            broker=backend.broker_admin,
         )
         app.run()
         return app.return_code or ExitCode.OK

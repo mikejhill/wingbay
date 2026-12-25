@@ -479,6 +479,13 @@ class MemoryAcknowledgements:
             raise OSError(msg)
         self.names.update(names)
 
+    def clear(self) -> None:
+        """Forget every name, or raise when ``fail`` is set."""
+        if self.fail:
+            msg = "read-only"
+            raise OSError(msg)
+        self.names.clear()
+
 
 class MemoryHistory:
     """HistoryStore kept in memory; ``fail`` makes appending raise."""

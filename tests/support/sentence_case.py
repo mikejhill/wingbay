@@ -23,7 +23,7 @@ class SentenceCase:
         for sentence in STARTS.split(text):
             words = SKIP.sub("{}", sentence).split()
             for index, raw in enumerate(words):
-                word = raw.strip(EDGES + ":")
+                word = raw.strip(EDGES + ":").removesuffix("'s")
                 if not word or "{" in word or word in NAMES | KEYS:
                     continue
                 if word[0].isupper() != (index == 0):

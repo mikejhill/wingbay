@@ -22,6 +22,7 @@ from wingbay.tui.screens.history import HistoryLogScreen, HistoryScreen
 from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.screens.pin import MEANINGS, PinDialog
 from wingbay.tui.screens.risk import RiskDialog
+from wingbay.tui.screens.settings import SettingsScreen
 from wingbay.tui.widgets import PackageTable, PlanTable
 
 # LogScreen is left out until its bindings are made Title Case with its other changes.
@@ -204,9 +205,11 @@ SCREENS: dict[str, type[Widget]] = {
     "SummaryScreen": summary.SummaryScreen,
     "LogScreen": LogScreen,
     "HistoryScreen": HistoryScreen,
+    "SettingsScreen": SettingsScreen,
 }
 # Keys Help names in words, and the binding names they stand for.
 NAMED = {
+    ",": "comma",
     "Space": "space",
     "Enter": "enter",
     "Escape": "escape",

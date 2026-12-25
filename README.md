@@ -103,7 +103,7 @@ A pin keeps WinGet from upgrading a package. Press `p` to queue a pin for the se
 
 On packages that are already pinned, `p` opens the same dialog on **Unpin**, so `p` then `Enter` queues an unpin; pick a kind instead to change the pin (the current kind is marked). Pins run last and unpins first, so a queued unpin lets an upgrade in the same run proceed. The **Pinned** type lists every pin, including stale pins (`Pin Only`), whose only step is an unpin; the line under the grid shows the highlighted pin's kind and range. Pins are yours: they run `winget pin` without elevation and never go through the broker.
 
-Every run keeps its logs in `~\.local\state\wingbay\logs\<date-time>\` (`%XDG_STATE_HOME%\wingbay\logs` when that variable is set): `run.log` for the whole run, plus one log per item and WinGet's own log next to it. The newest 30 runs are kept.
+Every run keeps its logs in `~\.local\state\wingbay\logs\<date-time>\` (`%XDG_STATE_HOME%\wingbay\logs` when that variable is set): `run.log` for the whole run, plus one log per item and WinGet's own log next to it. The newest 30 runs are kept; **Run Logs Kept** in Settings changes that.
 
 Press `h` on the grid for **History**: every install, upgrade, uninstall, and pin change WinGBay made, newest first, with its versions, route, result, and how long it took. `/` filters it, and `Enter` opens a step's log while WinGBay still keeps it. The history lives in `~\.local\state\wingbay\history.jsonl` (`%XDG_STATE_HOME%\wingbay` when set) and is kept forever unless `[history] keep` in the settings file caps it; `wingbay history` prints it, and `--json` prints one JSON object per line. Administrator steps that went through the broker are also in the broker's own audit log, `%ProgramData%\WinGBay\audit.log`.
 
@@ -169,7 +169,9 @@ wingbay upgrade Contoso.Editor Fabrikam.Backup --yes
 
 ## Settings
 
-WinGBay reads `~\.config\wingbay\config.toml` when it exists (`%XDG_CONFIG_HOME%\wingbay\config.toml` when that variable is set). Every key is optional; unknown tables and keys are errors, so typos do not pass silently. In the app, `t` saves the theme and `s` saves the starting type here: each creates the file if needed and changes only its own line, so your comments and other settings stay. An unknown theme or type falls back to the default with a warning. `wingbay config path` prints where the settings file and logs are.
+WinGBay reads `~\.config\wingbay\config.toml` when it exists (`%XDG_CONFIG_HOME%\wingbay\config.toml` when that variable is set). Every key is optional; unknown tables and keys are errors, so typos do not pass silently. Press `,` on the grid for the **Settings** page: the theme, the type WinGBay starts on, where steps with no elevation data run, how many history entries and run logs are kept, the warnings you accepted (`Enter` forgets them), the broker, and where WinGBay keeps its files. `Enter` or `Right` picks the next value and `Left` the previous one; the theme and the route apply at once, the rest at the next start. `t` and `s` still save the theme and the starting type from anywhere. Each change creates the file if needed and changes only its own line, so your comments and other settings stay; a file that is not valid settings is never rewritten, and the page says why the change was not saved.
+
+The **Broker** rows show whether the broker is installed (`Ready`, `Not Installed`, `Outdated`, or `Unavailable`), what it can and cannot do, and the sources WinGBay sends it. **Install Broker**, **Update Broker**, and **Remove Broker** explain what happens first and start on **Go Back**; only `y` or a click goes on, and Windows then shows one UAC prompt for Windows PowerShell running WinGBay's `install-broker.ps1`. The broker never reads the settings file: it checks every source against its own `%ProgramFiles%\WinGBay\allowlist.json`, so `[broker] sources` can only narrow what it runs. An unknown theme or type falls back to the default with a warning. `wingbay config path` prints where the settings file and logs are.
 
 A settings file in the old location, `%APPDATA%\WinGBay\config.toml`, moves to the new path the first time WinGBay starts, and WinGBay says so.
 
@@ -199,6 +201,10 @@ sources = ["winget"]
 [history]
 # How many entries the history keeps; 0 keeps every one.
 keep = 0
+
+[logs]
+# How many runs keep their log folders, 1 to 1000; older ones are deleted.
+keep = 30
 ```
 
 ## Documentation

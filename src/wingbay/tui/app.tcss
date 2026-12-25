@@ -345,6 +345,23 @@ ToastRack {
     margin: 0 1;
 }
 
+#settings-title {
+    padding: 0 2;
+    text-style: bold;
+}
+
+#settings-items {
+    height: 1fr;
+    margin: 0 1;
+}
+
+#settings-note {
+    height: auto;
+    max-height: 8;
+    padding: 0 2;
+    color: $text-muted;
+}
+
 #history-items {
     height: 1fr;
     margin: 0 1;

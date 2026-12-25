@@ -19,7 +19,9 @@ from wingbay.tui.widgets import FitTable, TitleBar, say
 
 EMPTY: Final = "No history yet. Every change WinGBay makes is listed here."
 NO_MATCH: Final = "Nothing in the history matches."
-LOG_GONE: Final = "This log is no longer kept; WinGBay keeps the logs of its last 30 runs."
+LOG_GONE: Final = (
+    "This log is no longer kept; Run Logs Kept in Settings (,) sets how many runs keep theirs."
+)
 
 
 class HistoryScreen(Screen[None]):
