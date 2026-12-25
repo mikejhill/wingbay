@@ -16,6 +16,7 @@ from wingbay import VERSION
 from wingbay.backend.install import Install, InstallKind, SelfUpgrade
 from wingbay.backend.manifest import WingetShow
 from wingbay.backend.msi import WindowsInstallerGate
+from wingbay.backend.processes import PortableProcesses
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Location, Parser
 from wingbay.config import AcknowledgementFile, Settings, SettingsLoader, UiWriter
 from wingbay.core.ports import BrokerState
@@ -128,6 +129,7 @@ class Backends:
             history_store=HistoryFile(paths.history_file, settings.history_keep),
             installer_gate=WindowsInstallerGate(),
             dependency_reader=WingetShow(),
+            processes=PortableProcesses(),
         )
         admin = BrokerAdmin(installation.state, installation.install, installation.uninstall)
 

@@ -6,7 +6,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Final
+from typing import ClassVar, Final
 
 from wingbay.core.commands import WingetCommand
 from wingbay.core.ports import (
@@ -16,8 +16,10 @@ from wingbay.core.ports import (
     BrokerSession,
     BrokerState,
     CancelToken,
+    Echo,
     InstallerGate,
     NullJournal,
+    PackageProcesses,
     PackageRunner,
     Progress,
     ProgressSink,
@@ -25,6 +27,7 @@ from wingbay.core.ports import (
 )
 from wingbay.exceptions import AppError, BrokerError, BrokerLostError, RunDeclinedError
 from wingbay.models import (
+    Action,
     DisplayText,
     ItemResult,
     ItemStatus,
@@ -52,6 +55,62 @@ BUSY_RETRIES: Final = 2
 POLL_SECONDS: Final = 2.0
 # While waiting, say so again this often.
 WAIT_NOTE_EVERY: Final = 15
+
+
+@dataclass(frozen=True, slots=True)
+class RunningCheck:
+    """Find upgrades and uninstalls of portable packages whose programs are running.
+
+    WinGet cannot remove files in use: such a step fails part-way and can leave
+    the old version incomplete. Review warns, and the run skips the step if the
+    program still runs when its turn comes. Nothing is ever ended.
+    """
+
+    processes: PackageProcesses | None
+    ACTIONS: ClassVar[frozenset[Action]] = frozenset({Action.UPGRADE, Action.UNINSTALL})
+
+    def running(self, item: PlanItem) -> list[str]:
+        """Programs running from ``item``'s package folder; empty when none or unchecked."""
+        if self.processes is None or item.action not in self.ACTIONS:
+            return []
+        try:
+            return self.processes.running(item.package.id)
+        except OSError as err:
+            logger.info("Cannot check what runs from %s: %s", item.package.id, err)
+            return []
+
+    def noted(self, plan: Plan) -> tuple[Plan, list[str]]:
+        """``plan`` with a note on each such step, and a warning for each for Review."""
+        items: list[PlanItem] = []
+        warnings: list[str] = []
+        for item in plan.items:
+            names = self.running(item)
+            if not names:
+                items.append(item)
+                continue
+            shown = ", ".join(DisplayText.cell(n, limit=60) for n in names[:3])
+            verb = "is" if len(names) == 1 else "are"
+            note = f"{shown} {verb} running from its folder; close it first"
+            items.append(replace(item, note=note if item.note is None else f"{item.note}; {note}"))
+            warnings.append(
+                f"Close {shown} before the run: it runs from "
+                f"{DisplayText.cell(item.package.name, limit=60)}'s folder, so WinGet cannot "
+                "replace its files. If it is still running, that step is skipped."
+            )
+        return Plan(tuple(items)), warnings
+
+    def skip(self, item: PlanItem) -> ItemResult | None:
+        """A skip when the program still runs at the step's turn."""
+        names = self.running(item)
+        if not names:
+            return None
+        shown = ", ".join(DisplayText.cell(n, limit=60) for n in names[:3])
+        return ItemResult(
+            item.seq,
+            ItemStatus.SKIPPED,
+            message=f"not run: close {shown} first; it runs from the package folder, and "
+            "WinGet cannot replace files in use",
+        )
 
 
 @dataclass(slots=True)
@@ -92,7 +151,9 @@ class Executor:
         *,
         gate: InstallerGate | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        processes: PackageProcesses | None = None,
     ) -> None:
+        self._running = RunningCheck(processes)
         self._runner = runner
         self._broker = broker
         self._gate = gate
@@ -141,7 +202,8 @@ class Executor:
                     skipped = self._skipped(item) if cancel.is_cancelled else self._stopped(item)
                     self._finish(summary, report, log, item, skipped)
                     continue
-                if (unmet := self._unmet(item, plan, summary)) is not None:
+                unmet = self._unmet(item, plan, summary) or self._running.skip(item)
+                if unmet is not None:
                     self._finish(summary, report, log, item, unmet)
                     continue
                 log.started(item, WingetCommand.text(item))
@@ -357,7 +419,10 @@ class Executor:
 
         def report(event: Progress) -> None:
             if event.output:
-                log.line(event.seq, event.output)
+                if event.echo is not Echo.SCREEN:
+                    log.line(event.seq, event.output, run=event.echo is Echo.ALL)
+                if event.echo is Echo.ITEM:
+                    return
             elif event.detail and not event.status.is_final:
                 log.line(event.seq, f"{event.status}: {event.detail}")
             progress(event)

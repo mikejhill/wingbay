@@ -85,12 +85,13 @@ class FileJournal:
         )
         self._write_run(f"[{item.seq}] started")
 
-    def line(self, seq: int, text: str) -> None:
-        """Add one output line to the item log and the run log."""
+    def line(self, seq: int, text: str, *, run: bool = True) -> None:
+        """Add one output line to the item log and, unless ``run`` is False, the run log."""
         clean = DisplayText.clean(text, limit=4000)
         self._streamed.add(seq)
         self._append(seq, [f"{self._stamp()} {clean}"])
-        self._write_run(f"[{seq}] {clean}")
+        if run:
+            self._write_run(f"[{seq}] {clean}")
 
     def installer_log(self, seq: int) -> str | None:
         """The path an installer that takes a log path writes to for item ``seq``."""

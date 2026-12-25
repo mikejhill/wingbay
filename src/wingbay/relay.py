@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
-from wingbay.core.ports import Progress, ProgressSink
+from wingbay.core.ports import Echo, Progress, ProgressSink
 from wingbay.models import DisplayText, ExitCodes, ItemResult, ItemStatus, PlanItem
 
 HEARTBEAT_SECONDS: Final = 15.0
@@ -35,7 +35,18 @@ SPINNER: Final = re.compile(r"^[\s\-\\|/]*$")
 PROGRESS_BAR: Final = re.compile(r"[█▒]")
 # A bare "1.00 MB / 2.00 MB" or "42%" line, matched whole.
 PROGRESS_TEXT: Final = re.compile(r"\s*(?:[\d.]+\s*[KMG]?B\s*/\s*[\d.]+\s*[KMG]?B|\d{1,3}%)\s*")
-INSTALLER_EXIT: Final = re.compile(r"exit code:?\s*(-?\d+)", re.IGNORECASE)
+INSTALLER_EXIT: Final = re.compile(r"exit code:?\s*(0x[0-9a-f]+|-?\d+)", re.IGNORECASE)
+# WinGet's own codes start 0x8A15; an "installer" exit code in that range is WinGet's.
+WINGET_FACILITY: Final = 0x8A150000
+# Harmless WinGet diagnostics, such as one LogHr pair per MSIX package an
+# uninstall enumerates: the item log keeps them, the screen and run log do not.
+NOISE: Final = re.compile(
+    r"\bLogHr\(\d+\)|exception thrown when getting DisplayName|Timeout creating winget window",
+    re.IGNORECASE,
+)
+# The heartbeat shows on screen every interval but reaches the logs at these
+# growing gaps, and whenever the processes it names change.
+LOGGED_HEARTBEATS: Final = (15.0, 30.0, 60.0, 120.0, 300.0)
 STARTING: Final = "Starting"
 INSTALLING: Final = "Installer running"
 PHASES: Final = (
@@ -209,6 +220,11 @@ class ProcessTree:
         return found
 
     @staticmethod
+    def pids() -> list[int]:
+        """Every process id; empty off Windows."""
+        return list(ProcessTree._snapshot()) if sys.platform == "win32" else []
+
+    @staticmethod
     def _snapshot() -> dict[int, tuple[int, str]]:
         """Map every process id to its parent id and executable name."""
 
@@ -253,10 +269,15 @@ class RunWatch:
     started: float = 0.0
     phase_started: float = 0.0
     last_output: float = 0.0
+    # When the logs last kept a heartbeat, how many they kept in this phase,
+    # and the processes it named.
+    logged_at: float = 0.0
+    logged_count: int = 0
+    logged_names: tuple[str, ...] = ()
 
     def begin(self) -> None:
         """Start the clocks."""
-        self.started = self.phase_started = self.last_output = self.clock()
+        self.started = self.phase_started = self.last_output = self.logged_at = self.clock()
 
     def saw(self, line: str) -> list[str]:
         """Note an output line; return what to say about a phase it ends."""
@@ -267,6 +288,7 @@ class RunWatch:
                 name = TOOK.get(self.phase)
                 took = self.format(now - self.phase_started)
                 self.phase, self.phase_started = phase, now
+                self.logged_at, self.logged_count = now, 0
                 return [] if name is None else [f"{name} took {took}"]
         return []
 
@@ -276,7 +298,26 @@ class RunWatch:
 
     def heartbeat(self, processes: Sequence[tuple[str, int]]) -> str:
         """A line saying what is still going on."""
+        return self.beat(processes)[0]
+
+    def beat(self, processes: Sequence[tuple[str, int]]) -> tuple[str, bool]:
+        """A heartbeat line, and whether the logs keep it.
+
+        The logs keep one at growing gaps (``LOGGED_HEARTBEATS``) and whenever the
+        named processes change; the screen shows every one.
+        """
         now = self.clock()
+        names = tuple(
+            sorted({n.casefold() for n, _ in processes if n.casefold() not in HOST_PROCESSES})
+        )
+        gap = LOGGED_HEARTBEATS[min(self.logged_count, len(LOGGED_HEARTBEATS) - 1)]
+        logged = names != self.logged_names or now - self.logged_at >= gap
+        if logged:
+            self.logged_at, self.logged_names = now, names
+            self.logged_count += 1
+        return self._beat_text(now, processes), logged
+
+    def _beat_text(self, now: float, processes: Sequence[tuple[str, int]]) -> str:
         self.last_output = now
         step, total = self.format(now - self.phase_started), self.format(now - self.started)
         text = f"{STILL.get(self.phase, 'Still working')} after {step}"
@@ -424,10 +465,13 @@ class ItemRelay:
         path = self._tail.path if self._tail is not None else None
         return str(path) if path is not None else None
 
-    def emit(self, line: str) -> None:
-        """Relay one line and keep it for the result."""
-        self._recent.append(line)
-        self._progress(Progress(self._seq, ItemStatus.RUNNING, output=line))
+    def emit(self, line: str, echo: Echo = Echo.ALL) -> None:
+        """Relay one line and keep it for the result; harmless noise reaches the item log only."""
+        if NOISE.search(line):
+            echo = Echo.ITEM
+        if echo is Echo.ALL:
+            self._recent.append(line)
+        self._progress(Progress(self._seq, ItemStatus.RUNNING, output=line, echo=echo))
 
     def feed(self, chunk: bytes) -> None:
         """Relay the console lines ``chunk`` completes, with phase changes."""
@@ -438,7 +482,8 @@ class ItemRelay:
         for line in self._tail.read() if self._tail is not None else []:
             self.emit(line)
         if self._watch.silent_for() >= self._heartbeat:
-            self.emit(self._watch.heartbeat(self._processes()))
+            line, logged = self._watch.beat(self._processes())
+            self.emit(line, Echo.ALL if logged else Echo.SCREEN)
 
     def finish(self) -> list[str]:
         """Relay what is left and return the last lines for the result."""
@@ -585,6 +630,8 @@ class RunOutcome:
             message += f"; installer exit code {ExitCodes.describe(installer)}"
         if (reason := InstallerLog.reason(installer_log)) is not None:
             message += f"; the installer says: {reason}"
+        if (hint := FailureHints.of(installer, lines)) is not None:
+            message += f"; {hint}"
         return ItemResult(
             seq,
             ItemStatus.FAILED,
@@ -598,11 +645,45 @@ class RunOutcome:
 
     @staticmethod
     def installer_code(lines: Sequence[str]) -> int | None:
-        """The installer's or uninstaller's own exit code, when winget printed it."""
+        """The installer's or uninstaller's own exit code, when winget printed it.
+
+        WinGet also prints its own codes, such as 0x8A150003, as an installer
+        exit code, and 0 when the installer never ran; neither is the installer's.
+        """
         for line in reversed(lines):
             low = line.lower()
             if ("installer" in low or "uninstall" in low) and (
                 match := INSTALLER_EXIT.search(line)
             ):
-                return int(match.group(1))
+                value = int(match.group(1), 0)
+                if value == 0 or ExitCodes.unsigned(value) & 0xFFFF0000 == WINGET_FACILITY:
+                    return None
+                return value
+        return None
+
+
+class FailureHints:
+    """What a failure's output suggests, said as likely rather than certain."""
+
+    ACCESS_DENIED: Final = re.compile(r"remove_all: Access is denied", re.IGNORECASE)
+    # Installers that look for their running app before they stop.
+    PROCESS_CHECK: Final = re.compile(r"\b(?:tasklist|findstr)\.exe\b", re.IGNORECASE)
+    PORTABLE_FAILED: Final = 0x8A150052
+
+    @classmethod
+    def of(cls, installer: int | None, lines: Sequence[str]) -> str | None:
+        """A plain hint for the failure, or None when the output suggests nothing."""
+        text = "\n".join(lines)
+        if cls.ACCESS_DENIED.search(text):
+            return (
+                "WinGet could not remove the old version's folder, probably because a "
+                "program from it is still running. WinGet may already have removed its "
+                "command link, so the old install may be incomplete: close the program "
+                "and run the upgrade again"
+            )
+        if installer is not None and cls.PROCESS_CHECK.search(text):
+            return (
+                "the installer checked the running programs just before it stopped, so "
+                "the app may still be open: close it and try again"
+            )
         return None

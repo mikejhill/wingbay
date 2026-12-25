@@ -11,7 +11,13 @@ from typing import Final
 
 from wingbay.core.commands import WingetCommand
 from wingbay.core.dependencies import DependencyResolver
-from wingbay.core.executor import BrokerFallback, BrokerLost, Executor, OpenedBroker
+from wingbay.core.executor import (
+    BrokerFallback,
+    BrokerLost,
+    Executor,
+    OpenedBroker,
+    RunningCheck,
+)
 from wingbay.core.history import HistoryEntry, HistoryStore
 from wingbay.core.pins import Pin, PinKind, PinOutcome, PinRules
 from wingbay.core.planner import Planner, Request, Resolution
@@ -24,6 +30,7 @@ from wingbay.core.ports import (
     DependencyReader,
     InstallerGate,
     PackageCatalog,
+    PackageProcesses,
     PackageRunner,
     PinStore,
     Progress,
@@ -165,6 +172,8 @@ class PackageService:
     installer_gate: InstallerGate | None = None
     # Reads manifests for dependencies to install first (ADR-0022).
     dependency_reader: DependencyReader | None = None
+    # Programs running from portable packages' folders; None checks nothing.
+    processes: PackageProcesses | None = None
     _installed_now: dict[str, Package] | None = field(default=None, init=False, repr=False)
     # The local time, for history entries.
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(tz=UTC).astimezone())
@@ -266,6 +275,8 @@ class PackageService:
                 warnings.append(f"No elevation data for {action} items ({err}).")
         chosen = dict(overrides or {})
         plan = Planner(self.router).build(requests, facts, chosen, resolution)
+        plan, running = RunningCheck(self.processes).noted(plan)
+        warnings.extend(running)
         state = self.broker_state()
         asks = any(i.decision.is_admin or i.decision.is_unknown for i in plan.items)
         problem = self._broker_problem(state) if asks else None
@@ -302,6 +313,7 @@ class PackageService:
         plan = Planner(self.router).build(
             proposal.requests, proposal.facts, chosen, proposal.dependencies
         )
+        plan, _running = RunningCheck(self.processes).noted(plan)
         return Proposal(
             plan,
             proposal.warnings,
@@ -415,7 +427,9 @@ class PackageService:
     def run(self, plan: Plan, progress: ProgressSink, cancel: CancelToken) -> RunSummary:
         """Run ``plan`` and return its summary, keeping logs when a journal is set."""
         journal = self.journal() if self.journal is not None else None
-        executor = Executor(self.runner, self.broker, gate=self.installer_gate)
+        executor = Executor(
+            self.runner, self.broker, gate=self.installer_gate, processes=self.processes
+        )
         return executor.run(plan, progress, cancel, journal)
 
     def run_queue(  # noqa: PLR0913 - the run's callbacks
@@ -445,7 +459,7 @@ class PackageService:
         """
         problem = proposal.broker_problem
         broker = self.broker if problem is None else None
-        executor = Executor(self.runner, broker, gate=self.installer_gate)
+        executor = Executor(self.runner, broker, gate=self.installer_gate, processes=self.processes)
         opened = executor.open_broker(proposal.plan, fallback)
         if problem is not None and proposal.plan.admin_items:
             opened = OpenedBroker(warning=BROKER_NOT_USED.format(reason=problem.reason))

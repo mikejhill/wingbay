@@ -22,6 +22,16 @@ from wingbay.models import (
 )
 
 
+class Echo(StrEnum):
+    """Where an output line goes: everywhere, the screen only, or the item log only."""
+
+    ALL = "all"
+    # A repeat the screen shows live but the logs need not keep, such as a heartbeat.
+    SCREEN = "screen"
+    # Harmless WinGet noise: kept in the item log, left off the screen and the run log.
+    ITEM = "item"
+
+
 @dataclass(frozen=True, slots=True)
 class Progress:
     """A progress event for one plan item."""
@@ -31,6 +41,7 @@ class Progress:
     detail: str = ""
     # One line of output for the item's log; empty for a status change.
     output: str = ""
+    echo: Echo = Echo.ALL
 
 
 type ProgressSink = Callable[[Progress], None]
@@ -132,8 +143,8 @@ class RunJournal(Protocol):
     def started(self, item: PlanItem, command: str) -> None:
         """Note that ``item`` started, with the equivalent winget command."""
 
-    def line(self, seq: int, text: str) -> None:
-        """Add one line of output for item ``seq``."""
+    def line(self, seq: int, text: str, *, run: bool = True) -> None:
+        """Add one line of output for item ``seq``; ``run`` also adds it to the run log."""
 
     def installer_log(self, seq: int) -> str | None:
         """Where the installer should write its log for item ``seq``, if anywhere."""
@@ -165,7 +176,7 @@ class NullJournal:
     def started(self, item: PlanItem, command: str) -> None:
         """Keep nothing."""
 
-    def line(self, seq: int, text: str) -> None:
+    def line(self, seq: int, text: str, *, run: bool = True) -> None:
         """Keep nothing."""
 
     def installer_log(self, seq: int) -> str | None:  # noqa: ARG002 - protocol signature
@@ -333,3 +344,14 @@ class CancelToken:
     def is_cancelled(self) -> bool:
         """True once cancellation was requested."""
         return self._cancelled
+
+
+class PackageProcesses(Protocol):
+    """Programs running from a package's own WinGet folder, as portable packages have."""
+
+    def running(self, package_id: str) -> list[str]:
+        """Executable names running from ``package_id``'s WinGet package folder.
+
+        Empty when the package has no such folder (it is not portable) or
+        nothing runs from it.
+        """
