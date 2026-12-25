@@ -306,7 +306,7 @@ class Application:
     def _tui(backend: Backend, settings: Settings, paths: AppPaths) -> int:
         """Run the interactive view; preferences set there go to the settings file."""
         from wingbay.tui.app import WingbayApp  # noqa: PLC0415 - Textual loads only for the TUI
-        from wingbay.tui.screens.settings import Preferences  # noqa: PLC0415
+        from wingbay.tui.preferences import Preferences  # noqa: PLC0415
 
         config_file = settings.path or paths.config_file
         files = tuple(
