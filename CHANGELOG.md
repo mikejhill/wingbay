@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/mikejhill/wingbay/compare/v0.17.0...v0.18.0) (2026-12-25)
+
+
+### Features
+
+* spell the broker folders Wingbay ([#78](https://github.com/mikejhill/wingbay/issues/78)) ([1c07891](https://github.com/mikejhill/wingbay/commit/1c078913285292d2d18bb80d98119ccd6f3f08a6))
+
 ## [0.17.0](https://github.com/mikejhill/wingbay/compare/v0.16.1...v0.17.0) (2026-12-25)
 
 
