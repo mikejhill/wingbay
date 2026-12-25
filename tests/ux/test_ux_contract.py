@@ -72,6 +72,7 @@ from wingbay.models import (
 )
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import GridState, TypeFilter
+from wingbay.tui.preferences import Preferences
 from wingbay.tui.screens.broker import BrokerDialog, BrokerLostDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.details import DetailsDialog
@@ -90,7 +91,7 @@ from wingbay.tui.screens.pin import PinDialog
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.screens.run import RunScreen
-from wingbay.tui.screens.settings import BrokerSetupDialog, Preferences, SettingsScreen
+from wingbay.tui.screens.settings import BrokerSetupDialog, SettingsScreen
 from wingbay.tui.screens.summary import SummaryScreen
 from wingbay.tui.themes import BLACK, DARK, LIGHT
 from wingbay.tui.widgets import FitTable, LiveLog, MessageLine
