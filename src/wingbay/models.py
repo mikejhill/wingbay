@@ -585,6 +585,9 @@ class ExitCodes:
     SMALL_NEGATIVE: Final = 0xFFFF0000
     NAMES: Final = {
         0x8A150010: "no applicable installer",
+        0x8A150011: "installer hash mismatch",
+        0x8A150052: "portable package change failed",
+        0x8A150114: "the manifest does not allow upgrades through WinGet",
         0x8A150014: "package not found",
         0x8A15002B: "no applicable upgrade",
         0x8A15003A: "blocked by policy",
@@ -606,7 +609,15 @@ class ExitCodes:
     EXPLANATIONS: Final = {
         0x8A150010: "WinGet found no installer in the manifest that fits this PC: the scope "
         "(user or machine), architecture, installer type, or locale does not match.",
+        0x8A150011: "The download differs from what the WinGet manifest expects, so "
+        "nothing was installed. Usually the publisher has replaced the file and the "
+        "manifest has not caught up yet; try again in a few days.",
         0x8A150014: "No package with this id exists in the source.",
+        0x8A150052: "WinGet could not replace the portable package's files, often because "
+        "a program from its folder was running. The old version may be incomplete.",
+        0x8A150114: "The publisher's manifest does not allow WinGet to upgrade this "
+        "package; nothing changed. Upgrade it with the publisher's own updater, or pin "
+        "it (p) so selecting all upgrades skips it.",
         0x8A15002B: "WinGet found no newer version that can upgrade the installed one.",
         0x8A15003A: "A group policy blocks this operation.",
         0x8A150061: "The package is already installed.",
