@@ -213,12 +213,6 @@ class WingbayApp(App[int]):
             self.screen.clear_selection()
         return bool(text)
 
-    def save_default_type(self, kind: TypeFilter) -> None:
-        """Start on ``kind`` from now on."""
-        if self._save("ui", "default_type", kind.value):
-            self.preferences.default_type = kind.value
-            say(self, f"Wingbay now starts on {kind.label}.")
-
     def action_settings(self) -> None:
         """Open the Settings page."""
         # Imported here: the page reaches back to this app, so a top-level import is a cycle.

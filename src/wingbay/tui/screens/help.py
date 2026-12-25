@@ -32,7 +32,6 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("d", "Details: description, publisher, homepage, and license"),
         ("/", "Filter by name or ID; Available and All also search the sources"),
         ("Up / Down", "Move one row, from the filter too; j and k also move"),
-        ("s", "Start on the current type from now on"),
         ("Escape", "Leave the filter box; on the list, clear the filter"),
         ("c", "Copy the highlighted row's WinGet command"),
         ("h", "History of every change Wingbay made"),
