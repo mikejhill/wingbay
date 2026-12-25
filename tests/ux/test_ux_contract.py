@@ -1152,10 +1152,16 @@ async def test_ux_29_the_default_type_is_used_and_saved() -> None:
         await settle(pilot)
         assert grid_state(app).type is TypeFilter.UPGRADES
         await pilot.press("4")
-        assert saved == [], "switching types saves nothing"
         await pilot.press("s")
-        assert saved == [("default_type", "available")]
-        assert notes_of(app)[-1] == "Wingbay now starts on Available."
+        assert saved == [], "switching types saves nothing, and s is not a shortcut"
+        await pilot.press("comma")
+        await pilot.pause()
+        await highlight_setting(pilot, app, labels.SETTING_START)
+        assert settings_rows(app)[labels.SETTING_START] == "Upgrades"
+        await pilot.press("right")
+        await pilot.pause()
+        assert settings_rows(app)[labels.SETTING_START] == "Pinned"
+        assert saved == [("default_type", "pinned")]
 
 
 async def test_ux_14_missing_broker_is_announced_before_the_run() -> None:
