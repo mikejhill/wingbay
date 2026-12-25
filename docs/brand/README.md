@@ -3,7 +3,7 @@
 Wingbay (say "wing bay") is a terminal app for bulk WinGet installs, upgrades,
 and uninstalls. The name joins WinGet with a loading bay: the place where many
 packages are lined up and moved in one batch. Write it as "Wingbay" in prose and
-as `wingbay` (alias `wgb`) for the command and package. Releases before 0.15
+as `wingbay` (alias `wgb`) for the command and package. Releases before 0.16
 wrote it "WinGBay"; the install folders under `%ProgramFiles%` and
 `%ProgramData%` keep that spelling, because the installed broker is found there
 (ADR-0025).
