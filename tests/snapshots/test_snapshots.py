@@ -120,6 +120,11 @@ def test_help(snap_compare: SnapCompare, theme: str) -> None:
 
 
 @pytest.mark.parametrize("theme", THEMES)
+def test_settings(snap_compare: SnapCompare, theme: str) -> None:
+    assert snap(snap_compare, theme, "large", ["comma", "down", "down"])
+
+
+@pytest.mark.parametrize("theme", THEMES)
 def test_grid_pinned(snap_compare: SnapCompare, theme: str) -> None:
     assert snap(snap_compare, theme, "large", ["3"])
 

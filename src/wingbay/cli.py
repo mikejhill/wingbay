@@ -16,7 +16,13 @@ from wingbay import VERSION, labels, messages
 from wingbay.core.commands import WingetCommand
 from wingbay.core.history import COLUMNS as HISTORY_COLUMNS
 from wingbay.core.planner import Request
-from wingbay.core.ports import BrokerProblem, BrokerRecovery, BrokerState, CancelToken, Progress
+from wingbay.core.ports import (
+    BrokerAdmin,
+    BrokerProblem,
+    BrokerRecovery,
+    CancelToken,
+    Progress,
+)
 from wingbay.core.selection import Selection
 from wingbay.core.service import PackageService, Proposal
 from wingbay.exceptions import AppError, ConfirmationRequiredError, PlanError
@@ -44,20 +50,6 @@ class ExitCode(IntEnum):
     ITEMS_FAILED = 3
     NEEDS_CONFIRMATION = 4
     INTERRUPTED = 130
-
-
-class BrokerAdmin:
-    """Broker install, status, and uninstall, supplied by the composition root."""
-
-    def __init__(
-        self,
-        state: Callable[[], BrokerState],
-        install: Callable[[], None],
-        uninstall: Callable[[], None],
-    ) -> None:
-        self.state = state
-        self.install = install
-        self.uninstall = uninstall
 
 
 @dataclass(frozen=True, slots=True)

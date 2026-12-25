@@ -149,6 +149,7 @@ class MainScreen(Screen[None]):
         Binding("c", "copy_command", "Copy Command", show=False),
         Binding("d", "details", "Details"),
         Binding("h", "history", "History", show=False),
+        Binding("comma", "settings", "Settings", key_display=","),
         Binding("1", "show_type('installed')", "Installed", show=False),
         Binding("2", "show_type('upgrades')", "Upgrades", show=False),
         Binding("3", "show_type('pinned')", "Pinned", show=False),
@@ -324,6 +325,10 @@ class MainScreen(Screen[None]):
         """Show the next (1) or previous (-1) Type filter, wrapping around."""
         index = TYPES.index(self.state.type)
         self.action_show_type(TYPES[(index + step) % len(TYPES)].value)
+
+    def action_settings(self) -> None:
+        """Open the Settings page."""
+        self.wingbay.action_settings()
 
     def action_save_type(self) -> None:
         """Make the current Type filter the one WinGBay starts on."""

@@ -26,6 +26,7 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("Same key again", "Dequeue that step when every selected row has it"),
         ("Enter", "Review the queue, then run it"),
         ("1 / 2 / 3 / 4 / 5", "Type: Installed, Upgrades, Pinned, Available, All"),
+        (",", "Settings: preferences, accepted warnings, the broker, and files"),
         ("Left / Right", "Previous or next type"),
         ("Tab / Shift+Tab", "Next or previous type, from the filter too"),
         ("d", "Details: description, publisher, homepage, and license"),
@@ -68,6 +69,12 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("Enter", "Show the highlighted entry's log"),
         ("/", "Filter by package, action, or result"),
         ("Escape", "Clear the filter, then back to the list"),
+    ],
+    "SettingsScreen": [
+        ("Enter / Space", "Next value, or the highlighted row's action (it asks first)"),
+        ("Left / Right", "Previous or next value"),
+        ("c", "Copy the highlighted file's path"),
+        ("Escape", "Back to the list"),
     ],
 }
 # What each Type filter lists, under the keys on the main screen's help.

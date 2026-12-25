@@ -21,12 +21,16 @@ DEFAULT_THEME: Final = "dark"
 # The Type filters of the package grid, in its order.
 TYPES: Final = ("installed", "upgrades", "pinned", "available", "all")
 DEFAULT_TYPE: Final = "installed"
+# How many runs keep their logs, and the most that can be kept.
+DEFAULT_LOGS_KEEP: Final = 30
+MAX_LOGS_KEEP: Final = 1000
 KNOWN: Final = {
     "routing": {"unknown"},
     "ui": {"theme", "default_type"},
     "broker": {"sources"},
     "bridge": {"module_path"},
     "history": {"keep"},
+    "logs": {"keep"},
 }
 EXAMPLE: Final = """\
 # WinGBay settings. Every key is optional.
@@ -51,6 +55,10 @@ sources = ["winget"]
 # How many entries the history keeps; 0 keeps every one.
 keep = 0
 
+[logs]
+# How many runs keep their log folders, 1 to 1000; older ones are deleted.
+keep = 30
+
 [bridge]
 # Path of Microsoft.WinGet.Client.psd1; the newest installed copy when unset.
 # module_path = "C:\\\\path\\\\to\\\\Microsoft.WinGet.Client.psd1"
@@ -68,6 +76,8 @@ class Settings:
     module_path: str | None = None
     # History entries to keep; 0 keeps every one.
     history_keep: int = 0
+    # Runs whose log folders are kept.
+    logs_keep: int = DEFAULT_LOGS_KEEP
     path: Path | None = field(default=None, compare=False)
     # Problems that did not stop the load, for the user.
     warnings: tuple[str, ...] = ()
@@ -120,6 +130,7 @@ class SettingsLoader:
         broker = cls._table(data, "broker", where)
         bridge = cls._table(data, "bridge", where)
         history = cls._table(data, "history", where)
+        logs = cls._table(data, "logs", where)
         unknown = cls._choice(
             routing, "unknown", [p.value for p in UnknownRoutePolicy], "user", where
         )
@@ -139,6 +150,14 @@ class SettingsLoader:
         if isinstance(keep, bool) or not isinstance(keep, int) or keep < 0:
             msg = f"{where}: history.keep must be a whole number, 0 or more"
             raise ConfigurationError(msg)
+        logs_keep = logs.get("keep", DEFAULT_LOGS_KEEP)
+        if (
+            isinstance(logs_keep, bool)
+            or not isinstance(logs_keep, int)
+            or not 1 <= logs_keep <= MAX_LOGS_KEEP
+        ):
+            msg = f"{where}: logs.keep must be a whole number from 1 to {MAX_LOGS_KEEP}"
+            raise ConfigurationError(msg)
         return Settings(
             unknown_route=UnknownRoutePolicy(unknown),
             theme=theme,
@@ -146,6 +165,7 @@ class SettingsLoader:
             broker_sources=tuple(s.strip().lower() for s in sources),
             module_path=module_path,
             history_keep=keep,
+            logs_keep=logs_keep,
             path=path,
             warnings=bad_theme + bad_type,
         )
@@ -196,16 +216,27 @@ class SettingsLoader:
         return value
 
 
-class UiWriter:
-    """Save one ``[ui]`` preference, leaving every other line as the user wrote it."""
+class SettingsWriter:
+    """Save one setting, leaving every other line as the user wrote it.
 
+    Comments, blank lines, line endings, and other keys stay. A file that is
+    not valid settings is never changed: the save fails with the reason.
+    """
+
+    # The settings each table and key sets, so a save can check what it means.
+    FIELDS: Final = {
+        ("ui", "theme"): "theme",
+        ("ui", "default_type"): "default_type",
+        ("routing", "unknown"): "unknown_route",
+        ("history", "keep"): "history_keep",
+        ("logs", "keep"): "logs_keep",
+    }
     _HEADER: Final = re.compile(r"\s*\[")
-    _UI: Final = re.compile(r"\s*\[\s*ui\s*\]")
     _VALUE: Final = r"""\s*=\s*)("[^"]*"|'[^']*'|[^\s#]+)"""
 
     @classmethod
-    def save(cls, key: str, value: str, path: Path) -> None:
-        """Write ``ui.<key>`` to ``path``, creating the file when there is none.
+    def save(cls, table: str, key: str, value: str | int, path: Path) -> None:
+        """Write ``<table>.<key>`` to ``path``, creating the file when there is none.
 
         Raises:
             ConfigurationError: If the file is not valid settings, cannot be
@@ -216,60 +247,68 @@ class UiWriter:
         try:
             # Bytes, so the line endings stay as they are.
             text = target.read_bytes().decode("utf-8") if target.exists() else ""
-            updated = cls.updated(text, key, value, path)
+            updated = cls.updated(text, table, key, value, path)
             if updated != text:
-                cls._replace(target, updated)
+                cls.replace_file(target, updated)
         except (OSError, UnicodeDecodeError) as err:
-            msg = f"Cannot save ui.{key} in {path}: {err}"
+            msg = f"Cannot save {table}.{key} in {path}: {err}"
             raise ConfigurationError(msg) from err
 
     @classmethod
-    def updated(cls, text: str, key: str, value: str, path: Path | None = None) -> str:
-        """``text`` with ``ui.<key>`` set to ``value`` and nothing else changed.
+    def updated(
+        cls, text: str, table: str, key: str, value: str | int, path: Path | None = None
+    ) -> str:
+        """``text`` with ``<table>.<key>`` set to ``value`` and nothing else changed.
 
         Raises:
-            ConfigurationError: If ``text`` is not valid settings, or sets the
-                key in a form this cannot edit.
+            ConfigurationError: If ``text`` is not valid settings, the key is not
+                one this can save, or ``text`` sets it in a form this cannot edit.
         """
+        name = cls.FIELDS.get((table, key))
+        if name is None:
+            msg = f"{table}.{key} cannot be saved from WinGBay"
+            raise ConfigurationError(msg)
         before = SettingsLoader.parse(text, path)
         newline = "\r\n" if "\r\n" in text else "\n"
-        setting = f'{key} = "{value}"{newline}'
+        literal = f'"{value}"' if isinstance(value, str) else str(value)
+        setting = f"{key} = {literal}{newline}"
         lines = text.splitlines(keepends=True)
-        header = next((i for i, line in enumerate(lines) if cls._UI.match(line)), None)
+        heading = re.compile(rf"\s*\[\s*{re.escape(table)}\s*\]")
+        header = next((i for i, line in enumerate(lines) if heading.match(line)), None)
         if header is None:
             gap = "" if not text else newline if text.endswith("\n") else newline * 2
-            result = f"{text}{gap}[ui]{newline}{setting}"
+            result = f"{text}{gap}[{table}]{newline}{setting}"
         else:
             if not lines[header].endswith("\n"):
                 lines[header] += newline
-            cls._set(lines, header + 1, key, value, setting)
+            cls._set(lines, header + 1, key, literal, setting)
             result = "".join(lines)
         # The edit works on lines, so check what it means before anything is written.
-        ui = {"theme": before.theme, "default_type": before.default_type, key: value}
-        expected = replace(before, **ui, warnings=())
+        meant = UnknownRoutePolicy(value) if name == "unknown_route" else value
+        expected = replace(before, **{name: meant}, warnings=())
         try:
             safe = replace(SettingsLoader.parse(result, path), warnings=()) == expected
-        except ConfigurationError:
+        except (ConfigurationError, ValueError):
             safe = False
         if not safe:
-            msg = f"Cannot edit ui.{key} in {path or 'settings'}; set it there yourself"
+            msg = f"Cannot edit {table}.{key} in {path or 'settings'}; set it there yourself"
             raise ConfigurationError(msg)
         return result
 
     @classmethod
-    def _set(cls, lines: list[str], start: int, key: str, value: str, setting: str) -> None:
+    def _set(cls, lines: list[str], start: int, key: str, literal: str, setting: str) -> None:
         """Change the key's line in the table whose keys begin at ``start``, or add one."""
-        pattern = re.compile(rf"(\s*{key}{cls._VALUE}")
+        pattern = re.compile(rf"(\s*{re.escape(key)}{cls._VALUE}")
         for index in range(start, len(lines)):
             if cls._HEADER.match(lines[index]):
                 break
             if (found := pattern.match(lines[index])) is not None:
-                lines[index] = f'{found[1]}"{value}"{lines[index][found.end() :]}'
+                lines[index] = f"{found[1]}{literal}{lines[index][found.end() :]}"
                 return
         lines.insert(start, setting)
 
     @staticmethod
-    def _replace(target: Path, text: str) -> None:
+    def replace_file(target: Path, text: str) -> None:
         """Write ``target`` in one step, so a crash leaves the old or the new file."""
         target.parent.mkdir(parents=True, exist_ok=True)
         handle, name = tempfile.mkstemp(dir=target.parent, prefix=f"{target.name}.")
@@ -280,6 +319,28 @@ class UiWriter:
             draft.replace(target)
         finally:
             draft.unlink(missing_ok=True)
+
+
+class UiWriter:
+    """Save one ``[ui]`` preference (see ``SettingsWriter``)."""
+
+    @staticmethod
+    def save(key: str, value: str, path: Path) -> None:
+        """Write ``ui.<key>`` to ``path``.
+
+        Raises:
+            ConfigurationError: As ``SettingsWriter.save``.
+        """
+        SettingsWriter.save("ui", key, value, path)
+
+    @staticmethod
+    def updated(text: str, key: str, value: str, path: Path | None = None) -> str:
+        """``text`` with ``ui.<key>`` set to ``value``.
+
+        Raises:
+            ConfigurationError: As ``SettingsWriter.updated``.
+        """
+        return SettingsWriter.updated(text, "ui", key, value, path)
 
 
 class AcknowledgementFile:
@@ -313,4 +374,12 @@ class AcknowledgementFile:
         """
         merged = sorted(self.acknowledged() | set(names))
         text = json.dumps({self.KEY: merged}, indent=2) + "\n"
-        UiWriter._replace(self.path.resolve(), text)
+        SettingsWriter.replace_file(self.path.resolve(), text)
+
+    def clear(self) -> None:
+        """Forget every acknowledgement, so WinGBay warns again.
+
+        Raises:
+            OSError: If the file exists and cannot be removed.
+        """
+        self.path.resolve().unlink(missing_ok=True)
