@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/mikejhill/wingbay/compare/v0.14.0...v0.15.0) (2026-12-25)
+
+
+### Features
+
+* add a settings page ([#70](https://github.com/mikejhill/wingbay/issues/70)) ([483a3cb](https://github.com/mikejhill/wingbay/commit/483a3cb02aba2d276ead969bfbfa515dbf1b2a03))
+
 ## [0.14.0](https://github.com/mikejhill/wingbay/compare/v0.13.1...v0.14.0) (2026-12-25)
 
 
