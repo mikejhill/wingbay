@@ -38,7 +38,7 @@ Chosen option: "`jqlang.jq` 1.8.1", because it is a portable package: WinGet dow
 
 ### Consequences
 
-- **Good**: The run takes seconds, so budgets measure WinGBay, not the network.
+- **Good**: The run takes seconds, so budgets measure Wingbay, not the network.
 - **Good**: The test exercises download, hash verification, install, and uninstall through the real `winget.exe`.
 - **Bad**: A portable install has no installer process, so the heartbeat's process list and installer exit codes are not exercised; unit tests cover them with the fake.
 - **Neutral**: If version 1.8.1 is removed from the source, the test fails visibly and the pin moves to another published version.

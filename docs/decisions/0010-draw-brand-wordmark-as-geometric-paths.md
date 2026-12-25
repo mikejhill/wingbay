@@ -16,7 +16,7 @@ extensions:
 
 ## Context and Problem Statement
 
-The WinGBay wordmark appears in the README header and in exported rasters, in light and dark variants. The SVG must render identically on GitHub, in browsers, and in the raster export (`uv run poe brand`). This decision covers how the wordmark letters are produced in `docs/brand/`.
+The Wingbay wordmark appears in the README header and in exported rasters, in light and dark variants. The SVG must render identically on GitHub, in browsers, and in the raster export (`uv run poe brand`). This decision covers how the wordmark letters are produced in `docs/brand/`.
 
 ## Considered Options
 

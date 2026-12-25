@@ -35,7 +35,7 @@ def test_relative_or_empty_xdg_variables_are_ignored(tmp_path: Path, value: str)
 
 def legacy_setup(tmp_path: Path) -> tuple[AppPaths, Path]:
     appdata = tmp_path / "Roaming"
-    legacy = appdata / "WinGBay" / "config.toml"
+    legacy = appdata / "Wingbay" / "config.toml"
     legacy.parent.mkdir(parents=True)
     legacy.write_text('[ui]\ntheme = "light"\n', encoding="utf-8")
     return AppPaths.resolve(env={"APPDATA": str(appdata)}, home=tmp_path), legacy

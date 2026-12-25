@@ -39,7 +39,7 @@ Chosen option: "Read dependencies with `winget show` and add each missing one as
 - A dependency that is installed at the manifest's minimum version, or with no minimum, adds nothing. A missing one, or one older than the minimum, becomes an ordinary `install` step by exact id, routed by its own facts, ordered before the package that needs it. The bridge looks up its facts by exact id in the pre-indexed sources.
 - A user-route package whose dependencies are all steps runs with `--skip-dependencies`, so WinGet does not install them again as the user. An admin-route package keeps WinGet's own handling: the broker's arguments do not change, and elevated WinGet finds the dependencies installed.
 - A package runs only if every dependency step it needs succeeded without needing a restart; otherwise it is skipped and says which dependency did what.
-- When a manifest cannot be read (WinGet output in another language included), a dependency is not in the catalog, or the package also needs Windows features or other dependencies WinGBay cannot plan, a user-route package is marked "may prompt" in Review. An admin-route package needs no note, because elevated WinGet installs them without another prompt.
+- When a manifest cannot be read (WinGet output in another language included), a dependency is not in the catalog, or the package also needs Windows features or other dependencies Wingbay cannot plan, a user-route package is marked "may prompt" in Review. An admin-route package needs no note, because elevated WinGet installs them without another prompt.
 - Removing a package that another selected package needs is a Review warning.
 
 ### Consequences

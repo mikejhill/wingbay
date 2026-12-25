@@ -25,7 +25,7 @@ This decision covers how `PackageRunner` runs user-route items (`backend/winget.
 
 ## Decision Drivers
 
-- An idle or waiting WinGBay process uses about 0% CPU.
+- An idle or waiting Wingbay process uses about 0% CPU.
 - The user sees what WinGet is doing while it does it, at least what `winget upgrade` prints in a console.
 - The command that runs is the command Review shows and `C` copies, plus only silent and non-interactive flags.
 - Results keep the installer's exit code and the restart-needed state.
@@ -59,7 +59,7 @@ The relay adds what a redirected console lacks:
 
 The `e2e` job measured both paths on a `windows-latest` runner (WinGet 1.11.510) with `jqlang.jq` 1.8.1:
 
-| Path | Wall time | CPU time of WinGBay's process |
+| Path | Wall time | CPU time of Wingbay's process |
 | --- | --- | --- |
 | Module cmdlets, install and uninstall (PowerShell process) | 2.75 s | 2.70 s |
 | `winget.exe` relay, install | 1.97 s | 0.016 s |

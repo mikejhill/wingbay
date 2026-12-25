@@ -18,12 +18,12 @@ The broker is optional. Without it, Wingbay runs entirely as the user, and each 
 
 Before you run `wingbay broker install`, know what it adds:
 
-- **What it installs:** one script, `%ProgramFiles%\WinGBay\broker.ps1`. Only administrators and SYSTEM can change that folder; users can read it.
+- **What it installs:** one script, `%ProgramFiles%\Wingbay\broker.ps1`. Only administrators and SYSTEM can change that folder; users can read it.
 - **When it runs:** only during a Wingbay run that has administrator items, after you confirmed the plan on Review (or with `--yes` in the CLI). Windows shows one UAC prompt per run.
 - **What it can do:** run Microsoft's signed `winget.exe` with `install`, `upgrade`, or `uninstall`, `--exact --id <id>`, for the items of the confirmed plan, from allowlisted sources only. Each item runs at most once.
 - **What it cannot do:** accept free-form arguments or installer overrides, run any other program, accept a plan from a process other than the Wingbay process that started it, or keep running after the run.
-- **What it records:** each command and its exit code, appended to `%ProgramData%\WinGBay\audit.log`.
-- **How to remove it:** `wingbay broker uninstall` deletes `%ProgramFiles%\WinGBay\` (one UAC prompt). The audit log is kept.
+- **What it records:** each command and its exit code, appended to `%ProgramData%\Wingbay\audit.log`.
+- **How to remove it:** `wingbay broker uninstall` deletes `%ProgramFiles%\Wingbay\` (one UAC prompt). The audit log is kept.
 
 ## Assets and Trust Boundaries
 
@@ -36,7 +36,7 @@ Before you run `wingbay broker install`, know what it adds:
 
 | Boundary | Inside | Outside |
 | --- | --- | --- |
-| Elevated | The broker, `winget.exe` it starts, `%ProgramFiles%\WinGBay\`, `%ProgramData%\WinGBay\` | Everything the user can write |
+| Elevated | The broker, `winget.exe` it starts, `%ProgramFiles%\Wingbay\`, `%ProgramData%\Wingbay\` | Everything the user can write |
 | User | The Wingbay app, the bridge, user-writable `site-packages`, the user's WinGet settings | Other users, other sessions, remote machines |
 
 ## Attackers Considered
@@ -53,7 +53,7 @@ Out of scope: an attacker who already has administrator rights, and an attacker 
 
 ### Installation
 
-1. `wingbay broker install` runs the packaged `install-broker.ps1` in an elevated Windows PowerShell (one UAC prompt) with a command line the prompt's details show in plain words: `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<package>\resources\install-broker.ps1" -Action Install -Source "<package>\resources\broker.ps1" -Sha256 <pinned hash>`. No encoded command is used. The script takes the target folder from the system, never from an argument, and creates `%ProgramFiles%\WinGBay\` with a protected ACL: administrators and SYSTEM full control, users read and execute. `wingbay broker uninstall` runs the same script with `-Action Uninstall`.
+1. `wingbay broker install` runs the packaged `install-broker.ps1` in an elevated Windows PowerShell (one UAC prompt) with a command line the prompt's details show in plain words: `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<package>\resources\install-broker.ps1" -Action Install -Source "<package>\resources\broker.ps1" -Sha256 <pinned hash>`. No encoded command is used. The script takes the target folder from the system, never from an argument, and creates `%ProgramFiles%\Wingbay\` with a protected ACL: administrators and SYSTEM full control, users read and execute. If an earlier version created that folder or `%ProgramData%\Wingbay\` with other capitals, it corrects the name and keeps the contents ([ADR-0026](decisions/0026-spell-the-broker-folders-wingbay.md)). `wingbay broker uninstall` runs the same script with `-Action Uninstall`.
    The setup script runs from the installed package, and the same user can change it; the same user can also change the rest of Wingbay, and Wingbay starts it. Approving the prompt trusts the Wingbay installation as much as running any program elevated does. The pinned hash protects the installed broker after that, not the install step.
 2. It copies the packaged `broker.ps1` to a staging file, hashes it, and refuses to install unless the hash equals the pinned `broker.sha256` shipped in the wheel.
 3. The app reports the broker as `ready` only when the installed file's SHA-256 matches the pinned hash; otherwise `hash mismatch`, and no broker starts.
@@ -62,7 +62,7 @@ Out of scope: an attacker who already has administrator rights, and an attacker 
 
 1. The app resolves `%ProgramFiles%`, `%ProgramData%`, and the in-box `powershell.exe` through the Windows known-folder API, not environment variables.
 2. It creates a pipe named `wingbay-` plus 32 random hex digits, with `FILE_FLAG_FIRST_PIPE_INSTANCE` (fails if the name already exists), `PIPE_REJECT_REMOTE_CLIENTS`, and a protected DACL that grants access only to the current user and SYSTEM.
-3. It starts `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%ProgramFiles%\WinGBay\broker.ps1" -Pipe <name> -ParentPid <app pid>` through `ShellExecuteEx` with the `runas` verb.
+3. It starts `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%ProgramFiles%\Wingbay\broker.ps1" -Pipe <name> -ParentPid <app pid>` through `ShellExecuteEx` with the `runas` verb.
 4. When a client connects, the app requires that the client process id equals the process id it launched.
 5. The broker's first message carries its own SHA-256; the app requires it to equal the pinned hash and the protocol version to match.
 
@@ -71,7 +71,7 @@ Out of scope: an attacker who already has administrator rights, and an attacker 
 Before it reads a plan, the broker:
 
 1. Sets `$PSModuleAutoloadingPreference = 'None'` as its first statement, so no module loads from `PSModulePath`. It uses only .NET Framework and Windows Runtime types and reads no profile.
-2. Refuses to run unless its own path is `%ProgramFiles%\WinGBay\broker.ps1`.
+2. Refuses to run unless its own path is `%ProgramFiles%\Wingbay\broker.ps1`.
 3. Connects to the pipe with the `Identification` impersonation level, so the pipe server can learn who the broker is but never act as it.
 4. Requires that its real parent process (read from WMI), the claimed parent id, and the pipe server process id are the same process; that the pipe server is in the broker's session; that the parent started before the broker; and that the parent's owner SID is the broker's own user SID. It holds the parent's process handle so the id cannot be reused.
 
@@ -81,7 +81,7 @@ When the plan arrives, the broker:
 
 1. Resolves `winget.exe` from the installed App Installer package (`Microsoft.DesktopAppInstaller_8wekyb3d8bbwe`) under `%ProgramFiles%\WindowsApps`, requires a Store or System package signature, and requires that `winget.exe` has a valid Authenticode signature (checked by Windows, so a timestamped signature stays valid after its certificate expires) from a `CN=Microsoft Corporation` certificate. It never uses `PATH`.
 2. Does not check WinGet's admin settings or App Installer policies. Three of them allow flags that skip a check, and the broker never passes those flags; [WinGet Settings That Skip a Check](#winget-settings-that-skip-a-check) explains why it runs with them on.
-3. Intersects the sources from `winget source export` with its allowlist: `%ProgramFiles%\WinGBay\allowlist.json` (administrators only) when present, otherwise `winget`. The app applies the `broker.sources` setting before it sends the plan; the broker's allowlist is the final word.
+3. Intersects the sources from `winget source export` with its allowlist: `%ProgramFiles%\Wingbay\allowlist.json` (administrators only) when present, otherwise `winget`. The app applies the `broker.sources` setting before it sends the plan; the broker's allowlist is the final word.
 4. Validates every field with strict `\A...\z` patterns: ids and versions start with a letter or digit and contain only letters, digits, `.`, `+`, `_`, and `-`; ops are `install`, `upgrade`, or `uninstall`; scopes are `machine` or `user`; unknown or missing keys, repeated seqs, more than 500 items, and lines over 65,536 characters are refused. The app applies the same rules in `wingbay.elevation.protocol`, and both sides share contract vectors.
 5. Freezes the plan and replies with the accepted seqs.
 
@@ -106,7 +106,7 @@ That file only decides whether Wingbay warns again. The broker never reads it, n
 1. Each `run` request must name a frozen seq that has not run; anything else ends the session.
 2. The broker builds the argument list itself: `install | upgrade | uninstall --exact --id <id> [--version <v>] --source <source> [--scope <scope>] --silent --disable-interactivity`, plus the agreement flags for install and upgrade. It asserts that no forbidden flag (`--override`, `--custom`, `--location`, `--manifest`, `--ignore-security-hash`, `--ignore-local-archive-malware-scan`, `--force`, `--dependency-source`, and their short forms) is present.
 3. While `winget.exe` runs, it relays the bytes winget prints as `output` messages (base64, at most 4,096 bytes each) and sends a `progress` note every two seconds while winget is silent. The app decodes them as text to show and parses nothing in them; they cannot start, change, or repeat an item. The broker never passes `--log`, so an elevated process never writes to a path the user chose.
-4. It appends a record (time, user, plan hash, arguments, and result) to `%ProgramData%\WinGBay\audit.log`. The folder ACL lets only administrators and SYSTEM write.
+4. It appends a record (time, user, plan hash, arguments, and result) to `%ProgramData%\Wingbay\audit.log`. The folder ACL lets only administrators and SYSTEM write.
 5. It exits when every frozen item has run, when the pipe closes, when the parent exits, or when no plan arrives within 120 seconds. Once the plan is accepted it waits for each run request without a limit, so user-route steps of any length can run in between; an app that hangs without exiting keeps it waiting, holding only the approved plan ([ADR-0021](decisions/0021-keep-the-broker-for-the-whole-run.md)).
 
 ### Display Safety

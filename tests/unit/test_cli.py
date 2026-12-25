@@ -434,7 +434,7 @@ def test_config_path_prints_a_table(capsys: pytest.CaptureFixture[str]) -> None:
 def test_startup_moves_old_settings_and_says_so(
     isolated_user_folders: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    legacy = isolated_user_folders / "AppData" / "Roaming" / "WinGBay" / "config.toml"
+    legacy = isolated_user_folders / "AppData" / "Roaming" / "Wingbay" / "config.toml"
     legacy.parent.mkdir(parents=True)
     legacy.write_text('[ui]\ntheme = "light"\n', encoding="utf-8")
 
@@ -447,7 +447,7 @@ def test_startup_moves_old_settings_and_says_so(
 def test_an_explicit_config_skips_the_move(
     isolated_user_folders: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    legacy = isolated_user_folders / "AppData" / "Roaming" / "WinGBay" / "config.toml"
+    legacy = isolated_user_folders / "AppData" / "Roaming" / "Wingbay" / "config.toml"
     legacy.parent.mkdir(parents=True)
     legacy.write_text("", encoding="utf-8")
     chosen = tmp_path / "chosen.toml"

@@ -48,7 +48,7 @@ default_type = "installed"
 
 [broker]
 # Sources the elevated broker may install from. The broker also enforces
-# its own allowlist in %ProgramFiles%\\WinGBay\\allowlist.json.
+# its own allowlist in %ProgramFiles%\\Wingbay\\allowlist.json.
 sources = ["winget"]
 
 [history]

@@ -16,7 +16,7 @@ extensions:
 
 ## Context and Problem Statement
 
-WinGBay reads WinGet through the Microsoft.WinGet.Client module and the WinGet COM API it wraps (`Microsoft.Management.Deployment`), and runs elevated items with a PowerShell script. The project otherwise prefers PowerShell 7 for scripts. This decision covers which PowerShell host runs `src/wingbay/resources/bridge.ps1` and `src/wingbay/resources/broker.ps1`, and it is an explicit exception to the PowerShell 7 preference.
+Wingbay reads WinGet through the Microsoft.WinGet.Client module and the WinGet COM API it wraps (`Microsoft.Management.Deployment`), and runs elevated items with a PowerShell script. The project otherwise prefers PowerShell 7 for scripts. This decision covers which PowerShell host runs `src/wingbay/resources/bridge.ps1` and `src/wingbay/resources/broker.ps1`, and it is an explicit exception to the PowerShell 7 preference.
 
 ## Decision Drivers
 

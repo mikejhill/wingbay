@@ -42,4 +42,5 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0022](0022-plan-dependencies-as-their-own-steps.md) | Plan missing dependencies as their own steps | accepted |
 | [0023](0023-one-pin-key-and-a-filter-per-type.md) | One pin key and a filter per type | accepted |
 | [0024](0024-a-settings-page-that-edits-the-settings-file.md) | A settings page that edits the settings file | accepted |
-| [0025](0025-write-the-name-wingbay-and-say-what-a-run-accepts.md) | Write the name "Wingbay" and say what a run accepts | accepted |
+| [0025](0025-write-the-name-wingbay-and-say-what-a-run-accepts.md) | Write the name "Wingbay" and say what a run accepts | accepted; folder names superseded by 0026 |
+| [0026](0026-spell-the-broker-folders-wingbay.md) | Spell the broker folders "Wingbay" | accepted |

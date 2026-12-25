@@ -16,7 +16,7 @@ extensions:
 
 ## Context and Problem Statement
 
-WinGBay keeps a per-user settings file and, from the run logs onward, per-user state. The first release put settings in `%APPDATA%\WinGBay\config.toml`, the Windows convention for roaming application data. The owner keeps other command-line tools' settings under `~\.config`, and wants WinGBay to match. This decision covers where per-user settings and state live; the broker's files stay where [ADR-0003](0003-use-optional-single-uac-broker-over-per-run-pipe.md) puts them.
+Wingbay keeps a per-user settings file and, from the run logs onward, per-user state. The first release put settings in `%APPDATA%\Wingbay\config.toml`, the Windows convention for roaming application data. The owner keeps other command-line tools' settings under `~\.config`, and wants Wingbay to match. This decision covers where per-user settings and state live; the broker's files stay where [ADR-0003](0003-use-optional-single-uac-broker-over-per-run-pipe.md) puts them.
 
 ## Decision Drivers
 
@@ -27,7 +27,7 @@ WinGBay keeps a per-user settings file and, from the run logs onward, per-user s
 ## Considered Options
 
 1. XDG-style folders in the user profile: `~\.config\wingbay` and `~\.local\state\wingbay`, overridable with `XDG_CONFIG_HOME` and `XDG_STATE_HOME`.
-2. Windows known folders: `%APPDATA%\WinGBay` for settings and `%LOCALAPPDATA%\WinGBay` for logs.
+2. Windows known folders: `%APPDATA%\Wingbay` for settings and `%LOCALAPPDATA%\Wingbay` for logs.
 3. Both, with the XDG folder winning when it exists.
 
 ## Decision Outcome
@@ -37,9 +37,9 @@ Chosen option: "XDG-style folders", because it meets drivers 1 and 2 with a sing
 - Settings: `%XDG_CONFIG_HOME%\wingbay\config.toml`, default `~\.config\wingbay\config.toml`.
 - State and logs: `%XDG_STATE_HOME%\wingbay`, default `~\.local\state\wingbay`; logs go in its `logs` folder.
 - An `XDG_*` variable holding a relative path is ignored, as the XDG base directory specification requires.
-- On start, without `--config`, an existing `%APPDATA%\WinGBay\config.toml` moves to the new settings path when no file is there yet, and WinGBay says so on stderr. An existing new file is never overwritten; the emptied old folder is removed.
-- The app writes one setting: `ui.theme`, when the user picks a theme with `T`. It is a setting the user would otherwise type there, so it lives in the settings file rather than in a second file under the state folder. Only that line changes, in one atomic replace that follows links, and a file WinGBay cannot parse or edit safely is left alone.
-- `wingbay config path` prints every file and folder WinGBay uses, including the broker's.
+- On start, without `--config`, an existing `%APPDATA%\Wingbay\config.toml` moves to the new settings path when no file is there yet, and Wingbay says so on stderr. An existing new file is never overwritten; the emptied old folder is removed.
+- The app writes one setting: `ui.theme`, when the user picks a theme with `T`. It is a setting the user would otherwise type there, so it lives in the settings file rather than in a second file under the state folder. Only that line changes, in one atomic replace that follows links, and a file Wingbay cannot parse or edit safely is left alone.
+- `wingbay config path` prints every file and folder Wingbay uses, including the broker's.
 
 ### Consequences
 

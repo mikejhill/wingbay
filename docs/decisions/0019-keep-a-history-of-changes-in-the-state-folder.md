@@ -16,7 +16,7 @@ extensions:
 
 ## Context and Problem Statement
 
-Up to 0.9.0 the only record of what WinGBay changed was the run log folder, and WinGBay keeps only the newest 30 runs. A user who wants to know when a package was upgraded, from which version, and whether it failed, has to open log folders one by one, and older runs are gone. The broker's audit log (`%ProgramData%\WinGBay\audit.log`) covers only administrator steps that went through the broker. The question is where WinGBay keeps a lasting record of every step it ran, in what format, and for how long. This decision covers `src/wingbay/core/history.py`, `src/wingbay/backend/history.py`, the History screen, and `wingbay history`.
+Up to 0.9.0 the only record of what Wingbay changed was the run log folder, and Wingbay keeps only the newest 30 runs. A user who wants to know when a package was upgraded, from which version, and whether it failed, has to open log folders one by one, and older runs are gone. The broker's audit log (`%ProgramData%\Wingbay\audit.log`) covers only administrator steps that went through the broker. The question is where Wingbay keeps a lasting record of every step it ran, in what format, and for how long. This decision covers `src/wingbay/core/history.py`, `src/wingbay/backend/history.py`, the History screen, and `wingbay history`.
 
 ## Decision Drivers
 
@@ -24,7 +24,7 @@ Up to 0.9.0 the only record of what WinGBay changed was the run log folder, and 
 - The record outlives the 30 run log folders.
 - The file follows ADR-0011's XDG-style folders, so it is where the user looks for it.
 - A crash or a full disk during a run never loses a run's results or stops the run.
-- Other tools can read it without WinGBay.
+- Other tools can read it without Wingbay.
 
 ## Considered Options
 
@@ -41,7 +41,7 @@ Chosen option: 1, JSON Lines in `$XDG_STATE_HOME/wingbay/history.jsonl` (by defa
 - An append that fails adds a warning to the run summary; the run's result does not change.
 - The history is kept forever by default. `[history] keep` in `config.toml` caps it at that many entries, trimmed by an atomic rewrite.
 - The broker's audit log stays where it is and is not merged: it is written by an elevated process into a folder the user cannot write, which is what makes it trustworthy. The README and the History screen point to it.
-- The History screen (`h`) lists entries newest first, filters as you type, and opens an entry's item log while WinGBay still keeps it. `wingbay history` prints the same, and `--json` prints one object per line.
+- The History screen (`h`) lists entries newest first, filters as you type, and opens an entry's item log while Wingbay still keeps it. `wingbay history` prints the same, and `--json` prints one object per line.
 
 ### Consequences
 

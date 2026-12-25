@@ -16,15 +16,15 @@ extensions:
 
 ## Context and Problem Statement
 
-A bulk run often includes installers that need administrator rights. Run unelevated, each one shows its own UAC prompt, so a run of many machine-scope upgrades keeps the user at the PC. This decision covers how WinGBay gets administrator rights for the admin-route items of a run: `src/wingbay/elevation/`, `src/wingbay/resources/broker.ps1`, and the executor's broker path in `src/wingbay/core/executor.py`.
+A bulk run often includes installers that need administrator rights. Run unelevated, each one shows its own UAC prompt, so a run of many machine-scope upgrades keeps the user at the PC. This decision covers how Wingbay gets administrator rights for the admin-route items of a run: `src/wingbay/elevation/`, `src/wingbay/resources/broker.ps1`, and the executor's broker path in `src/wingbay/core/executor.py`.
 
 ## Decision Drivers
 
 - A run with any number of admin items costs at most one UAC prompt (P2).
 - No elevated code runs outside a run the user confirmed, and nothing elevated persists between runs (P5).
 - The elevated part can run only `winget install | upgrade | uninstall --exact --id` for the confirmed items, never an arbitrary command (P1, P5).
-- WinGBay works without the elevated part, and says when it falls back (P4).
-- No extra software to install beyond WinGet, the module, and WinGBay.
+- Wingbay works without the elevated part, and says when it falls back (P4).
+- No extra software to install beyond WinGet, the module, and Wingbay.
 
 ## Considered Options
 
@@ -41,7 +41,7 @@ Chosen option: "Optional broker over a per-run pipe", with per-item prompts as t
 ### Consequences
 
 - **Good**: One UAC prompt per run with the broker ready; Review shows the expected count (UX-04).
-- **Good**: The elevated capability is narrow and auditable: fixed argument shapes, allowlisted sources, each seq at most once, and an audit log in `%ProgramData%\WinGBay\audit.log`.
+- **Good**: The elevated capability is narrow and auditable: fixed argument shapes, allowlisted sources, each seq at most once, and an audit log in `%ProgramData%\Wingbay\audit.log`.
 - **Bad**: A security-sensitive component to maintain: pipe creation, mutual process verification, hash pinning, and a PowerShell script that must match `broker.sha256` (`uv run poe broker-hash`).
 - **Bad**: Parent-process verification of an elevated child under real UAC (spike S3) is not yet confirmed; if it fails on some systems, the broker refuses and runs fall back to per-item prompts.
 - **Neutral**: Users opt in with `wingbay broker install`; without it, behavior equals option 2.
@@ -60,7 +60,7 @@ Chosen option: "Optional broker over a per-run pipe", with per-item prompts as t
 
 ### Per-Item Prompts Only
 
-- **Good**: No elevated code of WinGBay's own; simplest to trust.
+- **Good**: No elevated code of Wingbay's own; simplest to trust.
 - **Bad**: One prompt per elevating installer, which fails driver 1.
 
 ### Elevated Scheduled Task

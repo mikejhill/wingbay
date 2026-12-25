@@ -2796,7 +2796,7 @@ async def test_ux_40_the_broker_installs_only_after_its_explanation_and_a_yes() 
         await pilot.pause()
         dialog = app.screen
         assert isinstance(dialog, BrokerSetupDialog)
-        assert "%ProgramFiles%\\WinGBay" in static_text(app, "#broker-reason")
+        assert "%ProgramFiles%\\Wingbay" in static_text(app, "#broker-reason")
         assert app.focused is not None
         assert app.focused.id == "no", "focus starts on Go Back"
         await pilot.press("enter")
