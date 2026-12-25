@@ -61,6 +61,20 @@ function Get-WingbayProcess {
     }
 }
 
+function Get-Digest([string]$Path) {
+    <#
+    The SHA-256 of a file. Not Get-FileHash: when PowerShell 7 started Wingbay, this
+    window inherits its PSModulePath, and Windows PowerShell cannot load that command.
+    #>
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        [BitConverter]::ToString($sha256.ComputeHash([IO.File]::ReadAllBytes($Path)))
+    }
+    finally {
+        $sha256.Dispose()
+    }
+}
+
 function Get-LauncherProblem {
     <# Each launcher that is missing or differs from the tool's own copy. #>
     foreach ($launcher in $Installed) {
@@ -70,7 +84,7 @@ function Get-LauncherProblem {
             "$name is missing from $(Split-Path -Parent $launcher)."
         }
         elseif ((Test-Path -LiteralPath $source -PathType Leaf) -and
-            (Get-FileHash -LiteralPath $launcher).Hash -ne (Get-FileHash -LiteralPath $source).Hash) {
+            (Get-Digest $launcher) -ne (Get-Digest $source)) {
             "$name in $(Split-Path -Parent $launcher) does not match the tool's copy."
         }
     }
