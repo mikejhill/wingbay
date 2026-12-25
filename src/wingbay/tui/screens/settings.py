@@ -82,7 +82,7 @@ CHOICES: Final = {
 }
 NOTES: Final = {
     "theme": "The colors of every screen. t on any screen also switches it.",
-    "start": "The type the package list starts on. s on the grid sets it to the type shown.",
+    "start": "The type the package list starts on.",
     "route": (
         "Where a step goes when its installer does not say whether it needs administrator "
         "rights: User runs it as you (the installer may still ask), Admin runs it elevated, "

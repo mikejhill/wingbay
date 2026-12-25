@@ -155,7 +155,6 @@ class MainScreen(Screen[None]):
         Binding("3", "show_type('pinned')", "Pinned", show=False),
         Binding("4", "show_type('available')", "Available", show=False),
         Binding("5", "show_type('all')", "All", show=False),
-        Binding("s", "save_type", "Start on This Type", show=False),
         Binding("escape", "leave_filter", "Back", show=False),
         # Priority, so Tab switches the Type filter from the filter box too, not focus.
         Binding("tab", "cycle_type(1)", "Next Type", show=False, priority=True),
@@ -329,10 +328,6 @@ class MainScreen(Screen[None]):
     def action_settings(self) -> None:
         """Open the Settings page."""
         self.wingbay.action_settings()
-
-    def action_save_type(self) -> None:
-        """Make the current Type filter the one Wingbay starts on."""
-        self.wingbay.save_default_type(self.state.type)
 
     def action_pin(self) -> None:
         """Pin or unpin: ``p`` pins unpinned rows and offers to unpin pinned ones.
