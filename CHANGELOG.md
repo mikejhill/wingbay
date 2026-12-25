@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/mikejhill/wingbay/compare/v0.15.0...v0.16.0) (2026-12-25)
+
+
+### Features
+
+* write the name Wingbay and show a run notice ([#72](https://github.com/mikejhill/wingbay/issues/72)) ([1332c69](https://github.com/mikejhill/wingbay/commit/1332c69b9958a12337e794a2daa9f91c5a56eeb8))
+
 ## [0.15.0](https://github.com/mikejhill/wingbay/compare/v0.14.0...v0.15.0) (2026-12-25)
 
 
