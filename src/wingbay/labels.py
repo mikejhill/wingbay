@@ -69,6 +69,7 @@ BROKER_TITLE: Final = "Broker Unavailable"
 GO_BACK: Final = "Go Back"
 NONE: Final = "None"
 NOTICE_TITLE: Final = "Before Wingbay Runs Installers"
+INSTALLER_NOTICE: Final = "Installer Notice"
 I_UNDERSTAND: Final = "I Understand"
 HELP_ABOUT: Final = "About Wingbay"
 # Settings (UX-40).

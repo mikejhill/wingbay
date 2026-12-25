@@ -18,6 +18,7 @@ from wingbay import labels, messages
 from wingbay.config import DEFAULT_LOGS_KEEP, DEFAULT_THEME, DEFAULT_TYPE, Settings
 from wingbay.core.ports import BrokerAdmin, BrokerState
 from wingbay.core.router import UnknownRoutePolicy
+from wingbay.core.service import INSTALLER_NOTICE
 from wingbay.exceptions import AppError
 from wingbay.models import DisplayText
 from wingbay.tui.desktop import desktop_of
@@ -195,7 +196,8 @@ class SettingsScreen(Screen[None]):
             self._choice("history", labels.SETTING_HISTORY, prefs.history_keep),
             self._choice("logs", labels.SETTING_LOGS, prefs.logs_keep),
         ]
-        accepted = sorted(self.wingbay.service.acknowledged())
+        shown = {INSTALLER_NOTICE: labels.INSTALLER_NOTICE}
+        accepted = sorted(shown.get(name, name) for name in self.wingbay.service.acknowledged())
         rows.append(
             Row(
                 "accepted",

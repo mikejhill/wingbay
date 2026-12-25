@@ -358,6 +358,7 @@ class Cli:
             return ExitCode.ERROR
         if action == "install":
             self._say("Installing the broker; Windows will ask for administrator approval.")
+            self._say("Installers the broker starts run as administrator and can change anything.")
             self._broker_admin.install()
         elif action == "uninstall":
             self._say("Removing the broker; Windows will ask for administrator approval.")

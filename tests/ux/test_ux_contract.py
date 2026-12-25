@@ -2257,13 +2257,13 @@ async def test_ux_32_a_risky_setting_is_explained_once_before_a_run() -> None:
         await settle(pilot)
         assert rig.app.screen is review, "Enter goes back"
         assert rig.snapshot() == before, "going back runs nothing"
-        assert not rig.acknowledgements.names, "going back accepts nothing"
+        assert rig.acknowledgements.names == {INSTALLER_NOTICE}, "going back accepts nothing"
         await pilot.press("enter")
         await wait_for(pilot, lambda: showing(rig.app, RiskDialog), then_settle=False)
         await pilot.press("y")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         assert summary_of(rig.app).results, "the run went ahead"
-        assert rig.acknowledgements.names == {"LocalManifestFiles"}
+        assert rig.acknowledgements.names == {INSTALLER_NOTICE, "LocalManifestFiles"}
         assert rig.gateway.prompts == 1, "the broker runs with the setting on"
 
     again = rig.service.propose(review.proposal.requests)
@@ -2772,7 +2772,7 @@ async def test_ux_40_accepted_warnings_can_be_forgotten() -> None:
         await settle(pilot)
         await pilot.press("comma")
         await pilot.pause()
-        assert settings_rows(app)[labels.SETTING_ACCEPTED] == "LocalManifestFiles"
+        assert settings_rows(app)[labels.SETTING_ACCEPTED] == "Installer Notice, LocalManifestFiles"
         await highlight_setting(pilot, app, labels.SETTING_ACCEPTED)
         await pilot.press("enter")
         await pilot.pause()

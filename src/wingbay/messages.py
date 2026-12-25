@@ -91,7 +91,8 @@ BROKER_INSTALL_ASK: Final = (
     "that run only.\n\n"
     "It can run winget install, upgrade, and uninstall by exact ID, for the plan you reviewed "
     "and confirmed, from allowed sources only. It cannot take other arguments, run anything but "
-    "winget.exe, or stay running after the run.\n\n"
+    "winget.exe, or stay running after the run. The installers it starts still run as "
+    "administrator and can change anything on this PC.\n\n"
     "Read docs/security.md in the Wingbay repository before you install it. "
     "Settings or wingbay broker uninstall removes it."
 )
