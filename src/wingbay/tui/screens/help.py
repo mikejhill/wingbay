@@ -26,7 +26,7 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("Same key again", "Dequeue that step when every selected row has it"),
         ("Enter", "Review the queue, then run it"),
         ("1 / 2 / 3 / 4 / 5", "Type: Installed, Upgrades, Pinned, Available, All"),
-        (",", "Settings: theme, start type, routes, logs, warnings, broker, and files"),
+        (",", "Settings: preferences, accepted warnings, the broker, and files"),
         ("Left / Right", "Previous or next type"),
         ("Tab / Shift+Tab", "Next or previous type, from the filter too"),
         ("d", "Details: description, publisher, homepage, and license"),
