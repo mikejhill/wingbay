@@ -355,4 +355,3 @@ class PackageProcesses(Protocol):
         Empty when the package has no such folder (it is not portable) or
         nothing runs from it.
         """
-        ...
