@@ -347,6 +347,16 @@ class LiveLog(RichLog):
             self.scroll_end(animate=False)
 
     @override
+    def action_scroll_end(self) -> None:
+        """Go to the end and follow again, at once.
+
+        Textual animates the End key toward the end as it was at the key press, so
+        lines that arrive meanwhile would leave the log short of its end.
+        """
+        self.following = True
+        self.scroll_end(animate=False)
+
+    @override
     def watch_scroll_y(self, old_value: float, new_value: float) -> None:
         super().watch_scroll_y(old_value, new_value)
         if new_value >= self.max_scroll_y:

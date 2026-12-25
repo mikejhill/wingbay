@@ -18,7 +18,7 @@ from typing import Final
 logger = logging.getLogger(__name__)
 
 APP_NAME: Final = "wingbay"
-LEGACY_FOLDER: Final = "WinGBay"
+LEGACY_FOLDER: Final = "Wingbay"
 CONFIG_NAME: Final = "config.toml"
 ACKNOWLEDGED_NAME: Final = "acknowledged.json"
 HISTORY_NAME: Final = "history.jsonl"
@@ -69,7 +69,7 @@ class AppPaths:
         return self.state_dir / LOGS_FOLDER
 
     def migrate_legacy(self) -> str | None:
-        r"""Move a settings file from the old ``%APPDATA%\WinGBay`` folder, once.
+        r"""Move a settings file from the old ``%APPDATA%\Wingbay`` folder, once.
 
         Returns:
             A message for the user when the file moved or could not move,

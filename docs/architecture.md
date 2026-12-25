@@ -76,7 +76,7 @@ The rationale is in [ADR-0005](decisions/0005-define-ports-in-core-enforced-by-i
 | Process | Runs as | Started | Transport | Lifetime |
 | --- | --- | --- | --- | --- |
 | Bridge (`src/wingbay/resources/bridge.ps1`) | The user, unelevated | On first use, by `subprocess` with `CREATE_NO_WINDOW` | JSON lines over stdin and stdout; diagnostics on stderr | The app session; closed with a `quit` request |
-| Broker (`%ProgramFiles%\WinGBay\broker.ps1`) | Administrator, elevated | Once per run that has admin items, by `ShellExecuteEx` with the `runas` verb | JSON lines over a per-run named pipe `wingbay-<32 hex>` | One run; exits on pipe close or parent exit, or after 120 s without a plan ([ADR-0021](decisions/0021-keep-the-broker-for-the-whole-run.md)) |
+| Broker (`%ProgramFiles%\Wingbay\broker.ps1`) | Administrator, elevated | Once per run that has admin items, by `ShellExecuteEx` with the `runas` verb | JSON lines over a per-run named pipe `wingbay-<32 hex>` | One run; exits on pipe close or parent exit, or after 120 s without a plan ([ADR-0021](decisions/0021-keep-the-broker-for-the-whole-run.md)) |
 
 Both run in the in-box Windows PowerShell 5.1 (`powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ...`). The reasons are in [ADR-0001](decisions/0001-use-windows-powershell-5-1-for-bridge-and-broker.md).
 

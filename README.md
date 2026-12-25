@@ -16,9 +16,9 @@ Wingbay (say "wing bay") is a keyboard-driven terminal app and CLI for bulk WinG
 The command is `wingbay`, with the short alias `wgb`. The name joins WinGet and a loading bay: the dock where packages line up and leave in one batch.
 
 > [!IMPORTANT]
-> **Security notice: the optional elevated broker.** `wingbay broker install` copies a small PowerShell script into `%ProgramFiles%\WinGBay\` (one UAC prompt). After that, each run that has administrator items starts the broker once, elevated, for that run only.
+> **Security notice: the optional elevated broker.** `wingbay broker install` copies a small PowerShell script into `%ProgramFiles%\Wingbay\` (one UAC prompt). After that, each run that has administrator items starts the broker once, elevated, for that run only.
 >
-> - **It can:** run `winget install`, `winget upgrade`, or `winget uninstall` with `--exact --id` for the items of the plan you confirmed on Review, from allowlisted sources only (default: `winget`). It writes each command and its result to `%ProgramData%\WinGBay\audit.log`.
+> - **It can:** run `winget install`, `winget upgrade`, or `winget uninstall` with `--exact --id` for the items of the plan you confirmed on Review, from allowlisted sources only (default: `winget`). It writes each command and its result to `%ProgramData%\Wingbay\audit.log`.
 > - **It cannot:** take free-form arguments, run anything other than Microsoft's signed `winget.exe`, accept a plan from any process other than the Wingbay process that started it, run an item twice, or stay running after the run (it exits when the pipe closes or the app exits, or when no plan arrives within 120 seconds).
 > - **Without it:** Wingbay still works. Each installer that needs administrator rights shows its own UAC prompt.
 >
@@ -114,7 +114,7 @@ On packages that are already pinned, `p` opens the same dialog on **Unpin**, so 
 
 Every run keeps its logs in `~\.local\state\wingbay\logs\<date-time>\` (`%XDG_STATE_HOME%\wingbay\logs` when that variable is set): `run.log` for the whole run, plus one log per item and WinGet's own log next to it. The newest 30 runs are kept; **Run Logs Kept** in Settings changes that.
 
-Press `h` on the grid for **History**: every install, upgrade, uninstall, and pin change Wingbay made, newest first, with its versions, route, result, and how long it took. `/` filters it, and `Enter` opens a step's log while Wingbay still keeps it. The history lives in `~\.local\state\wingbay\history.jsonl` (`%XDG_STATE_HOME%\wingbay` when set) and is kept forever unless `[history] keep` in the settings file caps it; `wingbay history` prints it, and `--json` prints one JSON object per line. Administrator steps that went through the broker are also in the broker's own audit log, `%ProgramData%\WinGBay\audit.log`.
+Press `h` on the grid for **History**: every install, upgrade, uninstall, and pin change Wingbay made, newest first, with its versions, route, result, and how long it took. `/` filters it, and `Enter` opens a step's log while Wingbay still keeps it. The history lives in `~\.local\state\wingbay\history.jsonl` (`%XDG_STATE_HOME%\wingbay` when set) and is kept forever unless `[history] keep` in the settings file caps it; `wingbay history` prints it, and `--json` prints one JSON object per line. Administrator steps that went through the broker are also in the broker's own audit log, `%ProgramData%\Wingbay\audit.log`.
 
 A queue key on one row says nothing, since the Queue column shows the change. Other results, such as a bulk change and what it skipped, show on one line above the key bar until your next key. Popups appear only for problems. They wait in order (`1 of 3`) and stay until you dismiss them with a click or `Escape`; while one shows, `Escape` only dismisses it. Each is also written to `wingbay.log` in the logs folder (`wingbay config path` shows it), so a dismissed error stays findable.
 
@@ -180,9 +180,9 @@ wingbay upgrade Contoso.Editor Fabrikam.Backup --yes
 
 Wingbay reads `~\.config\wingbay\config.toml` when it exists (`%XDG_CONFIG_HOME%\wingbay\config.toml` when that variable is set). Every key is optional; unknown tables and keys are errors, so typos do not pass silently. Press `,` on the grid for the **Settings** page: the theme, the type Wingbay starts on, where steps with no elevation data run, how many history entries and run logs are kept, the warnings you accepted (`Enter` forgets them), the broker, and where Wingbay keeps its files. `Enter` or `Right` picks the next value and `Left` the previous one; the theme and the route apply at once, the rest at the next start. `t` still saves the theme from anywhere. Each change creates the file if needed and changes only its own line, so your comments and other settings stay; a file that is not valid settings is never rewritten, and the page says why the change was not saved.
 
-The **Broker** rows show whether the broker is installed (`Ready`, `Not Installed`, `Outdated`, or `Unavailable`), what it can and cannot do, and the sources Wingbay sends it. **Install Broker**, **Update Broker**, and **Remove Broker** explain what happens first and start on **Go Back**; only `y` or a click goes on, and Windows then shows one UAC prompt for Windows PowerShell running Wingbay's `install-broker.ps1`. The broker never reads the settings file: it checks every source against its own `%ProgramFiles%\WinGBay\allowlist.json`, so `[broker] sources` can only narrow what it runs. An unknown theme or type falls back to the default with a warning. `wingbay config path` prints where the settings file and logs are.
+The **Broker** rows show whether the broker is installed (`Ready`, `Not Installed`, `Outdated`, or `Unavailable`), what it can and cannot do, and the sources Wingbay sends it. **Install Broker**, **Update Broker**, and **Remove Broker** explain what happens first and start on **Go Back**; only `y` or a click goes on, and Windows then shows one UAC prompt for Windows PowerShell running Wingbay's `install-broker.ps1`. The broker never reads the settings file: it checks every source against its own `%ProgramFiles%\Wingbay\allowlist.json`, so `[broker] sources` can only narrow what it runs. An unknown theme or type falls back to the default with a warning. `wingbay config path` prints where the settings file and logs are.
 
-A settings file in the old location, `%APPDATA%\WinGBay\config.toml`, moves to the new path the first time Wingbay starts, and Wingbay says so.
+A settings file in the old location, `%APPDATA%\Wingbay\config.toml`, moves to the new path the first time Wingbay starts, and Wingbay says so.
 
 ```toml
 # Wingbay settings. Every key is optional.
@@ -200,7 +200,7 @@ default_type = "installed"
 
 [broker]
 # Sources the elevated broker may install from. The broker also enforces
-# its own allowlist in %ProgramFiles%\WinGBay\allowlist.json.
+# its own allowlist in %ProgramFiles%\Wingbay\allowlist.json.
 sources = ["winget"]
 
 [bridge]

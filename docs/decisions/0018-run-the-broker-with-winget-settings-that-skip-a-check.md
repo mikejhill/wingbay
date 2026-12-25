@@ -36,7 +36,7 @@ Three WinGet admin settings (`LocalManifestFiles`, `InstallerHashOverride`, and 
 Chosen option: "run the broker with the settings on, and warn once per setting before a run", because the refusal only guarded against a mistake in checks that a contract test now pins, while it blocked the broker for a real group of users. The warning keeps the user informed without asking on every run.
 
 - The broker no longer reads `winget settings export` or the App Installer policies. Its `ForbiddenFlags` still lists all three flags, and a contract test fails if a flag a risky setting allows is missing from it.
-- Before a run, the app reads the settings and policies unelevated. For each one that is on and not yet accepted, Review shows a dialog that says what it allows, how to turn it off, and that WinGBay never uses it; the default answer is Go Back. Continue records the names in `acknowledged.json` in the settings folder (`$XDG_CONFIG_HOME/wingbay/`, by default `~/.config/wingbay/`). A setting turned on later is explained again.
+- Before a run, the app reads the settings and policies unelevated. For each one that is on and not yet accepted, Review shows a dialog that says what it allows, how to turn it off, and that Wingbay never uses it; the default answer is Go Back. Continue records the names in `acknowledged.json` in the settings folder (`$XDG_CONFIG_HOME/wingbay/`, by default `~/.config/wingbay/`). A setting turned on later is explained again.
 - The CLI prints the same warning. A typed yes at its prompt accepts it; `--yes` warns but accepts nothing, because no one answered the question.
 - `wingbay doctor` lists each setting that is on as a warning, never a failure, and says whether it was accepted.
 - The acknowledgement file is user interface state only. The broker never reads it and nothing elevated trusts it.
@@ -47,7 +47,7 @@ Chosen option: "run the broker with the settings on, and warn once per setting b
 - **Good**: The elevated surface shrinks: the broker no longer runs `winget settings export` or reads the policy key.
 - **Bad**: The broker no longer has a second line of defense if a future change let one of these flags through its argument checks. The contract test is the remaining guard.
 - **Bad**: The broker script changed, so its pinned hash changed: everyone must run `wingbay broker install` again (one UAC prompt). Until then Review shows `Broker Outdated` and admin steps prompt one by one.
-- **Neutral**: Another program running as the user could already use these flags whether or not WinGBay runs; the warning names the risk but does not change it.
+- **Neutral**: Another program running as the user could already use these flags whether or not Wingbay runs; the warning names the risk but does not change it.
 
 ### Confirmation
 

@@ -16,7 +16,7 @@ extensions:
 
 ## Context and Problem Statement
 
-WinGBay changes software on the user's PC and includes an elevated component, but its tests must never change real packages. It also spans Python, PowerShell, a terminal UI, and Win32 named pipes. This decision covers which test layers exist, which run by default, and the coverage gate in `pyproject.toml`.
+Wingbay changes software on the user's PC and includes an elevated component, but its tests must never change real packages. It also spans Python, PowerShell, a terminal UI, and Win32 named pipes. This decision covers which test layers exist, which run by default, and the coverage gate in `pyproject.toml`.
 
 ## Considered Options
 

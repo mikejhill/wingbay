@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-WinGBay elevated broker: runs the admin items of one confirmed plan, then exits.
+Wingbay elevated broker: runs the admin items of one confirmed plan, then exits.
 
 .DESCRIPTION
-Started elevated by WinGBay with one UAC prompt. The broker never listens for
+Started elevated by Wingbay with one UAC prompt. The broker never listens for
 connections: it dials the named pipe its parent created, verifies that the
 pipe server is its real parent in the same user session, sends a hello with
 its own SHA-256, receives one plan, validates every field, freezes it, and
@@ -20,15 +20,15 @@ parent exits, or after 120 seconds without a request.
 Name of the pipe the parent created: wingbay- followed by 32 hex digits.
 
 .PARAMETER ParentPid
-Process id of the WinGBay process that launched the broker.
+Process id of the Wingbay process that launched the broker.
 
 .EXAMPLE
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Program Files\WinGBay\broker.ps1" -Pipe wingbay-0123456789abcdef0123456789abcdef -ParentPid 4242
-Started by WinGBay through ShellExecuteEx with the runas verb.
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Program Files\Wingbay\broker.ps1" -Pipe wingbay-0123456789abcdef0123456789abcdef -ParentPid 4242
+Started by Wingbay through ShellExecuteEx with the runas verb.
 
 .NOTES
 Install it with "wingbay broker install"; it must live in
-%ProgramFiles%\WinGBay\, which only administrators can change. -WhatIf
+%ProgramFiles%\Wingbay\, which only administrators can change. -WhatIf
 validates everything and reports each command without running it.
 #>
 [CmdletBinding(SupportsShouldProcess)]
@@ -557,7 +557,7 @@ class EnvironmentGuard {
 
 <#
 .SYNOPSIS
-Append-only audit log in %ProgramData%\WinGBay, writable only by administrators.
+Append-only audit log in %ProgramData%\Wingbay, writable only by administrators.
 #>
 class AuditLog {
     [string]$Path
@@ -567,7 +567,7 @@ class AuditLog {
     Create the log folder with an administrators-only write ACL when missing.
     #>
     AuditLog() {
-        $folder = [System.IO.Path]::Combine([System.Environment]::GetFolderPath('CommonApplicationData'), 'WinGBay')
+        $folder = [System.IO.Path]::Combine([System.Environment]::GetFolderPath('CommonApplicationData'), 'Wingbay')
         if (-not [System.IO.Directory]::Exists($folder)) {
             $security = [System.Security.AccessControl.DirectorySecurity]::new()
             $security.SetAccessRuleProtection($true, $false)
@@ -822,7 +822,7 @@ class BrokerSession {
     Return the allowlist: allowlist.json beside the broker (administrators only), else winget.
     #>
     static [string[]] Allowlist() {
-        $file = [System.IO.Path]::Combine([System.Environment]::GetFolderPath('ProgramFiles'), 'WinGBay', 'allowlist.json')
+        $file = [System.IO.Path]::Combine([System.Environment]::GetFolderPath('ProgramFiles'), 'Wingbay', 'allowlist.json')
         if (-not [System.IO.File]::Exists($file)) { return [BrokerRules]::DefaultSources }
         $value = [BrokerJson]::new().Read([System.IO.File]::ReadAllText($file))
         if ($value -isnot [object[]]) { throw [BrokerRefusal]::new('allowlist.json must be a JSON list') }
@@ -861,7 +861,7 @@ class BrokerSession {
 Return the folder the broker must run from.
 #>
 function Get-BrokerHome {
-    return [System.IO.Path]::Combine([System.Environment]::GetFolderPath('ProgramFiles'), 'WinGBay')
+    return [System.IO.Path]::Combine([System.Environment]::GetFolderPath('ProgramFiles'), 'Wingbay')
 }
 #endregion HelperFunctions
 
@@ -874,7 +874,7 @@ function Main {
         [string]$ScriptPath
     )
     if ([string]::IsNullOrEmpty($Pipe) -or $ParentPid -lt 1) {
-        throw 'Process: Start broker. Error: Missing -Pipe or -ParentPid. Cause: Started by hand. Solution: Let WinGBay start the broker.'
+        throw 'Process: Start broker. Error: Missing -Pipe or -ParentPid. Cause: Started by hand. Solution: Let Wingbay start the broker.'
     }
     $expected = [System.IO.Path]::Combine((Get-BrokerHome), 'broker.ps1')
     if (-not [string]::Equals([System.IO.Path]::GetFullPath($ScriptPath), $expected, [System.StringComparison]::OrdinalIgnoreCase)) {

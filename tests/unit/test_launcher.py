@@ -296,7 +296,7 @@ def test_elevated_starter_uses_the_known_folder_powershell() -> None:
 
     file, parameters = win32.runas[0]
     assert Path(file) == Path("X:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe")
-    assert '-File "' + str(Path("X:/Program Files/WinGBay/broker.ps1")) + '"' in parameters
+    assert '-File "' + str(Path("X:/Program Files/Wingbay/broker.ps1")) + '"' in parameters
     assert "-Pipe wingbay-" + "a" * 32 in parameters
 
 
@@ -382,7 +382,7 @@ def test_the_setup_script_ships_with_the_broker() -> None:
 def test_audit_log_location() -> None:
     path = BrokerInstallation(cast("Win32", FakeWin32())).audit_log
 
-    assert path == Path("X:/ProgramData/WinGBay/audit.log")
+    assert path == Path("X:/ProgramData/Wingbay/audit.log")
 
 
 def test_install_timeout_is_generous() -> None:

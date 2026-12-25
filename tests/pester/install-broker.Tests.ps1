@@ -58,7 +58,48 @@ Describe 'BrokerSetup' {
     }
 
     It 'targets Program Files from the system' {
-        [BrokerSetup]::HomeFolder() | Should -Be (Join-Path ([System.Environment]::GetFolderPath('ProgramFiles')) 'WinGBay')
+        [BrokerSetup]::HomeFolder() | Should -BeExactly (Join-Path ([System.Environment]::GetFolderPath('ProgramFiles')) 'Wingbay')
+    }
+}
+
+Describe 'BrokerSetup folder spelling' {
+    BeforeEach {
+        $script:Parent = Join-Path $TestDrive ([System.Guid]::NewGuid().ToString('N'))
+        [void][System.IO.Directory]::CreateDirectory($script:Parent)
+    }
+
+    It 'corrects the capitals of an older folder and keeps its files' {
+        $old = Join-Path $script:Parent 'WINGBAY'
+        [void][System.IO.Directory]::CreateDirectory($old)
+        [System.IO.File]::WriteAllText((Join-Path $old 'audit.log'), 'kept')
+        [BrokerSetup]::Respell($script:Parent, 'Wingbay') | Should -BeTrue
+        $folders = @([System.IO.Directory]::GetDirectories($script:Parent) | ForEach-Object { [System.IO.Path]::GetFileName($_) })
+        $folders.Count | Should -Be 1
+        $folders[0] | Should -BeExactly 'Wingbay'
+        [System.IO.File]::ReadAllText((Join-Path $script:Parent 'Wingbay\audit.log')) | Should -Be 'kept'
+    }
+
+    It 'leaves a correctly spelled folder alone' {
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $script:Parent 'Wingbay'))
+        [BrokerSetup]::Respell($script:Parent, 'Wingbay') | Should -BeTrue
+    }
+
+    It 'creates nothing when the folder or its parent is missing' {
+        [BrokerSetup]::Respell($script:Parent, 'Wingbay') | Should -BeFalse
+        [System.IO.Directory]::GetDirectories($script:Parent).Count | Should -Be 0
+        [BrokerSetup]::Respell((Join-Path $script:Parent 'absent'), 'Wingbay') | Should -BeFalse
+    }
+
+    It 'reports a folder that Windows will not rename' {
+        $old = Join-Path $script:Parent 'WINGBAY'
+        [void][System.IO.Directory]::CreateDirectory($old)
+        $held = [System.IO.File]::Create((Join-Path $old 'open.txt'))
+        try {
+            [BrokerSetup]::Respell($script:Parent, 'Wingbay') | Should -BeFalse
+        } finally {
+            $held.Dispose()
+        }
+        Test-Path -LiteralPath (Join-Path $old 'open.txt') | Should -BeTrue
     }
 }
 

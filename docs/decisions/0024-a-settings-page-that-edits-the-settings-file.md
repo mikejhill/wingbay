@@ -39,7 +39,7 @@ Chosen option: "A Settings page that edits `config.toml` line by line", because 
 - `SettingsWriter` changes only the key's own line, or adds the key or table. It parses the result and saves only when the result means the old settings plus that one change; otherwise it refuses with the reason. A file that is not valid settings is never rewritten. Writes go through a temporary file and a rename.
 - The theme and the route apply at once; the rest at the next start. Each row's note says which.
 - Accepted Warnings lists the risky WinGet settings already accepted (ADR-0018); `Enter` deletes `acknowledged.json`, so each warning shows again.
-- Broker Sources is read-only. The broker never reads `config.toml`; it checks every source against its own `%ProgramFiles%\WinGBay\allowlist.json` (only `winget` when that file is absent), so the setting can only narrow what it runs.
+- Broker Sources is read-only. The broker never reads `config.toml`; it checks every source against its own `%ProgramFiles%\Wingbay\allowlist.json` (only `winget` when that file is absent), so the setting can only narrow what it runs.
 - Install, Update, and Remove Broker open a dialog that says what happens, what the broker can and cannot do, and that Windows will show one UAC prompt for Windows PowerShell running `install-broker.ps1`. Focus starts on Go Back; only `y` or a click goes on. The install runs `BrokerInstallation.install`, the same code as `wingbay broker install`.
 - Not done: a remembered route per package. Routes come from each installer's facts at plan time, and Review already lets a step's route change with its reason shown. A stored override would outlive the facts it was chosen for, such as a new installer type in a later version.
 

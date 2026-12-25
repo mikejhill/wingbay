@@ -16,7 +16,7 @@ extensions:
 
 ## Context and Problem Statement
 
-Releases were attached to GitHub releases only. Installing or upgrading meant `uv tool install git+https://github.com/mikejhill/wingbay` or a wheel URL with the version spelled out, and `uv tool upgrade` could not find a newer release on its own. Testing each release took a manual reinstall. WinGBay needs a registry that `uv tool install wingbay`, `uv tool upgrade wingbay`, and `pipx` understand, published from the release workflow without a long-lived secret. This decision covers the `pypi` job in `.github/workflows/release.yml`, the `pypi` GitHub environment, and the install instructions in `README.md` and `docs/releasing.md`.
+Releases were attached to GitHub releases only. Installing or upgrading meant `uv tool install git+https://github.com/mikejhill/wingbay` or a wheel URL with the version spelled out, and `uv tool upgrade` could not find a newer release on its own. Testing each release took a manual reinstall. Wingbay needs a registry that `uv tool install wingbay`, `uv tool upgrade wingbay`, and `pipx` understand, published from the release workflow without a long-lived secret. This decision covers the `pypi` job in `.github/workflows/release.yml`, the `pypi` GitHub environment, and the install instructions in `README.md` and `docs/releasing.md`.
 
 ## Decision Drivers
 
@@ -56,4 +56,4 @@ The `pypi` job's success on the first release after `PYPI_ENABLED` is set, and t
 
 - Alternative 2 was rejected because a stored token works from any workflow or machine that obtains it, and it needs rotation.
 - Alternative 3 was rejected because every install and upgrade needs a URL or version typed by hand.
-- **Re-evaluate when**: WinGBay is also published to WinGet itself, or PyPI's trusted publishing changes its requirements.
+- **Re-evaluate when**: Wingbay is also published to WinGet itself, or PyPI's trusted publishing changes its requirements.

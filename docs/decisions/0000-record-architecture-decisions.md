@@ -16,7 +16,7 @@ extensions:
 
 ## Context and Problem Statement
 
-WinGBay makes several decisions that are hard to reverse and easy to question later: an elevated broker, a dependency on internal objects of a Microsoft module, Windows PowerShell 5.1 instead of PowerShell 7, and stable CLI exit codes. Without a record, the reasons behind them live only in commit messages and spike scripts. This applies to the whole repository.
+Wingbay makes several decisions that are hard to reverse and easy to question later: an elevated broker, a dependency on internal objects of a Microsoft module, Windows PowerShell 5.1 instead of PowerShell 7, and stable CLI exit codes. Without a record, the reasons behind them live only in commit messages and spike scripts. This applies to the whole repository.
 
 ## Considered Options
 

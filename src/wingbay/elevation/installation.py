@@ -20,7 +20,7 @@ from wingbay.exceptions import BrokerError
 
 logger = logging.getLogger(__name__)
 
-HOME_NAME: Final = "WinGBay"
+HOME_NAME: Final = "Wingbay"
 SCRIPT_NAME: Final = "broker.ps1"
 HASH_NAME: Final = "broker.sha256"
 SETUP_NAME: Final = "install-broker.ps1"
@@ -38,7 +38,7 @@ class BrokerInstallation:
 
     @property
     def home(self) -> Path:
-        r"""``%ProgramFiles%\WinGBay`` from the known-folder API, not env vars."""
+        r"""``%ProgramFiles%\Wingbay`` from the known-folder API, not env vars."""
         return Path(self._win32.known_folder(FOLDERID_PROGRAM_FILES)) / HOME_NAME
 
     @property

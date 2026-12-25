@@ -35,7 +35,7 @@ The Pins tab lists every pin with its kind and range, and `p` and `P` add, chang
 
 Chosen option: "read `pinning.db`", because it is structured and versioned, while the table is not. The table's columns are padded to their widest value, so they run together when a value fills its column (`Source Pin type` is a single space apart), names may be truncated, and headers are localized.
 
-- The store is opened with SQLite `mode=ro`. WinGBay reads the `pin` table only when `metadata.majorVersion` is `1` and the columns are `package_id`, `source_id`, `type`, and `version`. Otherwise the Pins tab says pins are unavailable and points to `winget pin list`.
+- The store is opened with SQLite `mode=ro`. Wingbay reads the `pin` table only when `metadata.majorVersion` is `1` and the columns are `package_id`, `source_id`, `type`, and `version`. Otherwise the Pins tab says pins are unavailable and points to `winget pin list`.
 - `type` follows `PinType` in WinGet's `Pin.h`: 2 is Pinning, 3 Gating, 4 Blocking, and 1 (pinned by the manifest) shows as Pinning.
 - Source identifiers map to names (`winget`, `msstore`); unknown ones are shown as stored.
 - Changes run `winget pin add` and `winget pin remove` unelevated with `--exact --id`, the source, and only `--version`, `--blocking`, `--installed`, and `--force` as needed.
@@ -44,7 +44,7 @@ Chosen option: "read `pinning.db`", because it is structured and versioned, whil
 
 - **Good**: Kinds and ranges are exact, whatever the console width or language.
 - **Good**: A layout change is detected and reported instead of misread.
-- **Bad**: The store's location and schema are WinGet internals; a new major version turns the Pins tab off until WinGBay learns it.
+- **Bad**: The store's location and schema are WinGet internals; a new major version turns the Pins tab off until Wingbay learns it.
 - **Neutral**: Pin changes take effect in WinGet immediately; the lists refresh afterwards to show the new state.
 
 ### Confirmation
