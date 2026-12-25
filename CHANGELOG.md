@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.1](https://github.com/mikejhill/wingbay/compare/v0.16.0...v0.16.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* finish self-upgrade when PowerShell 7 started Wingbay ([#76](https://github.com/mikejhill/wingbay/issues/76)) ([b956e63](https://github.com/mikejhill/wingbay/commit/b956e630d94ced674c84990f4be497a33c1b96c0))
+
 ## [0.16.0](https://github.com/mikejhill/wingbay/compare/v0.15.0...v0.16.0) (2026-12-25)
 
 
