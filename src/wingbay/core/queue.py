@@ -24,8 +24,8 @@ UP_TO_DATE: Final = "up to date"
 ALREADY_INSTALLED: Final = "already installed"
 NO_SOURCE: Final = "no source to install from"
 NOT_PINNED: Final = "not pinned"
-PIN_REFUSES: Final = "{kind} pin; queue an unpin (P) first"
-STALE_PIN: Final = "pinned but not installed; only an unpin (P) applies"
+PIN_REFUSES: Final = "{kind} pin; queue an unpin (p) first"
+STALE_PIN: Final = "pinned but not installed; only an unpin (p) applies"
 
 
 @dataclass(frozen=True, slots=True)

@@ -22,12 +22,21 @@ KINDS: Final = tuple(PinKind)
 MEANINGS: Final = "\n".join(kind.meaning for kind in KINDS)
 
 
+# For packages that are already pinned: what Unpin does, beside its button.
+UNPIN_MEANING: Final = "Remove the pin"
+
+
 @dataclass(frozen=True, slots=True)
 class PinChoice:
-    """The pin the user chose: its kind, and the range for a gating pin."""
+    """The pin the user chose: its kind and a gating pin's range, or no kind to unpin."""
 
-    kind: PinKind
+    kind: PinKind | None
     version: str | None = None
+
+    @property
+    def unpins(self) -> bool:
+        """True when the user chose to remove the pin."""
+        return self.kind is None
 
 
 class NameList:
@@ -43,12 +52,17 @@ class NameList:
 
 
 class PinDialog(ModalScreen[PinChoice | None]):
-    """Choose Pinning, Blocking, or Gating with a range to queue; Escape cancels."""
+    """Choose Pinning, Blocking, or Gating with a range to queue; Escape cancels.
+
+    For packages that are all pinned already, Unpin comes first and is chosen,
+    so ``p`` then Enter unpins, and picking a kind changes the pin instead.
+    """
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "cancel", "Cancel"),
         # Priority: Enter pins from the kinds or the range box; Space picks a kind.
-        Binding("enter", "submit", "Queue Pin", priority=True),
+        Binding("enter", "submit", "Queue", priority=True),
+        Binding("0", "unpin", "Unpin", show=False),
         Binding("1", "choose(0)", "Pinning", show=False),
         Binding("2", "choose(1)", "Blocking", show=False),
         Binding("3", "choose(2)", "Gating", show=False),
@@ -61,8 +75,11 @@ class PinDialog(ModalScreen[PinChoice | None]):
         current: PinKind = PinKind.PINNING,
         version: str = "",
         note: str = "",
+        pinned: bool = False,
     ) -> None:
         super().__init__()
+        # True when every package is pinned: Unpin is offered first, and chosen.
+        self.pinned = pinned
         self.names = names
         self.current = current
         self.version = version
@@ -73,17 +90,23 @@ class PinDialog(ModalScreen[PinChoice | None]):
     def compose(self) -> ComposeResult:
         """Lay out the packages, the three kinds, the range, and the buttons."""
         packages = labels.counted(len(self.names), "Package")
+        title = labels.CHANGE_PIN_TITLE if self.pinned else labels.PIN_TITLE
         with Vertical(id="pin-dialog"):
-            yield Static(labels.PIN_TITLE.format(packages=packages), id="pin-banner")
+            yield Static(title.format(packages=packages), id="pin-banner")
             yield Static(NameList.text(self.names), id="pin-names")
             if self.note:
                 yield Static(self.note, id="pin-note", classes="note")
             with Horizontal(id="pin-kinds"):
                 with RadioSet(id="pin-kind"):
+                    if self.pinned:
+                        yield RadioButton(f"0 {labels.UNPIN}", value=True)
                     for number, kind in enumerate(KINDS, start=1):
-                        yield RadioButton(f"{number} {kind.label}", value=kind is self.current)
+                        chosen = kind is self.current and not self.pinned
+                        mark = f" {labels.CURRENT}" if self.pinned and kind is self.current else ""
+                        yield RadioButton(f"{number} {kind.label}{mark}", value=chosen)
                 # One description beside each kind, on the same line as its button.
-                yield Static(MEANINGS, id="pin-meanings")
+                meanings = f"{UNPIN_MEANING}\n{MEANINGS}" if self.pinned else MEANINGS
+                yield Static(meanings, id="pin-meanings")
             yield Input(
                 self.version,
                 placeholder="Version range for Gating, such as 1.2.*",
@@ -92,7 +115,7 @@ class PinDialog(ModalScreen[PinChoice | None]):
             yield Static("", id="pin-error")
             with Horizontal(id="pin-buttons"):
                 yield Button(labels.CANCEL, id="cancel")
-                yield Button(labels.QUEUE_PIN, id="pin", variant="primary")
+                yield Button(self._button_label(), id="pin", variant="primary")
 
     def on_mount(self) -> None:
         """Start on the kinds, with the range shown only for Gating."""
@@ -117,15 +140,21 @@ class PinDialog(ModalScreen[PinChoice | None]):
     def action_choose(self, index: int) -> None:
         """Pick a kind by number."""
         buttons = list(self.query(RadioButton))
-        buttons[index].value = True
+        buttons[index + self._offset].value = True
         if KINDS[index] is PinKind.GATING:
             self.query_one("#pin-range", Input).focus()
 
     # Events
 
+    def action_unpin(self) -> None:
+        """Pick Unpin, when the packages are pinned."""
+        if self.pinned:
+            next(iter(self.query(RadioButton))).value = True
+
     @on(RadioSet.Changed)
     def _kind_changed(self, _event: RadioSet.Changed) -> None:
         self._show_range()
+        self.query_one("#pin", Button).label = self._button_label()
 
     @on(Button.Pressed)
     def _pressed(self, event: Button.Pressed) -> None:
@@ -136,17 +165,29 @@ class PinDialog(ModalScreen[PinChoice | None]):
 
     # Helpers
 
-    def kind(self) -> PinKind:
-        """The kind now chosen."""
-        index = self.query_one(RadioSet).pressed_index
-        return KINDS[index] if index >= 0 else PinKind.PINNING
+    @property
+    def _offset(self) -> int:
+        """Where the kinds start among the buttons: after Unpin, when it shows."""
+        return 1 if self.pinned else 0
+
+    def kind(self) -> PinKind | None:
+        """The kind now chosen, or None for Unpin."""
+        if not self.is_mounted:
+            return None if self.pinned else self.current
+        index = self.query_one(RadioSet).pressed_index - self._offset
+        if index < 0:
+            return None if self.pinned else PinKind.PINNING
+        return KINDS[index]
+
+    def _button_label(self) -> str:
+        return labels.QUEUE_UNPIN if self.kind() is None else labels.QUEUE_PIN
 
     def _show_range(self) -> None:
         self.query_one("#pin-range", Input).display = self.kind() is PinKind.GATING
 
     def _submit(self) -> None:
         kind = self.kind()
-        if kind is not PinKind.GATING:
+        if kind is None or kind is not PinKind.GATING:
             self.dismiss(PinChoice(kind))
             return
         text = self.query_one("#pin-range", Input).value.strip()

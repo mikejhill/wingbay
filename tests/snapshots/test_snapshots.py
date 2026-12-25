@@ -54,8 +54,8 @@ def make_app(
 # A mixed queue: an uninstall, a pin, an unpin with its upgrade, a stale pin's unpin, and an
 # install from a search, which stays listed because it is queued.
 QUEUE_KEYS = (
-    "down", "down", "r", "down", "p", "1", "enter", "3", "P", "u", "down", "P",
-    "slash", *"sable", "enter", "4", "i", "slash", *("backspace",) * 5, "escape",
+    "down", "down", "r", "down", "p", "1", "enter", "3", "p", "enter", "u", "down", "p",
+    "enter", "4", "slash", *"sable", "enter", "i", "slash", *("backspace",) * 5, "escape",
 )  # fmt: skip
 
 
@@ -106,7 +106,7 @@ def test_grid_upgrades_with_bulk_exclusions(snap_compare: SnapCompare, theme: st
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_grid_search_results(snap_compare: SnapCompare, theme: str) -> None:
-    assert snap(snap_compare, theme, "large", ["slash", *"atlas", "enter", "5"])
+    assert snap(snap_compare, theme, "large", ["5", "slash", *"atlas", "enter"])
 
 
 @pytest.mark.parametrize("theme", THEMES)
