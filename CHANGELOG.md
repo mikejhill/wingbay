@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/mikejhill/wingbay/compare/v0.16.1...v0.17.0) (2026-12-25)
+
+
+### Features
+
+* remove the s shortcut for the starting type ([#79](https://github.com/mikejhill/wingbay/issues/79)) ([9e52803](https://github.com/mikejhill/wingbay/commit/9e528034d3e54e338175bfdb959c53ce9990a179))
+
 ## [0.16.1](https://github.com/mikejhill/wingbay/compare/v0.16.0...v0.16.1) (2026-12-25)
 
 
