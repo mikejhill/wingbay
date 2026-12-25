@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/mikejhill/wingbay/compare/v0.13.0...v0.13.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* explain run failures and flag running portables ([#67](https://github.com/mikejhill/wingbay/issues/67)) ([c6e3bf8](https://github.com/mikejhill/wingbay/commit/c6e3bf88557087b07ad5e185eeeadbb2ade9b285))
+
 ## [0.13.0](https://github.com/mikejhill/wingbay/compare/v0.12.1...v0.13.0) (2026-12-23)
 
 
