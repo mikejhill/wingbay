@@ -33,7 +33,7 @@ KNOWN: Final = {
     "logs": {"keep"},
 }
 EXAMPLE: Final = """\
-# WinGBay settings. Every key is optional.
+# Wingbay settings. Every key is optional.
 
 [routing]
 # Where items with no elevation data go: "user", "admin", or "ask".
@@ -266,7 +266,7 @@ class SettingsWriter:
         """
         name = cls.FIELDS.get((table, key))
         if name is None:
-            msg = f"{table}.{key} cannot be saved from WinGBay"
+            msg = f"{table}.{key} cannot be saved from Wingbay"
             raise ConfigurationError(msg)
         before = SettingsLoader.parse(text, path)
         newline = "\r\n" if "\r\n" in text else "\n"
@@ -346,11 +346,13 @@ class UiWriter:
 class AcknowledgementFile:
     """Acknowledgements adapter: a small JSON file next to the settings file.
 
-    It only decides whether WinGBay warns again. The broker never reads it,
+    It only decides whether Wingbay warns again. The broker never reads it,
     and nothing that runs elevated trusts it (ADR-0018).
     """
 
-    KEY: Final = "winget_settings"
+    KEY: Final = "accepted"
+    # The key earlier versions wrote; still read.
+    OLD_KEY: Final = "winget_settings"
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -361,10 +363,14 @@ class AcknowledgementFile:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             return frozenset()
-        names = data.get(self.KEY) if isinstance(data, dict) else None
-        if not isinstance(names, list):
+        if not isinstance(data, dict):
             return frozenset()
-        return frozenset(name for name in names if isinstance(name, str))
+        found: set[str] = set()
+        for key in (self.KEY, self.OLD_KEY):
+            names = data.get(key)
+            if isinstance(names, list):
+                found.update(name for name in names if isinstance(name, str))
+        return frozenset(found)
 
     def acknowledge(self, names: Iterable[str]) -> None:
         """Add ``names`` and write the file in one step.
@@ -377,7 +383,7 @@ class AcknowledgementFile:
         SettingsWriter.replace_file(self.path.resolve(), text)
 
     def clear(self) -> None:
-        """Forget every acknowledgement, so WinGBay warns again.
+        """Forget every acknowledgement, so Wingbay warns again.
 
         Raises:
             OSError: If the file exists and cannot be removed.

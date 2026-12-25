@@ -52,7 +52,7 @@ REPORT = Path("reports") / "perf.json"
 TEST_PACKAGE = Package("jqlang.jq", "jq", source="winget")
 TEST_VERSION = "1.8.1"
 
-# Budgets. CPU is for WinGBay's own processes, not for winget or the installer.
+# Budgets. CPU is for Wingbay's own processes, not for winget or the installer.
 IDLE_SECONDS = 10.0
 IDLE_CPU = 0.25  # an idle bridge blocks on stdin
 LIST_WALL = 120.0

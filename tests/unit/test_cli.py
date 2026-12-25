@@ -9,6 +9,7 @@ from typing import override
 
 import pytest
 
+from wingbay import messages
 from wingbay.__main__ import Application, Backends
 from wingbay.backend.fake import (
     FakeBrokerGateway,
@@ -23,7 +24,7 @@ from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Parser, TableWriter
 from wingbay.config import Settings, SettingsLoader
 from wingbay.core.planner import Request
 from wingbay.core.ports import BrokerProblem, BrokerRecovery, BrokerState, RiskySetting
-from wingbay.core.service import PackageService
+from wingbay.core.service import INSTALLER_NOTICE, PackageService
 from wingbay.models import Action
 from wingbay.paths import AppPaths
 from wingbay.tui.app import WingbayApp
@@ -49,7 +50,7 @@ class Harness:
         self.world = FakeWorld.generate(40)
         self.gateway = FakeBrokerGateway(self.world)
         self.probe = FakeSettingsProbe()
-        self.acknowledgements = MemoryAcknowledgements()
+        self.acknowledgements = MemoryAcknowledgements(INSTALLER_NOTICE)
         self.history = MemoryHistory()
         self.service = PackageService(
             FakeCatalog(self.world),
@@ -183,7 +184,7 @@ def test_a_yes_at_the_prompt_accepts_risky_settings() -> None:
     assert cli.run("upgrade", cli.upgradable()[0]) is ExitCode.OK
     assert "Notice: LocalManifestFiles is on" in cli.out.getvalue()
     assert "--manifest" in cli.out.getvalue()
-    assert cli.acknowledgements.names == {"LocalManifestFiles"}
+    assert cli.acknowledgements.names == {"LocalManifestFiles", INSTALLER_NOTICE}
 
 
 def test_the_yes_flag_warns_but_accepts_nothing() -> None:
@@ -192,7 +193,7 @@ def test_the_yes_flag_warns_but_accepts_nothing() -> None:
 
     assert cli.run("upgrade", cli.upgradable()[0], "--yes") is ExitCode.OK
     assert "LocalManifestFiles is on" in cli.out.getvalue()
-    assert not cli.acknowledgements.names
+    assert cli.acknowledgements.names == {INSTALLER_NOTICE}, "no risky setting is accepted"
 
 
 def test_an_accepted_setting_is_not_mentioned() -> None:
@@ -607,3 +608,27 @@ def test_a_stopped_broker_asks_at_a_terminal(answer: str, recovery: BrokerRecove
 
     assert cli._broker_lost(BrokerProblem("idle timeout"), 3) is recovery
     assert "Administrator steps left: 3." in harness.err.getvalue()
+
+
+def test_the_installer_notice_prints_once_and_yes_accepts_it() -> None:
+    cli = Harness()
+    cli.acknowledgements.names.clear()
+    first, second = cli.upgradable()[:2]
+
+    assert cli.run("upgrade", first, "--yes", "--json") is ExitCode.OK
+    assert messages.NOTICE_LINES[0] in cli.err.getvalue(), "on stderr"
+    assert messages.NOTICE_LINES[0] not in cli.out.getvalue(), "JSON output stays clean"
+    assert INSTALLER_NOTICE in cli.acknowledgements.names
+    cli.err.truncate(0)
+    cli.err.seek(0)
+    assert cli.run("upgrade", second, "--yes") is ExitCode.OK
+    assert messages.NOTICE_LINES[0] not in cli.err.getvalue(), "only once"
+
+
+def test_a_no_at_the_prompt_leaves_the_notice_unaccepted() -> None:
+    cli = Harness(Terminal("n\n", tty=True))
+    cli.acknowledgements.names.clear()
+
+    assert cli.run("upgrade", cli.upgradable()[0]) is ExitCode.NEEDS_CONFIRMATION
+    assert messages.NOTICE_LINES[3] in cli.err.getvalue()
+    assert cli.acknowledgements.names == set()

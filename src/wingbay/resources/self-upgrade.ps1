@@ -1,22 +1,22 @@
 <#
 .SYNOPSIS
-Upgrade WinGBay once every WinGBay window has closed.
+Upgrade Wingbay once every Wingbay window has closed.
 
 .DESCRIPTION
 "wgb self-upgrade" copies this script to a temporary folder and runs it in a
-new window, then exits. A running WinGBay holds its launchers open, and uv
+new window, then exits. A running Wingbay holds its launchers open, and uv
 cannot replace a launcher in use, so the script waits until no process runs
 from the uv tool folder or from a launcher. It never stops one: close each
-WinGBay window, or press Ctrl+C to cancel.
+Wingbay window, or press Ctrl+C to cancel.
 
 It then runs "uv tool upgrade wingbay", checks that each launcher in uv's bin
 folder matches the tool's own copy, and repairs them with
 "uv tool install wingbay --force" when they do not. It reports the version,
 says when the broker needs "wingbay broker install" (it never runs it), and
-offers to reopen WinGBay.
+offers to reopen Wingbay.
 
 .PARAMETER ToolDir
-The uv tool folder of WinGBay, such as %APPDATA%\uv\tools\wingbay.
+The uv tool folder of Wingbay, such as %APPDATA%\uv\tools\wingbay.
 
 .PARAMETER Uv
 The uv executable.
@@ -47,9 +47,9 @@ $ErrorActionPreference = 'Stop'
 
 $Repair = 'uv tool install wingbay --force'
 $Installed = @($Launchers -split '\|' | Where-Object { $_ })
-$Host.UI.RawUI.WindowTitle = 'WinGBay Upgrade'
+$Host.UI.RawUI.WindowTitle = 'Wingbay Upgrade'
 
-function Get-WinGBayProcess {
+function Get-WingbayProcess {
     <# Processes that run from the tool folder or a launcher, other than this one. #>
     $root = $ToolDir.TrimEnd('\') + '\'
     Get-Process | Where-Object {
@@ -83,13 +83,13 @@ function Exit-Upgrade([int]$Code) {
 }
 
 try {
-    Write-Host "Upgrading WinGBay $From to $To."
+    Write-Host "Upgrading Wingbay $From to $To."
     $shown = ''
-    while ($running = @(Get-WinGBayProcess)) {
+    while ($running = @(Get-WingbayProcess)) {
         $names = ($running | ForEach-Object { "$($_.ProcessName) ($($_.Id))" }) -join ', '
         if ($names -ne $shown) {
-            Write-Host "Waiting for WinGBay to close: $names"
-            Write-Host 'Close each WinGBay window to continue; nothing is stopped for you. Ctrl+C cancels.'
+            Write-Host "Waiting for Wingbay to close: $names"
+            Write-Host 'Close each Wingbay window to continue; nothing is stopped for you. Ctrl+C cancels.'
             $shown = $names
         }
         Start-Sleep -Seconds 1
@@ -113,12 +113,12 @@ try {
 
     Write-Host ''
     if (-not $upgraded -or $problems) {
-        Write-Host "The upgrade did not finish. WinGBay is at $version."
+        Write-Host "The upgrade did not finish. Wingbay is at $version."
         $problems | ForEach-Object { Write-Host $_ }
-        Write-Host "With every WinGBay window closed, run: $Repair"
+        Write-Host "With every Wingbay window closed, run: $Repair"
         Exit-Upgrade 1
     }
-    Write-Host "WinGBay is now $version."
+    Write-Host "Wingbay is now $version."
 
     $wgb = $Installed | Select-Object -First 1
     if (-not $wgb) {
@@ -130,7 +130,7 @@ try {
     }
 
     Write-Host ''
-    $answer = Read-Host 'Press Enter to open WinGBay, or type n to close this window'
+    $answer = Read-Host 'Press Enter to open Wingbay, or type n to close this window'
     if ($answer -ne 'n') {
         & $wgb
     }
@@ -138,6 +138,6 @@ try {
 catch {
     Write-Host ''
     Write-Host "The upgrade stopped: $($_.Exception.Message)"
-    Write-Host "With every WinGBay window closed, run: $Repair"
+    Write-Host "With every Wingbay window closed, run: $Repair"
     Exit-Upgrade 1
 }

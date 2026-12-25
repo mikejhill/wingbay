@@ -1,4 +1,4 @@
-"""History: one entry per step WinGBay ran, kept across runs (ADR-0019)."""
+"""History: one entry per step Wingbay ran, kept across runs (ADR-0019)."""
 
 from __future__ import annotations
 

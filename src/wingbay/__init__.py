@@ -1,4 +1,4 @@
-"""WinGBay: keyboard-driven bulk WinGet installs, upgrades, and uninstalls."""
+"""Wingbay: keyboard-driven bulk WinGet installs, upgrades, and uninstalls."""
 
 from __future__ import annotations
 

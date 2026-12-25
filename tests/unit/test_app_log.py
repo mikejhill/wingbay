@@ -74,7 +74,7 @@ def test_doctor_warns_about_risky_settings_without_failing() -> None:
     assert check.warn
     assert check.detail == (
         "LocalManifestFiles is on (accepted); "
-        "InstallerHashOverride is on (WinGBay asks before the next run)"
+        "InstallerHashOverride is on (Wingbay asks before the next run)"
     )
 
 

@@ -81,4 +81,4 @@ def test_a_missing_or_stuck_winget_reads_as_nothing(monkeypatch: pytest.MonkeyPa
 
 
 def test_an_unset_policy_is_off() -> None:
-    assert not WingetSettingsProbe.policy_enabled("WinGBayNoSuchPolicy")
+    assert not WingetSettingsProbe.policy_enabled("WingbayNoSuchPolicy")

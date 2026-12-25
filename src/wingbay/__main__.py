@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 
 ACCEPTED: Final = "accepted"
-NOT_ACCEPTED: Final = "WinGBay asks before the next run"
+NOT_ACCEPTED: Final = "Wingbay asks before the next run"
 
 
 @dataclass(slots=True)
@@ -90,7 +90,7 @@ class Backends:
     def real(settings: Settings, paths: AppPaths) -> Backend:
         """WinGet through the bridge, plus the broker when installed."""
         if sys.platform != "win32":
-            msg = "WinGBay manages WinGet and needs Windows; try --demo to look around"
+            msg = "Wingbay manages WinGet and needs Windows; try --demo to look around"
             raise AppError(msg)
         from wingbay.backend.bridge import (  # noqa: PLC0415 - keep startup lean
             HELLO_TIMEOUT,
@@ -179,15 +179,15 @@ class Backends:
 
     @staticmethod
     def commands_check(install: Install) -> Check:
-        """The doctor line for WinGBay's own commands: a warning, never a failure (ADR-0020)."""
+        """The doctor line for Wingbay's own commands: a warning, never a failure (ADR-0020)."""
         problems = install.problems()
         if problems:
-            return Check("WinGBay Commands", ok=True, detail=" ".join(problems), warn=True)
+            return Check("Wingbay Commands", ok=True, detail=" ".join(problems), warn=True)
         if install.kind is not InstallKind.UV:
             return Check(
-                "WinGBay Commands", ok=True, detail=f"Not Checked (a {install.kind.value} install)"
+                "Wingbay Commands", ok=True, detail=f"Not Checked (a {install.kind.value} install)"
             )
-        return Check("WinGBay Commands", ok=True, detail="Intact")
+        return Check("Wingbay Commands", ok=True, detail="Intact")
 
     @staticmethod
     def settings_check(service: PackageService) -> Check:
@@ -283,7 +283,7 @@ class Application:
 
     @staticmethod
     def _locations(paths: AppPaths, settings: Settings, backend: Backend) -> list[Location]:
-        """Every file and folder WinGBay uses, for ``wingbay config path``."""
+        """Every file and folder Wingbay uses, for ``wingbay config path``."""
         locations = [
             Location("settings file", settings.path or paths.config_file),
             Location("logs folder", paths.logs_dir),
@@ -298,7 +298,7 @@ class Application:
 
     @staticmethod
     def _notices(settings: Settings, backend: Backend) -> list[str]:
-        """Startup popups: settings warnings, then broken WinGBay commands (ADR-0020)."""
+        """Startup popups: settings warnings, then broken Wingbay commands (ADR-0020)."""
         groups = [settings.warnings, [] if backend.demo else Install().problems()]
         return ["\n".join(group) for group in groups if group]
 

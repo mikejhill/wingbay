@@ -1,4 +1,4 @@
-r"""Where WinGBay keeps its files: XDG-style folders in the user profile.
+r"""Where Wingbay keeps its files: XDG-style folders in the user profile.
 
 Settings live in ``%XDG_CONFIG_HOME%\wingbay`` (default ``~\.config\wingbay``)
 and logs in ``%XDG_STATE_HOME%\wingbay`` (default ``~\.local\state\wingbay``).
@@ -27,7 +27,7 @@ LOGS_FOLDER: Final = "logs"
 
 @dataclass(frozen=True, slots=True)
 class AppPaths:
-    """The per-user folders WinGBay reads and writes."""
+    """The per-user folders Wingbay reads and writes."""
 
     config_dir: Path
     state_dir: Path
@@ -60,7 +60,7 @@ class AppPaths:
 
     @property
     def history_file(self) -> Path:
-        """Every step WinGBay ran, one JSON object per line (ADR-0019)."""
+        """Every step Wingbay ran, one JSON object per line (ADR-0019)."""
         return self.state_dir / HISTORY_NAME
 
     @property

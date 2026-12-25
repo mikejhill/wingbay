@@ -28,7 +28,7 @@ from textual.worker import WorkerCancelled
 from tests.support.builders import package
 from tests.support.desktop import RecordingDesktop
 from tests.support.title_case import TitleCase
-from wingbay import labels
+from wingbay import labels, messages
 from wingbay.__main__ import Application
 from wingbay.backend.fake import (
     FakeBrokerGateway,
@@ -53,7 +53,7 @@ from wingbay.core.ports import (
     RiskySetting,
 )
 from wingbay.core.router import UnknownRoutePolicy
-from wingbay.core.service import PackageService
+from wingbay.core.service import INSTALLER_NOTICE, PackageService
 from wingbay.exceptions import AppError, BrokerError, ConfigurationError
 from wingbay.models import (
     Action,
@@ -86,6 +86,7 @@ from wingbay.tui.screens.main import (
     SEARCH_PROMPT,
     MainScreen,
 )
+from wingbay.tui.screens.notice import NoticeDialog
 from wingbay.tui.screens.pin import PinDialog
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.risk import RiskDialog
@@ -117,7 +118,8 @@ class Rig:
         journal = None if logs is None else (lambda: FileJournal(logs))
         self.pins = FakePins(self.world)
         self.probe = FakeSettingsProbe()
-        self.acknowledgements = MemoryAcknowledgements()
+        # The installer notice has its own tests (UX-41); the rest start past it.
+        self.acknowledgements = MemoryAcknowledgements(INSTALLER_NOTICE)
         self.history = MemoryHistory()
         self.service = PackageService(
             FakeCatalog(self.world),
@@ -1152,7 +1154,7 @@ async def test_ux_29_the_default_type_is_used_and_saved() -> None:
         assert saved == [], "switching types saves nothing"
         await pilot.press("s")
         assert saved == [("default_type", "available")]
-        assert notes_of(app)[-1] == "WinGBay now starts on Available."
+        assert notes_of(app)[-1] == "Wingbay now starts on Available."
 
 
 async def test_ux_14_missing_broker_is_announced_before_the_run() -> None:
@@ -1613,7 +1615,7 @@ def widget_labels(widget: Widget) -> dict[str, str]:
     return found
 
 
-# Columns whose cells hold status values WinGBay defines; Result is checked up to its colon.
+# Columns whose cells hold status values Wingbay defines; Result is checked up to its colon.
 STATUS_COLUMNS = ("state", "queue", "admin", "action", "route", "status", "result")
 
 
@@ -1635,7 +1637,7 @@ def label_problems(app: WingbayApp) -> dict[str, list[str]]:
     screen = app.screen
     found: dict[str, str] = {}
     for name, active in screen.active_bindings.items():
-        # Only keys WinGBay's classes declare; Textual's built-in keys keep its wording.
+        # Only keys Wingbay's classes declare; Textual's built-in keys keep its wording.
         owner = type(active.node)
         ours = owner.__module__.startswith("wingbay")
         if ours and active.binding in vars(owner).get("BINDINGS", []):
@@ -2824,3 +2826,52 @@ async def test_ux_40_a_declined_broker_prompt_says_so() -> None:
         await settle(pilot)
         assert settings_rows(app)[labels.SETTING_BROKER] == "Not Installed"
         assert any("declined" in n for n in notes_of(app))
+
+
+# UX-41
+
+
+async def test_ux_41_the_first_run_shows_the_installer_notice_once() -> None:
+    rig = Rig()
+    rig.acknowledgements.names.clear()
+    first, second = upgradable_ids(rig.world)[:2]
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, first)
+        await open_review(pilot, "u")
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(rig.app.screen, NoticeDialog)
+        text = " ".join(str(s.render()) for s in rig.app.screen.query(Static))
+        assert "--accept-package-agreements" in text
+        assert "not affiliated with or endorsed by Microsoft" in text
+        assert rig.app.focused is not None
+        assert rig.app.focused.id == "no", "focus starts on Go Back"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(rig.app.screen, ReviewScreen), "Go Back runs nothing"
+        assert rig.runner.ran == []
+        await pilot.press("enter")
+        await pilot.pause()
+        await pilot.press("y")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        assert INSTALLER_NOTICE in rig.acknowledgements.names
+        await pilot.press("escape")
+        await settle(pilot)
+        await highlight(pilot, rig.app, second)
+        await open_review(pilot, "u")
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+
+
+async def test_ux_41_help_says_where_the_name_comes_from_and_what_runs() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("question_mark")
+        await settle(pilot)
+        about = static_text(rig.app, "#help-about")
+        assert about.startswith(messages.NAME_ORIGIN)
+        assert "no warranty" in about

@@ -65,7 +65,7 @@ class Check:
 
 @dataclass(frozen=True, slots=True)
 class Location:
-    """One file or folder WinGBay uses, for ``wingbay config path``."""
+    """One file or folder Wingbay uses, for ``wingbay config path``."""
 
     name: str
     path: Path
@@ -209,7 +209,7 @@ class Parser:
 
         Parser._titled(command("doctor", "Check WinGet, the module, and the broker."))
 
-        history = Parser._titled(command("history", "Show the changes WinGBay made, newest first."))
+        history = Parser._titled(command("history", "Show the changes Wingbay made, newest first."))
         history.add_argument(
             "filter", nargs="*", help="Words to match: package, action, or result."
         )
@@ -221,11 +221,11 @@ class Parser:
         Parser._titled(
             command(
                 "self-upgrade",
-                "Upgrade WinGBay itself, once every WinGBay window has closed.",
+                "Upgrade Wingbay itself, once every Wingbay window has closed.",
             )
         )
 
-        config = Parser._titled(command("config", "Show where WinGBay keeps its files."))
+        config = Parser._titled(command("config", "Show where Wingbay keeps its files."))
         config.add_argument("action", choices=["path"], help="Print the file locations.")
         config.add_argument("--json", action="store_true", help="Print JSON.")
         return parser
@@ -330,7 +330,7 @@ class Cli:
         action = Action(args.command)
         requests = self._requests(action, args)
         if not requests:
-            hint = " To upgrade WinGBay itself, run: wgb self-upgrade"
+            hint = " To upgrade Wingbay itself, run: wgb self-upgrade"
             hint = hint if action is Action.UPGRADE else ""
             self._say(f"Nothing to do.{hint}")
             return ExitCode.OK
@@ -367,7 +367,7 @@ class Cli:
 
     def _upgrade_self(self) -> ExitCode:
         if self._self_upgrade is None:
-            self._say("This copy of WinGBay cannot upgrade itself.", error=True)
+            self._say("This copy of Wingbay cannot upgrade itself.", error=True)
             return ExitCode.ERROR
         lines, ok = self._self_upgrade()
         for line in lines:
@@ -458,7 +458,14 @@ class Cli:
         if plan.has_uninstall and not getattr(args, "confirm_uninstall", False):
             msg = "Uninstall removes packages: add --confirm-uninstall to proceed."
             raise ConfirmationRequiredError(msg)
+        notice = self._service.needs_notice()
+        if notice:
+            # Once, on stderr, so a JSON run's stdout stays clean (UX-41).
+            for line in (*messages.NOTICE_LINES, messages.NOTICE_CLI_YES):
+                self._say(line, error=True)
         if args.yes:
+            if notice and not self._service.accept_notice():
+                self._say(messages.NOTICE_NOT_SAVED, error=True)
             return
         if not self._stdin.isatty():
             msg = "Not a terminal: add --yes to run without a prompt."
@@ -469,6 +476,8 @@ class Cli:
         if answer not in {"y", "yes"}:
             msg = "Cancelled; nothing changed."
             raise ConfirmationRequiredError(msg)
+        if notice and not self._service.accept_notice():
+            self._say(messages.NOTICE_NOT_SAVED, error=True)
         if not self._service.acknowledge(proposal.risks):
             self._say(messages.RISK_NOT_SAVED, error=True)
 

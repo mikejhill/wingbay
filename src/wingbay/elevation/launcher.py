@@ -163,7 +163,7 @@ class BrokerLauncher:
             msg = f"Broker speaks protocol {hello.protocol}, expected {PROTOCOL_VERSION}"
             raise BrokerError(msg)
         if hello.sha256 != self._installation.expected_sha256:
-            msg = "Broker script hash does not match this version of WinGBay"
+            msg = "Broker script hash does not match this version of Wingbay"
             raise BrokerError(msg)
 
     def _freeze(self, channel: PipeChannel, entries: Sequence[PlanEntry]) -> frozenset[int]:

@@ -9,7 +9,7 @@ review:
 
 # Architecture
 
-WinGBay is a ports-and-adapters Python app with a pure core, two interfaces (CLI and TUI), and two PowerShell child processes: an unelevated bridge for reading WinGet and running user-route items, and an optional elevated broker for administrator items. Dependencies point inward, and import-linter enforces it.
+Wingbay is a ports-and-adapters Python app with a pure core, two interfaces (CLI and TUI), and two PowerShell child processes: an unelevated bridge for reading WinGet and running user-route items, and an optional elevated broker for administrator items. Dependencies point inward, and import-linter enforces it.
 
 ## Layers
 
@@ -104,7 +104,7 @@ The broker never listens. The app creates the pipe, launches the broker with the
 
 ```mermaid
 sequenceDiagram
-    participant App as WinGBay app
+    participant App as Wingbay app
     participant Broker as Broker (elevated)
     participant Winget as winget.exe
     App->>App: Create per-run pipe, user and SYSTEM only

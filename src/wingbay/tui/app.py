@@ -52,7 +52,7 @@ class WingbayApp(App[int]):
     """Keyboard-driven bulk WinGet manager."""
 
     CSS_PATH = "app.tcss"
-    TITLE = "WinGBay"
+    TITLE = "Wingbay"
     ENABLE_COMMAND_PALETTE = False
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("question_mark", "help", "Help"),
@@ -217,7 +217,7 @@ class WingbayApp(App[int]):
         """Start on ``kind`` from now on."""
         if self._save("ui", "default_type", kind.value):
             self.preferences.default_type = kind.value
-            say(self, f"WinGBay now starts on {kind.label}.")
+            say(self, f"Wingbay now starts on {kind.label}.")
 
     def action_settings(self) -> None:
         """Open the Settings page."""

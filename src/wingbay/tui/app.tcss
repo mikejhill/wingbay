@@ -1,4 +1,4 @@
-/* WinGBay layout. Colors come from the active theme's variables only, and themes
+/* Wingbay layout. Colors come from the active theme's variables only, and themes
    change colors only: every rule that sets a border, padding, margin, height, or
    dock applies to all three themes, so each widget sits in the same place in each. */
 
@@ -233,13 +233,17 @@ BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog, RiskDialog
     border: none;
 }
 
-#help-types-title, #help-legend-title, #help-pins-title {
+#help-types-title, #help-legend-title, #help-pins-title, #help-about-title {
     text-style: bold;
     padding-top: 1;
 }
 
 #help-order {
     padding-top: 1;
+}
+
+#help-about {
+    color: $text-muted;
 }
 
 #help-hint, #details-hint {

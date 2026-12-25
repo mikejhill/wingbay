@@ -12,7 +12,7 @@ The project is maintained on a best-effort basis, with no guaranteed response ti
 
 ## Supported Versions
 
-WinGBay is in alpha. Only the latest release receives security fixes.
+Wingbay is in alpha. Only the latest release receives security fixes.
 
 | Version | Supported |
 | --- | --- |
@@ -23,7 +23,7 @@ WinGBay is in alpha. Only the latest release receives security fixes.
 
 In scope:
 
-- **The elevated broker** (`src/wingbay/resources/broker.ps1`, installed to `%ProgramFiles%\WinGBay\`): anything that makes it run a command other than the frozen `winget install | upgrade | uninstall --exact --id` items, run an item twice, accept a plan from a process other than its WinGBay parent, use a source outside the allowlist, or keep running after its run.
+- **The elevated broker** (`src/wingbay/resources/broker.ps1`, installed to `%ProgramFiles%\WinGBay\`): anything that makes it run a command other than the frozen `winget install | upgrade | uninstall --exact --id` items, run an item twice, accept a plan from a process other than its Wingbay parent, use a source outside the allowlist, or keep running after its run.
 - **The per-run named pipe** between the app and the broker: connection by another process, user, session, or remote client; message parsing; plan validation in `src/wingbay/elevation/protocol.py`.
 - **Broker installation and launch** (`src/wingbay/elevation/`): hash pinning, the install location and its ACL, and how `powershell.exe` and `winget.exe` are resolved.
 - **The bridge** (`src/wingbay/resources/bridge.ps1` and `src/wingbay/backend/bridge.py`): injection through package ids, names, versions, or catalog text, and terminal escape sequences that reach the display.

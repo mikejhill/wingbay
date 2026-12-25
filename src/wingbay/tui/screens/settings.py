@@ -1,4 +1,4 @@
-"""Settings: preferences, the warnings already accepted, the broker, and WinGBay's files."""
+"""Settings: preferences, the warnings already accepted, the broker, and Wingbay's files."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ BROKER_STATUS: Final = {
     BrokerState.UNSUPPORTED: "Unavailable",
 }
 NOW: Final = "Applies now."
-NEXT_START: Final = "Applies the next time WinGBay starts."
+NEXT_START: Final = "Applies the next time Wingbay starts."
 
 
 @dataclass(slots=True)
@@ -53,7 +53,7 @@ class Preferences:
     history_keep: int = 0
     logs_keep: int = DEFAULT_LOGS_KEEP
     sources: tuple[str, ...] = ("winget",)
-    # WinGBay's files and folders, by what they are.
+    # Wingbay's files and folders, by what they are.
     files: tuple[tuple[str, Path], ...] = field(default_factory=tuple[tuple[str, Path], ...])
 
     @classmethod

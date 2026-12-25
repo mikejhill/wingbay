@@ -1,4 +1,4 @@
-# Contributing to WinGBay
+# Contributing to Wingbay
 
 Changes reach `main` only through pull requests. Every pull request passes `uv run poe check` and the CI checks before it merges.
 

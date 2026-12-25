@@ -1,6 +1,6 @@
 # Rulesets
 
-These are the repository rulesets WinGBay is meant to run with. GitHub enforces rulesets on a private repository only with GitHub Pro or above, so they are kept here until the repository is public or on a paid plan. Until then, `main` changes only through pull requests by convention, and every pull request waits for green checks before it is merged.
+These are the repository rulesets Wingbay is meant to run with. GitHub enforces rulesets on a private repository only with GitHub Pro or above, so they are kept here until the repository is public or on a paid plan. Until then, `main` changes only through pull requests by convention, and every pull request waits for green checks before it is merged.
 
 - [main.json](main.json): pull requests only, squash merge, linear history, no force pushes or deletion, and the required checks `CI passed`, `PR title`, and `mutation-floor`.
 - [tags.json](tags.json): release tags (`v*`) cannot be moved or deleted.

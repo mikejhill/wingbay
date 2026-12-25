@@ -10,7 +10,7 @@ from textual.containers import VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
-from wingbay import labels
+from wingbay import labels, messages
 from wingbay.core.pins import PinKind
 
 KEYS: Final[dict[str, list[tuple[str, str]]]] = {
@@ -35,13 +35,13 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("s", "Start on the current type from now on"),
         ("Escape", "Leave the filter box; on the list, clear the filter"),
         ("c", "Copy the highlighted row's WinGet command"),
-        ("h", "History of every change WinGBay made"),
+        ("h", "History of every change Wingbay made"),
         ("F5", "Refresh the package list"),
     ],
     "ReviewScreen": [
         ("Enter", "Run every step in order"),
         ("u / a", "Run the highlighted step as user or as admin"),
-        ("d", "Back to the route WinGBay picked"),
+        ("d", "Back to the route Wingbay picked"),
         ("c", "Copy the highlighted step's WinGet command"),
         ("Escape", "Back to the list; the queue is kept"),
     ],
@@ -107,7 +107,7 @@ PIN_KINDS: Final = [(kind.label, kind.meaning) for kind in PinKind]
 RUN_ORDER_NOTE: Final = "Queued steps run as unpins, uninstalls, installs, upgrades, then pins."
 GLOBAL: Final = [
     ("?", "This help"),
-    ("t", "Switch theme: dark, light, black; WinGBay remembers it"),
+    ("t", "Switch theme: dark, light, black; Wingbay remembers it"),
     ("q", "Quit"),
     ("Escape", "Close a problem popup first; then its usual job"),
     ("Ctrl+C twice", "Quit from anywhere, even during a run"),
@@ -154,6 +154,9 @@ class HelpScreen(ModalScreen[None]):
                 kinds.can_focus = False
                 yield kinds
                 yield Static(RUN_ORDER_NOTE, id="help-order")
+                yield Static(labels.HELP_ABOUT, id="help-about-title")
+                about = "\n".join([messages.NAME_ORIGIN, *messages.NOTICE_LINES])
+                yield Static(about, id="help-about", markup=False)
             yield Static("Up and Down scroll; Escape closes this help.", id="help-hint")
 
     def on_mount(self) -> None:

@@ -22,7 +22,7 @@ class HistoryFile:
     """HistoryStore adapter: one JSON object per line, appended, oldest first.
 
     ``keep`` caps the number of entries; 0 keeps every one. The file is plain
-    text that the user may read, copy, or delete; WinGBay only adds to it, and
+    text that the user may read, copy, or delete; Wingbay only adds to it, and
     trims it from the front when it passes the cap.
     """
 

@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-WinGBay catalog bridge: answers JSON-lines requests on stdin with the WinGet COM API.
+Wingbay catalog bridge: answers JSON-lines requests on stdin with the WinGet COM API.
 
 .DESCRIPTION
-Runs unelevated in Windows PowerShell 5.1 for the life of a WinGBay session.
+Runs unelevated in Windows PowerShell 5.1 for the life of a Wingbay session.
 It imports Microsoft.WinGet.Client, reads installed and available packages,
 reads installer elevation facts through the internal COM objects the module
 wraps, and runs user-route installs, upgrades, and uninstalls through the
@@ -22,7 +22,7 @@ under the PowerShell 7 and Windows PowerShell module roots is used.
 
 .EXAMPLE
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File bridge.ps1
-Started by WinGBay; type {"id":1,"op":"hello"} to try it by hand.
+Started by Wingbay; type {"id":1,"op":"hello"} to try it by hand.
 
 .NOTES
 Windows PowerShell 5.1 is required: the module's COM activation does not
@@ -330,7 +330,7 @@ class WinGetSession {
     Return what a package is, from its catalog manifest.
     #>
     [System.Collections.IDictionary] Details([string]$id) {
-        $row = [ordered]@{ description = $null; publisher = $null; homepage = $null; license = $null }
+        $row = [ordered]@{ description = $null; publisher = $null; homepage = $null; license = $null; licenseUrl = $null }
         $com = $this.Known($id)
         if ($null -eq $com -or $null -eq $com.DefaultInstallVersion) { return $row }
         $metadata = $com.DefaultInstallVersion.GetCatalogPackageMetadata()
@@ -341,6 +341,7 @@ class WinGetSession {
         $row.publisher = ConvertTo-BridgeText $metadata.Publisher
         $row.homepage = ConvertTo-BridgeText $metadata.PackageUrl
         $row.license = ConvertTo-BridgeText $metadata.License
+        $row.licenseUrl = ConvertTo-BridgeText $metadata.LicenseUrl
         return $row
     }
 

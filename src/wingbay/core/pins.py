@@ -92,8 +92,8 @@ class PinRules:
             PinError: If either is unsafe.
         """
         if not ID_PATTERN.match(package_id):
-            msg = f"'{package_id}' is not a package id WinGBay can pin"
+            msg = f"'{package_id}' is not a package id Wingbay can pin"
             raise PinError(msg)
         if source is not None and not SOURCE_PATTERN.match(source):
-            msg = f"'{source}' is not a source name WinGBay can pass on"
+            msg = f"'{source}' is not a source name Wingbay can pass on"
             raise PinError(msg)

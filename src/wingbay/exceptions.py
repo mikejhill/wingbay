@@ -1,4 +1,4 @@
-"""Exception hierarchy for WinGBay."""
+"""Exception hierarchy for Wingbay."""
 
 from __future__ import annotations
 

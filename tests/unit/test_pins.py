@@ -127,7 +127,7 @@ def test_a_missing_store_means_no_pins(tmp_path: Path) -> None:
 def test_an_unknown_store_layout_is_refused(tmp_path: Path) -> None:
     path = pin_store(tmp_path / "pinning.db", [], major="2")
 
-    with pytest.raises(PinError, match="layout WinGBay does not know"):
+    with pytest.raises(PinError, match="layout Wingbay does not know"):
         PinDatabase(path).read()
 
 
