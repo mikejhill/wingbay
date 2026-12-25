@@ -56,9 +56,13 @@ RUN_LOG: Final = "Run Log"
 
 # Dialogs.
 PIN_TITLE: Final = "Pin {packages}"
+CHANGE_PIN_TITLE: Final = "Unpin or Change the Pin: {packages}"
+UNPIN: Final = "Unpin"
+CURRENT: Final = "(Current)"
 UNINSTALL_TITLE: Final = "Uninstall {packages}?"
 CANCEL: Final = "Cancel"
 QUEUE_PIN: Final = "Queue Pin"
+QUEUE_UNPIN: Final = "Queue Unpin"
 KEEP_PACKAGES: Final = "No, Keep Them"
 CONFIRM_UNINSTALL: Final = "Yes, Uninstall (y)"
 BROKER_TITLE: Final = "Broker Unavailable"

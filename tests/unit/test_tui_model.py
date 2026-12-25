@@ -76,6 +76,7 @@ def test_text_filter_matches_name_or_id_ignoring_case() -> None:
 
 def test_search_results_join_after_installed_rows_without_duplicates() -> None:
     state = grid(WIDGET)
+    state.type = TypeFilter.ALL
     state.query = "o"
     state.start_search("o")
     assert state.search is Load.LOADING
@@ -83,18 +84,18 @@ def test_search_results_join_after_installed_rows_without_duplicates() -> None:
     assert state.replace_found("o", [package("Contoso.Widget", installed=None), FOUND])
 
     assert [p.id for p in state.rows()] == [WIDGET.id, FOUND.id]
-    assert state.counts()[TypeFilter.AVAILABLE] == 1
     assert state.counts()[TypeFilter.ALL] == 2, "All is installed plus new"
+    assert state.counts()[TypeFilter.AVAILABLE] == 0, "Available keeps its own text and search"
 
 
 def test_available_and_all_need_filter_text_but_always_show_the_queue() -> None:
     state = grid(WIDGET, GADGET)
+    state.type = TypeFilter.ALL
     state.query = "tool"
     state.replace_found("tool", [FOUND])
     state.queue_step(Step.INSTALL, [FOUND])
     state.queue_step(Step.UPGRADE, [WIDGET])
 
-    state.type = TypeFilter.ALL
     assert state.visible() == [WIDGET, FOUND], "a queued row shows though it does not match"
     state.query = ""
     state.clear_search()
@@ -124,6 +125,7 @@ def test_results_of_the_current_search_match_even_without_the_text() -> None:
 
 def test_stale_search_results_are_dropped() -> None:
     state = grid()
+    state.type = TypeFilter.ALL
     state.query = "newer"
 
     assert not state.replace_found("older", [FOUND])
@@ -135,6 +137,7 @@ def test_stale_search_results_are_dropped() -> None:
 
 def test_a_new_search_keeps_selected_results() -> None:
     state = grid()
+    state.type = TypeFilter.ALL
     state.query = "tool"
     state.replace_found("tool", [FOUND])
     state.selection.toggle(FOUND.id)
@@ -264,7 +267,7 @@ def test_a_stale_pin_only_takes_an_unpin() -> None:
         assert state.queue_step(step, [gone]).added == [], step
     assert state.queue_step(Step.UNPIN, [gone]).added == [gone]
     assert state.queue.unpins()[0].kind is PinKind.BLOCKING
-    assert "only an unpin (P) applies" in (Hints.of(gone, state.pin_of(gone)) or "")
+    assert "only an unpin (p) applies" in (Hints.of(gone, state.pin_of(gone)) or "")
 
 
 def test_install_needs_a_source() -> None:
@@ -290,7 +293,7 @@ def test_only_a_pinning_pin_allows_an_upgrade_without_an_unpin(
 
     assert (queued.added == []) is refused
     if refused:
-        assert queued.split.skipped[0].reason == f"{kind.label} pin; queue an unpin (P) first"
+        assert queued.split.skipped[0].reason == f"{kind.label} pin; queue an unpin (p) first"
         state.queue_step(Step.UNPIN, [PINNED])
         assert state.queue_step(Step.UPGRADE, [PINNED]).added == [PINNED], "unpin runs first"
 
@@ -335,6 +338,7 @@ def test_refresh_drops_queued_steps_that_no_longer_apply() -> None:
 
 def test_search_versions_fill_in_and_stale_ones_drop() -> None:
     state = grid()
+    state.type = TypeFilter.ALL
     state.query = "tool"
     bare = replace(FOUND, available_version=None)
     state.replace_found("tool", [bare])
@@ -385,3 +389,54 @@ def test_failed_load_keeps_its_message() -> None:
     state.failed("boom")
 
     assert (state.load, state.error) == (Load.FAILED, "boom")
+
+
+def test_each_type_keeps_its_own_filter_text_and_search() -> None:
+    state = grid(WIDGET)
+    state.type = TypeFilter.AVAILABLE
+    state.query = "tool"
+    assert state.replace_found("tool", [FOUND])
+
+    state.type = TypeFilter.ALL
+    assert state.query == "", "All starts with its own empty text"
+    assert state.visible() == [], "and shows nothing Available found"
+    state.type = TypeFilter.INSTALLED
+    assert state.visible() == [WIDGET], "Installed is not filtered by Available's text"
+    state.type = TypeFilter.AVAILABLE
+    assert state.visible() == [FOUND]
+
+
+def test_a_late_result_lands_on_the_type_that_searched() -> None:
+    state = grid()
+    state.type = TypeFilter.AVAILABLE
+    state.query = "tool"
+    state.start_search("tool")
+    state.type = TypeFilter.ALL
+
+    assert state.replace_found("tool", [FOUND], TypeFilter.AVAILABLE)
+
+    assert state.visible() == [], "All did not ask for it"
+    assert state.search_of(TypeFilter.AVAILABLE).search is Load.LOADED
+    assert state.search is Load.IDLE
+
+
+def test_rows_another_search_keeps_stay_in_view_and_in_the_queue() -> None:
+    state = grid()
+    state.type = TypeFilter.AVAILABLE
+    state.query = "tool"
+    state.replace_found("tool", [FOUND])
+    state.queue_step(Step.INSTALL, [FOUND])
+
+    state.type = TypeFilter.ALL
+    assert state.visible() == [FOUND], "a queued row shows on every type that includes it"
+    assert state.revalidate_queue() == []
+
+
+def test_pin_split_pins_only_the_unpinned_targets() -> None:
+    state = grid(WIDGET, PINNED)
+
+    split = state.pin_split([WIDGET, PINNED])
+
+    assert split.chosen == [WIDGET]
+    assert split.skipped[0].reason.startswith("already pinned")
+    assert state.pin_split([PINNED]).chosen == [PINNED], "all pinned: unpin or change"

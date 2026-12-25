@@ -26,6 +26,9 @@ LOCAL_SOURCE: Final = "Local"
 # Names listed per reason in a skip note before the rest are counted.
 NOTE_NAMES: Final = 3
 
+# Why p skips a pinned row among unpinned ones.
+ALREADY_PINNED: Final = "already pinned; p on pinned rows alone unpins"
+
 # Shown in the Available column while a search row's version loads.
 VERSION_PENDING: Final = "…"
 
@@ -107,11 +110,11 @@ class Hints:
 
     UNKNOWN_VERSION: Final = "Unknown installed version: a skips it; A and Space select it."
     PIN: Final = {
-        PinKind.PINNING: "Pinned (Pinning): a skips it; u still upgrades it.",
-        PinKind.BLOCKING: "Pinned (Blocking): a skips it; unpin it (P) to upgrade.",
-        PinKind.GATING: "Pinned (Gating {range}): a skips it; unpin it (P) to go past the range.",
+        PinKind.PINNING: "Pinned (Pinning): a skips it; u still upgrades it; p unpins it.",
+        PinKind.BLOCKING: "Pinned (Blocking): a skips it; p unpins it to upgrade, or changes it.",
+        PinKind.GATING: "Pinned (Gating {range}): a skips it; p unpins it to go past the range.",
     }
-    STALE_PIN: Final = "Pinned but not installed: only an unpin (P) applies."
+    STALE_PIN: Final = "Pinned but not installed: only an unpin (p) applies."
 
     @classmethod
     def of(cls, package: Package, pin: Pin | None) -> str | None:
@@ -226,31 +229,50 @@ class Queued:
 
 
 @dataclass(slots=True)
-class GridState:
-    """Rows, filters, selection, and loading state for the package grid."""
+class SearchState:
+    """One Type filter's search of the sources: its results, text, state, and error."""
 
-    installed: list[Package] = field(default_factory=list[Package])
-    # Search results that are not installed, plus selected results of earlier searches.
+    # Results that are not installed, plus kept results of earlier searches.
     found: list[Package] = field(default_factory=list[Package])
-    pins: list[Pin] = field(default_factory=list[Pin])
-    type: TypeFilter = TypeFilter.INSTALLED
-    query: str = ""
-    selection: Selection = field(default_factory=Selection)
-    load: Load = Load.IDLE
-    error: str = ""
-    # The search behind ``found``: its text, its state, and its error.
     search_query: str = ""
     search: Load = Load.IDLE
     search_error: str = ""
+    # Ids the latest finished search returned, case-folded, and its text.
+    latest: set[str] = field(default_factory=set[str])
+    latest_query: str = ""
+    # How many packages the latest search returned, installed ones included.
+    matched: int = 0
+    # Why the slower network sources could not be searched, if they could not.
+    remote_error: str = ""
+
+
+@dataclass(slots=True)
+class GridState:
+    """Rows, filters, selection, and loading state for the package grid.
+
+    Each Type filter keeps its own filter text, and Available and All each keep
+    their own search, so nothing typed or found on one shows on another. The
+    queue and the selection are shared.
+    """
+
+    installed: list[Package] = field(default_factory=list[Package])
+    pins: list[Pin] = field(default_factory=list[Pin])
+    type: TypeFilter = TypeFilter.INSTALLED
+    # The filter text of each Type filter.
+    queries: dict[TypeFilter, str] = field(default_factory=lambda: dict.fromkeys(TypeFilter, ""))
+    # The searches of the Type filters that search the sources.
+    searches: dict[TypeFilter, SearchState] = field(
+        default_factory=lambda: {kind: SearchState() for kind in TypeFilter if kind.searches}
+    )
+    selection: Selection = field(default_factory=Selection)
+    load: Load = Load.IDLE
+    error: str = ""
     pins_load: Load = Load.LOADING
     pin_error: str | None = None
     # Whether each action needs admin rights, read in the background.
     privileges: dict[tuple[Action, str], Privilege] = field(
         default_factory=dict[tuple[Action, str], Privilege]
     )
-    # Ids the latest finished search returned, case-folded, and its text.
-    latest: set[str] = field(default_factory=set[str])
-    latest_query: str = ""
     # Changes queued across packages, run together from Review.
     queue: ActionQueue = field(default_factory=ActionQueue)
     # Rows dequeued under Available or All, which stay listed until the user moves on.
@@ -288,54 +310,126 @@ class GridState:
         self.pins_load = Load.LOADED if error is None else Load.FAILED
         self._retain()
 
-    def start_search(self, query: str) -> None:
+    # The current Type filter's text and search
+
+    @property
+    def query(self) -> str:
+        """The current Type filter's text."""
+        return self.queries[self.type]
+
+    @query.setter
+    def query(self, value: str) -> None:
+        self.queries[self.type] = value
+
+    def search_of(self, kind: TypeFilter | None = None) -> SearchState:
+        """The search of ``kind`` (default: the current filter); idle for local filters."""
+        return self.searches.get(kind or self.type) or SearchState()
+
+    @property
+    def found(self) -> list[Package]:
+        """The current filter's search results, plus rows any search keeps."""
+        return self._found(self.type)
+
+    @property
+    def search(self) -> Load:
+        """Where the current filter's search is."""
+        return self.search_of().search
+
+    @property
+    def search_query(self) -> str:
+        """The text of the current filter's search."""
+        return self.search_of().search_query
+
+    @property
+    def search_error(self) -> str:
+        """Why the current filter's search failed."""
+        return self.search_of().search_error
+
+    @property
+    def latest_query(self) -> str:
+        """The text of the current filter's latest finished search."""
+        return self.search_of().latest_query
+
+    def _wanted(self, kind: TypeFilter, query: str) -> SearchState | None:
+        """``kind``'s search, when its filter text is still ``query``; else None."""
+        search = self.searches.get(kind)
+        if search is None or query.strip() != self.queries[kind].strip():
+            return None
+        return search
+
+    def start_search(self, query: str, kind: TypeFilter | None = None) -> None:
         """Mark a search for ``query`` as on its way."""
-        self.search_query = query.strip()
-        self.search = Load.LOADING
-        self.search_error = ""
+        search = self.searches.get(kind or self.type)
+        if search is None:
+            return
+        search.search_query = query.strip()
+        search.search = Load.LOADING
+        search.search_error = ""
+        search.remote_error = ""
 
-    def replace_found(self, query: str, packages: Iterable[Package]) -> bool:
-        """Show the results of a search for ``query``; False when it is no longer wanted.
+    def replace_found(
+        self, query: str, packages: Iterable[Package], kind: TypeFilter | None = None
+    ) -> bool:
+        """Show the results of ``kind``'s search for ``query``; False when no longer wanted.
 
-        Selected rows from earlier searches stay, so a selection survives a new search.
+        Kept rows from earlier searches stay, so a selection survives a new search.
         """
-        if query.strip() != self.query.strip():
+        search = self._wanted(kind or self.type, query)
+        if search is None:
             return False
+        every = list(packages)
         installed = self._installed_ids()
-        fresh = [p for p in packages if p.id.casefold() not in installed]
+        fresh = [p for p in every if p.id.casefold() not in installed]
         latest = {p.id.casefold() for p in fresh}
-        kept = [p for p in self.found if self._kept(p) and p.id.casefold() not in latest]
-        self.found = fresh + kept
-        self.latest = latest
-        self.latest_query = query.strip()
-        self.search_query = query.strip()
-        self.search = Load.LOADED
-        self.search_error = ""
+        kept = [p for p in search.found if self._kept(p) and p.id.casefold() not in latest]
+        search.found = fresh + kept
+        search.latest = latest
+        search.latest_query = query.strip()
+        search.search_query = query.strip()
+        search.search = Load.LOADED
+        search.search_error = ""
+        search.matched = len(every)
         return True
 
-    def add_found(self, query: str, packages: Iterable[Package]) -> list[Package]:
-        """Append more results of the current search (a slower source); return the new rows.
+    def add_found(
+        self, query: str, packages: Iterable[Package], kind: TypeFilter | None = None
+    ) -> list[Package]:
+        """Append more results of ``kind``'s search (a slower source); return the new rows.
 
-        Nothing is added when the filter has moved on from ``query``.
+        Nothing is added when that filter has moved on from ``query``.
         """
-        if query.strip() != self.latest_query or query.strip() != self.query.strip():
+        search = self._wanted(kind or self.type, query)
+        if search is None or query.strip() != search.latest_query:
             return []
-        known = self._installed_ids() | {p.id.casefold() for p in self.found}
-        fresh = [p for p in packages if p.id.casefold() not in known]
-        self.found = [*self.found, *fresh]
-        self.latest |= {p.id.casefold() for p in fresh}
+        every = list(packages)
+        known = self._installed_ids() | {p.id.casefold() for p in search.found}
+        fresh = [p for p in every if p.id.casefold() not in known]
+        search.found = [*search.found, *fresh]
+        search.latest |= {p.id.casefold() for p in fresh}
+        search.matched += len(every)
         return fresh
 
-    def fill_versions(self, query: str, versions: dict[str, str]) -> list[Package]:
-        """Fill the Available version of search rows; return the rows that changed.
+    def remote_failed(self, query: str, message: str, kind: TypeFilter | None = None) -> bool:
+        """Record why the network sources could not be searched for ``query``."""
+        search = self._wanted(kind or self.type, query)
+        if search is None:
+            return False
+        search.remote_error = message
+        return True
+
+    def fill_versions(
+        self, query: str, versions: dict[str, str], kind: TypeFilter | None = None
+    ) -> list[Package]:
+        """Fill the Available version of ``kind``'s search rows; return the rows that changed.
 
         Late versions for a search the filter has moved on from are dropped.
         """
-        if query.strip() != self.latest_query:
+        search = self.searches.get(kind or self.type)
+        if search is None or query.strip() != search.latest_query:
             return []
         changed: list[Package] = []
         filled: list[Package] = []
-        for package in self.found:
+        for package in search.found:
             version = versions.get(package.id)
             self.versions_pending.discard(package.id)
             if version is not None and package.available_version is None:
@@ -344,30 +438,40 @@ class GridState:
                 filled.append(fresh)
             else:
                 filled.append(package)
-        self.found = filled
+        search.found = filled
         return changed
 
-    def search_failed(self, query: str, message: str) -> bool:
+    def search_failed(self, query: str, message: str, kind: TypeFilter | None = None) -> bool:
         """Record a failed search for ``query``; False when it is no longer wanted."""
-        if query.strip() != self.query.strip():
+        search = self._wanted(kind or self.type, query)
+        if search is None:
             return False
-        self.search = Load.FAILED
-        self.search_error = message
+        search.search = Load.FAILED
+        search.search_error = message
         return True
 
-    def clear_search(self) -> None:
-        """Forget the search, keeping only selected results."""
-        self.found = [p for p in self.found if self._kept(p)]
-        self.latest = set()
-        self.latest_query = ""
-        self.search_query = ""
-        self.search = Load.IDLE
-        self.search_error = ""
+    def clear_search(self, kind: TypeFilter | None = None) -> None:
+        """Forget ``kind``'s search, keeping only the rows it keeps."""
+        search = self.searches.get(kind or self.type)
+        if search is None:
+            return
+        search.found = [p for p in search.found if self._kept(p)]
+        search.latest = set()
+        search.latest_query = ""
+        search.search_query = ""
+        search.search = Load.IDLE
+        search.search_error = ""
+        search.remote_error = ""
+        search.matched = 0
 
     # Rows
 
-    def rows(self) -> list[Package]:
-        """Every row: installed packages, pins without one, then search results."""
+    def rows(self, kind: TypeFilter | None = None) -> list[Package]:
+        """Every row ``kind`` (default: the current filter) can show.
+
+        Installed packages, pins without one, then ``kind``'s search results and
+        the rows any search keeps (selected, queued, or just dequeued).
+        """
         installed = self._installed_ids()
         orphans = [
             Package(pin.package_id, pin.package_id, source=pin.source, pinned=True)
@@ -375,17 +479,43 @@ class GridState:
             if pin.package_id.casefold() not in installed
         ]
         known = installed | {p.id.casefold() for p in orphans}
-        found = [p for p in self.found if p.id.casefold() not in known]
+        found = [p for p in self._found(kind or self.type) if p.id.casefold() not in known]
         return [*self.installed, *orphans, *found]
+
+    def every_row(self) -> list[Package]:
+        """Rows of every filter: installed, pins without one, and every search's results."""
+        seen: set[str] = set()
+        rows: list[Package] = []
+        for kind in TypeFilter:
+            for package in self.rows(kind):
+                if package.id not in seen:
+                    seen.add(package.id)
+                    rows.append(package)
+        return rows
+
+    def _found(self, kind: TypeFilter) -> list[Package]:
+        """``kind``'s search results, then the rows other searches keep."""
+        own = self.searches[kind].found if kind in self.searches else []
+        ids = {p.id for p in own}
+        rows = list(own)
+        for other, search in self.searches.items():
+            if other is kind:
+                continue
+            for package in search.found:
+                if package.id not in ids and self._kept(package):
+                    ids.add(package.id)
+                    rows.append(package)
+        return rows
 
     def visible(self) -> list[Package]:
         """Rows the Type filter and the text filter show, in row order."""
         return [p for p in self.rows() if self._shows(self.type, p)]
 
     def counts(self) -> dict[TypeFilter, int]:
-        """How many rows each Type filter shows with the current text filter."""
-        rows = self.rows()
-        return {kind: sum(1 for p in rows if self._shows(kind, p)) for kind in TypeFilter}
+        """How many rows each Type filter shows with its own filter text."""
+        return {
+            kind: sum(1 for p in self.rows(kind) if self._shows(kind, p)) for kind in TypeFilter
+        }
 
     @property
     def needs_text(self) -> bool:
@@ -395,27 +525,32 @@ class GridState:
     def _shows(self, kind: TypeFilter, package: Package) -> bool:
         """Whether ``kind`` lists ``package``.
 
-        Available and All list what matches the filter text, so nothing without text,
+        Available and All list what matches their filter text, so nothing without text,
         plus every queued row they include, so the queue is always in view there.
         A row just dequeued stays until the user moves on, so it can be queued again.
         """
         if not kind.includes(package):
             return False
         if not kind.searches:
-            return self._matches(package)
+            return self._matches(kind, package)
         kept = package.id in self.queue or package.id in self.dequeued
-        return kept or (bool(self.query.strip()) and self._matches(package))
+        return kept or (bool(self.queries[kind].strip()) and self._matches(kind, package))
 
-    def _matches(self, package: Package) -> bool:
-        """Whether ``package`` matches the text filter.
+    def _matches(self, kind: TypeFilter, package: Package) -> bool:
+        """Whether ``package`` matches ``kind``'s filter text.
 
-        Results of the search for the current text always match: WinGet also
-        matches monikers and tags, which the grid cannot see.
+        Results of the search for that text always match: WinGet also matches
+        monikers and tags, which the grid cannot see.
         """
-        needle = self.query.strip().casefold()
+        needle = self.queries[kind].strip().casefold()
         if not needle:
             return True
-        if needle == self.latest_query.casefold() and package.id.casefold() in self.latest:
+        search = self.searches.get(kind)
+        if (
+            search is not None
+            and needle == search.latest_query.casefold()
+            and package.id.casefold() in search.latest
+        ):
             return True
         return needle in package.name.casefold() or needle in package.id.casefold()
 
@@ -423,7 +558,7 @@ class GridState:
         return {p.id.casefold() for p in self.installed}
 
     def _retain(self) -> None:
-        self.selection.retain(p.id for p in self.rows())
+        self.selection.retain(p.id for p in self.every_row())
 
     def _kept(self, package: Package) -> bool:
         """Whether a search row outlives its search: it is selected, queued, or just dequeued."""
@@ -478,7 +613,7 @@ class GridState:
 
     def selected(self) -> list[Package]:
         """Selected rows, in row order."""
-        return self.selection.ordered(self.rows())
+        return self.selection.ordered(self.every_row())
 
     def targets(self, highlighted: Package | None) -> list[Package]:
         """Selected rows, or the highlighted one when none are selected."""
@@ -519,6 +654,18 @@ class GridState:
                 queued.replaced.append(package)
         return queued
 
+    def pin_split(self, packages: Sequence[Package]) -> Split:
+        """What ``p`` acts on: every target when all are pinned, else the unpinned ones.
+
+        All pinned, the dialog unpins them or changes their pin. Otherwise the
+        pinned ones are skipped, so one key never pins some rows and unpins others.
+        """
+        if all(p.pinned for p in packages):
+            return Split(chosen=list(packages))
+        split = self.eligible(Step.PIN, [p for p in packages if not p.pinned])
+        split.skipped.extend(Skip(p, ALREADY_PINNED) for p in packages if p.pinned)
+        return split
+
     def all_have(self, step: Step, packages: Sequence[Package]) -> bool:
         """True when every one of ``packages`` has ``step`` queued, so its key dequeues it."""
         return bool(packages) and all(step in self.queue.steps(p.id) for p in packages)
@@ -551,7 +698,7 @@ class GridState:
 
     def revalidate_queue(self) -> list[tuple[Package, Step]]:
         """Check the queue against fresh rows after a refresh; return the steps dropped."""
-        rows = {p.id: p for p in self.rows()}
+        rows = {p.id: p for p in self.every_row()}
         return self.queue.revalidate(rows.get, self.pin_of)
 
     def summary(self) -> str:

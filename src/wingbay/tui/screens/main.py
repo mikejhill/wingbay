@@ -100,8 +100,25 @@ PLACEHOLDERS: Final = {
     TypeFilter.ALL: messages.FILTER_ALL,
 }
 SEARCHING: Final = "Searching the sources…"
+SEARCHING_FOR: Final = "Searching the sources for “{query}”…"
+# What each filter says when its text matches nothing.
+NO_MATCH: Final = {
+    TypeFilter.INSTALLED: "No installed package matches “{query}”.",
+    TypeFilter.UPGRADES: "No update matches “{query}”.",
+    TypeFilter.PINNED: "No pin matches “{query}”.",
+}
+CLEAR_HINT: Final = "Escape on the list clears the filter."
+NOTHING_FOUND: Final = {
+    TypeFilter.AVAILABLE: "No package in the sources matches “{query}”.",
+    TypeFilter.ALL: "No package matches “{query}”, installed or in the sources.",
+}
+ALL_INSTALLED: Final = (
+    "Every package in the sources that matches “{query}” is installed already; "
+    "All (5) lists installed packages too."
+)
+REMOTE_FAILED: Final = "The network sources could not be searched: {reason}."
 NOTHING_QUEUED_NOTE: Final = (
-    "Nothing is queued. Queue with u (upgrade), i (install), r (uninstall), p (pin), or P (unpin)."
+    "Nothing is queued. Queue with u (upgrade), i (install), r (uninstall), or p (pin or unpin)."
 )
 # The keys that queue each step, for notes.
 STEP_KEYS: Final = {
@@ -109,7 +126,7 @@ STEP_KEYS: Final = {
     Step.INSTALL: "i",
     Step.UNINSTALL: "r",
     Step.PIN: "p",
-    Step.UNPIN: "P",
+    Step.UNPIN: "p",
 }
 
 
@@ -124,8 +141,7 @@ class MainScreen(Screen[None]):
         Binding("u", "queue('upgrade')", "Upgrade"),
         Binding("i", "queue('install')", "Install"),
         Binding("r", "queue('uninstall')", "Uninstall"),
-        Binding("p", "pin", "Pin"),
-        Binding("P", "queue('unpin')", "Unpin"),
+        Binding("p", "pin", "Pin or Unpin"),
         Binding("x,backspace", "dequeue", "Dequeue", key_display="x"),
         Binding("enter", "review", "Review", show=False),
         Binding("slash", "focus_filter", "Filter"),
@@ -158,7 +174,10 @@ class MainScreen(Screen[None]):
         # The Queue cell each shown row shows.
         self._queue_cells: dict[str, str] = {}
         self._search_timer: Timer | None = None
-        self._running_search: str | None = None
+        # The search running for each Type filter that searches, by its text.
+        self._searches_running: dict[TypeFilter, str] = {}
+        # The row each Type filter's cursor was on when the user left it.
+        self._cursors: dict[TypeFilter, str] = {}
         self.detail_delay = DETAIL_DELAY
         self._detail_timer: Timer | None = None
         # True while the cursor sits where a rebuild left it, not where the user put it.
@@ -311,15 +330,22 @@ class MainScreen(Screen[None]):
         self.wingbay.save_default_type(self.state.type)
 
     def action_pin(self) -> None:
-        """Queue a pin for the selection after choosing its kind, or dequeue it when all have it."""
+        """Pin or unpin: ``p`` pins unpinned rows and offers to unpin pinned ones.
+
+        When every target is pinned, the dialog starts on Unpin and also offers the
+        kinds, to change the pin. When some are not, only those are pinned. Pressing
+        it again when every target has the step queued dequeues it.
+        """
         targets = self._targets()
         if not targets:
-            say(self.app, "Highlight or select packages to queue a pin.", warning=True)
+            say(self.app, "Highlight or select packages to pin or unpin.", warning=True)
             return
-        if self.state.all_have(Step.PIN, targets):
-            self._queued(self.state.queue_step(Step.PIN, targets))
-            return
-        split = self.state.eligible(Step.PIN, targets)
+        for step in (Step.PIN, Step.UNPIN):
+            if self.state.all_have(step, targets):
+                self._queued(self.state.queue_step(step, targets))
+                return
+        pinned = all(p.pinned for p in targets)
+        split = self.state.pin_split(targets)
         if not split.chosen:
             say(self.app, split.note("pin"), warning=True)
             return
@@ -335,6 +361,7 @@ class MainScreen(Screen[None]):
                 current=current,
                 version=version,
                 note=split.note("pin"),
+                pinned=pinned,
             ),
             lambda choice: self._pin_chosen(packages, choice),
         )
@@ -370,7 +397,7 @@ class MainScreen(Screen[None]):
 
     @on(Input.Changed, "#filter")
     def _filter_changed(self, event: Input.Changed) -> None:
-        """Filter as the user types, and search the sources once typing pauses."""
+        """Filter as the user types; on Available and All, search once typing pauses."""
         self.state.query = event.value
         self.state.forget_dequeued()
         self._schedule_search(event.value)
@@ -378,14 +405,15 @@ class MainScreen(Screen[None]):
 
     @on(Input.Submitted, "#filter")
     def _filter_submitted(self, event: Input.Submitted) -> None:
-        """Search the sources now, and move to the grid."""
+        """Search the sources now (Available and All), and move to the grid."""
         text = event.value.strip()
+        kind = self.state.type
         if self._search_timer is not None:
             self._search_timer.stop()
             self._search_timer = None
         done = self.state.search is Load.LOADED and self.state.latest_query == text
-        if text and not done and self._running_search != text:
-            self._start_search(text)
+        if kind.searches and text and not done and self._searches_running.get(kind) != text:
+            self._start_search(kind, text)
         self._grid().focus()
 
     @on(FilterInput.Leave)
@@ -431,28 +459,31 @@ class MainScreen(Screen[None]):
             pins, pin_error = [], str(err)
         self._hand(self._loaded, packages, pins, pin_error)
 
-    def _search(self, query: str) -> None:
-        """Search the local sources, show their rows, then add the slower network sources."""
+    def _search(self, kind: TypeFilter, query: str) -> None:
+        """Search the local sources, show their rows, then add the slower network sources.
+
+        Results go to the Type filter that asked, whichever one shows by then.
+        """
         service = self.wingbay.service
         try:
             packages = service.search(query)
         except AppError as err:
-            self._hand(self._search_failed, query, str(err))
+            self._hand(self._search_failed, kind, query, str(err))
             return
-        self._hand(self._searched, query, packages)
+        self._hand(self._searched, kind, query, packages)
         if get_current_worker().is_cancelled:
             return
         try:
-            remote = service.search_remote(query)
+            remote, problem = service.search_remote(query), None
         except AppError as err:
             logger.info("Network sources unavailable for %r: %s", query, err)
-            remote = []
-        self._hand(self._searched_remote, query, remote)
+            remote, problem = [], str(err)
+        self._hand(self._searched_remote, kind, query, remote, problem)
 
-    def _versions(self, query: str, packages: list[Package]) -> None:
+    def _versions(self, kind: TypeFilter, query: str, packages: list[Package]) -> None:
         """Read the versions a search left out; the grid fills them in as they come."""
         found = self.wingbay.service.versions(packages)
-        self._hand(self._versions_loaded, query, found)
+        self._hand(self._versions_loaded, kind, query, found)
 
     def _details(self, package: Package) -> None:
         """Read what ``package`` is, for the package line and the details dialog."""
@@ -514,6 +545,9 @@ class MainScreen(Screen[None]):
     def _pin_chosen(self, packages: list[Package], choice: PinChoice | None) -> None:
         if choice is None:
             return
+        if choice.kind is None:
+            self._queued(self.state.queue_step(Step.UNPIN, packages))
+            return
         request = PinRequest(packages[0], choice.kind, choice.version)
         self._queued(self.state.queue_step(Step.PIN, packages, request))
 
@@ -536,28 +570,33 @@ class MainScreen(Screen[None]):
         self._error(error)
         self._show_status("Press F5 to try again.")
 
-    def _searched(self, query: str, packages: list[Package]) -> None:
-        if self.state.replace_found(query, packages):
-            self._running_search = query
-            self._show_rows(rebuild=True)
-            self._load_privileges(self.state.found, group="privileges-search")
-            self._load_versions(query, self.state.found)
-        elif self._running_search == query:
-            self._running_search = None
+    def _searched(self, kind: TypeFilter, query: str, packages: list[Package]) -> None:
+        if self.state.replace_found(query, packages, kind):
+            self._searches_running[kind] = query
+            found = self.state.search_of(kind).found
+            self._show_rows(rebuild=kind is self.state.type)
+            self._load_privileges(found, group=f"privileges-search-{kind}")
+            self._load_versions(kind, query, found)
+        elif self._searches_running.get(kind) == query:
+            del self._searches_running[kind]
 
-    def _searched_remote(self, query: str, packages: list[Package]) -> None:
+    def _searched_remote(
+        self, kind: TypeFilter, query: str, packages: list[Package], problem: str | None
+    ) -> None:
         """Add the network sources' rows to the search they belong to."""
-        if self._running_search == query:
-            self._running_search = None
-        fresh = self.state.add_found(query, packages)
+        if self._searches_running.get(kind) == query:
+            del self._searches_running[kind]
+        if problem is not None:
+            self.state.remote_failed(query, DisplayText.clean(problem, limit=200), kind)
+        fresh = self.state.add_found(query, packages, kind)
         if not self._showing:
             return
-        self._show_rows(rebuild=bool(fresh))
+        self._show_rows(rebuild=bool(fresh) and kind is self.state.type)
         if fresh:
-            self._load_privileges(fresh, group="privileges-remote")
-            self._load_versions(query, fresh)
+            self._load_privileges(fresh, group=f"privileges-remote-{kind}")
+            self._load_versions(kind, query, fresh)
 
-    def _load_versions(self, query: str, packages: list[Package]) -> None:
+    def _load_versions(self, kind: TypeFilter, query: str, packages: list[Package]) -> None:
         """Fill the Available column of search rows that came without a version."""
         missing = [p for p in packages if p.available_version is None]
         if not missing:
@@ -567,25 +606,27 @@ class MainScreen(Screen[None]):
             if package.id in self._shown:
                 self._grid().update_cell(package.id, "available", self.state.available(package))
         self.run_worker(
-            lambda: self._versions(query, missing), thread=True, group=f"versions-{query}"
+            lambda: self._versions(kind, query, missing),
+            thread=True,
+            group=f"versions-{kind}-{query}",
         )
 
-    def _versions_loaded(self, query: str, found: dict[str, str]) -> None:
-        changed = {p.id: p for p in self.state.fill_versions(query, found)}
+    def _versions_loaded(self, kind: TypeFilter, query: str, found: dict[str, str]) -> None:
+        changed = {p.id: p for p in self.state.fill_versions(query, found, kind)}
         if not self._showing:
             return
         table = self._grid()
-        for package in self.state.found:
+        for package in self.state.search_of(kind).found:
             if package.id in self._shown:
                 table.update_cell(package.id, "available", self.state.available(package))
         if changed:
             self._load_privileges(list(changed.values()), group="privileges-versions")
 
-    def _search_failed(self, query: str, message: str) -> None:
-        if self._running_search == query:
-            self._running_search = None
+    def _search_failed(self, kind: TypeFilter, query: str, message: str) -> None:
+        if self._searches_running.get(kind) == query:
+            del self._searches_running[kind]
         error = f"Search failed: {DisplayText.clean(message, limit=300)}"
-        if self.state.search_failed(query, error):
+        if self.state.search_failed(query, error, kind):
             self._show_rows()
             self._error(error)
 
@@ -654,7 +695,10 @@ class MainScreen(Screen[None]):
     # Search
 
     def _schedule_search(self, value: str) -> None:
-        """Search the sources for ``value`` once typing pauses; forget it when empty."""
+        """On Available and All, search for ``value`` once typing pauses; forget it when empty."""
+        kind = self.state.type
+        if not kind.searches:
+            return
         text = value.strip()
         if text and text == self.state.search_query and self.state.search is not Load.FAILED:
             return
@@ -662,21 +706,25 @@ class MainScreen(Screen[None]):
             self._search_timer.stop()
             self._search_timer = None
         if not text:
-            self.state.clear_search()
+            self.state.clear_search(kind)
             return
-        self.state.start_search(text)
-        self._search_timer = self.set_timer(self.search_delay, lambda: self._start_search(text))
+        self.state.start_search(text, kind)
+        self._search_timer = self.set_timer(
+            self.search_delay, lambda: self._start_search(kind, text)
+        )
 
-    def _start_search(self, text: str) -> None:
-        """Search the sources for ``text`` unless the filter has moved on."""
+    def _start_search(self, kind: TypeFilter, text: str) -> None:
+        """Search the sources for ``text`` unless ``kind``'s filter has moved on."""
         self._search_timer = None
-        if text != self.state.query.strip():
+        if text != self.state.queries[kind].strip():
             return
-        self.state.start_search(text)
-        self._running_search = text
+        self.state.start_search(text, kind)
+        self._searches_running[kind] = text
         self._render_empty()
         self._show_status()
-        self.run_worker(lambda: self._search(text), thread=True, exclusive=True, group="search")
+        self.run_worker(
+            lambda: self._search(kind, text), thread=True, exclusive=True, group=f"search-{kind}"
+        )
 
     # Rendering
 
@@ -685,13 +733,28 @@ class MainScreen(Screen[None]):
         return PLACEHOLDERS.get(self.state.type, messages.FILTER)
 
     def _set_type(self, kind: TypeFilter) -> None:
-        if kind is not self.state.type:
-            self.state.forget_dequeued()
+        """Show ``kind`` with its own filter text, search, and cursor row."""
+        if kind is self.state.type:
+            return
+        self.state.forget_dequeued()
+        if (current := self._highlighted()) is not None:
+            self._cursors[self.state.type] = current.id
+        if self._search_timer is not None:
+            # A pending search stays with the type it was typed on.
+            self._search_timer.stop()
+            self._search_timer = None
+            leaving = self.state.type
+            text = self.state.queries[leaving].strip()
+            if leaving.searches and text and self._searches_running.get(leaving) != text:
+                self._start_search(leaving, text)
         self.state.type = kind
-        self.query_one("#filter", Input).placeholder = self._placeholder()
-        self._show_rows()
+        box = self.query_one("#filter", Input)
+        box.placeholder = self._placeholder()
+        with box.prevent(Input.Changed):
+            box.value = self.state.query
+        self._show_rows(rebuild=True, cursor=self._cursors.get(kind))
 
-    def _show_rows(self, *, rebuild: bool = False) -> None:
+    def _show_rows(self, *, rebuild: bool = False, cursor: str | None = None) -> None:
         """Show the visible rows, keeping the cursor row when possible.
 
         When the same rows stay visible (a selection or queue change), only
@@ -714,6 +777,7 @@ class MainScreen(Screen[None]):
                     self._queue_cells[package.id] = queued
         else:
             current = self._highlighted()
+            wanted = cursor if cursor is not None else current.id if current is not None else None
             fresh = self._cursor_fresh
             table.clear()
             shown.clear()
@@ -723,8 +787,8 @@ class MainScreen(Screen[None]):
                 shown[package.id] = state.mark(package)
                 self._queue_cells[package.id] = state.queued(package)
             kept = False
-            if current is not None and current.id in shown:
-                table.move_cursor(row=table.get_row_index(current.id))
+            if wanted is not None and wanted in shown:
+                table.move_cursor(row=table.get_row_index(wanted))
                 kept = True
             self._cursor_fresh = fresh or not kept
         self._render_types()
@@ -759,7 +823,11 @@ class MainScreen(Screen[None]):
         """Every filter's key and name, with the row count of those in ``counted``."""
         parts: list[Content] = []
         for kind in TypeFilter:
-            idle = kind.searches and not counts[kind] and self.state.search is Load.IDLE
+            idle = (
+                kind.searches
+                and not counts[kind]
+                and self.state.search_of(kind).search is Load.IDLE
+            )
             text = (
                 labels.TYPE_ITEM.format(key=kind.key, label=kind.label)
                 if idle or self.state.load is not Load.LOADED or kind not in counted
@@ -783,23 +851,34 @@ class MainScreen(Screen[None]):
         if state.load in {Load.IDLE, Load.LOADING}:
             return LOADING[state.type]
         if query:
-            searching = f" {SEARCHING}" if self._searching else ""
-            return f"No packages match “{query}”.{searching}"
+            return f"{NO_MATCH[state.type].format(query=query)} {CLEAR_HINT}"
         return EMPTY[state.type]
 
     def _search_text(self, query: str) -> str:
-        """The Available and All empty text: a prompt, progress, an error, or no match."""
+        """The Available and All empty text: a prompt, progress, an error, or no match.
+
+        Each case reads differently: no text yet, still searching, a failed
+        search with its reason, nothing found (naming the text), or, on
+        Available, matches that are all installed.
+        """
         state = self.state
+        search = state.search_of()
         if not query:
             prompt = SEARCH_PROMPT[state.type]
             return f"{prompt} {ONLY_QUEUED}" if self._shown else prompt
-        if state.search is Load.FAILED:
-            return state.search_error
-        if state.search is not Load.LOADED or self._searching:
-            return SEARCHING
-        if state.type is TypeFilter.ALL:
-            return f"No packages match “{query}”, installed or available."
-        return f"Every package in the sources that matches “{query}” is installed."
+        if search.search is Load.FAILED:
+            return search.search_error
+        if search.search is not Load.LOADED:
+            return SEARCHING_FOR.format(query=query)
+        if state.type is TypeFilter.AVAILABLE and search.matched:
+            text = ALL_INSTALLED.format(query=query)
+        else:
+            text = NOTHING_FOUND[state.type].format(query=query)
+        if self._searching:
+            return f"{text} {SEARCHING}"
+        if search.remote_error:
+            return f"{text} {REMOTE_FAILED.format(reason=search.remote_error)}"
+        return text
 
     def _render_empty(self) -> None:
         """Show the text above the grid: why it has no rows, or that it needs filter text."""
@@ -837,7 +916,8 @@ class MainScreen(Screen[None]):
     @property
     def _searching(self) -> bool:
         """True while either phase of a search runs."""
-        return self.state.search is Load.LOADING or self._running_search is not None
+        kind = self.state.type
+        return self.state.search is Load.LOADING or kind in self._searches_running
 
     # Details
 
