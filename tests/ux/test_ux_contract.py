@@ -725,6 +725,34 @@ async def test_ux_16_the_log_follows_only_from_the_end() -> None:
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
 
 
+async def test_ux_16_end_follows_while_lines_keep_coming() -> None:
+    world = FakeWorld.generate(40)
+    runner = GatedRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        run = await start_gated_run(pilot, runner)
+        log = run.query_one(LiveLog)
+        for number in range(60):
+            log.add(f"line {number}")
+        await wait_for(pilot, lambda: log.max_scroll_y > 0, then_settle=False)
+        await wait_for(pilot, lambda: log.is_vertical_scroll_end, then_settle=False)
+        log.focus()
+        await pilot.press("home")
+        await wait_for(pilot, lambda: not log.following, then_settle=False)
+        # The key's own action: pilot.press would wait until the scroll is over.
+        log.action_scroll_end()
+        await wait_for(pilot, lambda: log.scroll_y > 0, then_settle=False)
+        # Lines that arrive before the log has reached its end are followed too.
+        end = log.max_scroll_y
+        for number in range(20):
+            log.add(f"more {number}")
+        await wait_for(pilot, lambda: log.max_scroll_y > end, then_settle=False)
+        await wait_for(pilot, lambda: log.scroll_y == log.max_scroll_y, then_settle=False)
+        runner.release.set()
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+
+
 async def test_ux_16_the_log_can_be_maximized_and_progress_fills_the_width() -> None:
     world = FakeWorld.generate(40)
     runner = GatedRunner(world)
