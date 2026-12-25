@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import override
+from typing import Any, override
 
 import pytest
 from rich.cells import cell_len
@@ -163,6 +163,11 @@ async def wait_for(
         await pilot.pause(0.02)
     if then_settle:
         await settle(pilot)
+
+
+def showing(app: WingbayApp, kind: type[Screen[Any]]) -> bool:
+    """Whether ``kind`` is on top and mounted, so its widgets can be queried."""
+    return isinstance(app.screen, kind) and app.screen.is_mounted
 
 
 def summary_of(app: WingbayApp) -> RunSummary:
@@ -994,14 +999,14 @@ async def test_ux_14_broker_fallback_is_announced() -> None:
         assert review.proposal.plan.admin_items
         before = rig.snapshot()
         await pilot.press("enter")
-        await wait_for(pilot, lambda: isinstance(rig.app.screen, BrokerDialog), then_settle=False)
+        await wait_for(pilot, lambda: showing(rig.app, BrokerDialog), then_settle=False)
         assert "declined" in static_text(rig.app, "#broker-reason")
         assert rig.snapshot() == before, "nothing runs before the answer"
         await pilot.press("escape")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, ReviewScreen))
         assert rig.snapshot() == before, "going back runs nothing"
         await pilot.press("enter")
-        await wait_for(pilot, lambda: isinstance(rig.app.screen, BrokerDialog), then_settle=False)
+        await wait_for(pilot, lambda: showing(rig.app, BrokerDialog), then_settle=False)
         await pilot.press("y")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         summary = summary_of(rig.app)
@@ -1020,9 +1025,7 @@ async def test_ux_14_a_broker_that_stops_mid_run_asks_and_can_restart() -> None:
         assert len(admin) >= 2
         rig.gateway.lose_before = {admin[1]}
         await pilot.press("enter")
-        await wait_for(
-            pilot, lambda: isinstance(rig.app.screen, BrokerLostDialog), then_settle=False
-        )
+        await wait_for(pilot, lambda: showing(rig.app, BrokerLostDialog), then_settle=False)
         reason = static_text(rig.app, "#broker-reason")
         assert "idle timeout" in reason
         assert "had not started" in reason
@@ -1042,9 +1045,7 @@ async def test_ux_14_escape_on_a_stopped_broker_stops_the_run() -> None:
         admin = [item.seq for item in review.proposal.plan.admin_items]
         rig.gateway.lose_before = {admin[0]}
         await pilot.press("enter")
-        await wait_for(
-            pilot, lambda: isinstance(rig.app.screen, BrokerLostDialog), then_settle=False
-        )
+        await wait_for(pilot, lambda: showing(rig.app, BrokerLostDialog), then_settle=False)
         await pilot.press("escape")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         summary = summary_of(rig.app)
@@ -2237,7 +2238,7 @@ async def test_ux_32_a_risky_setting_is_explained_once_before_a_run() -> None:
         assert "LocalManifestFiles" in static_text(rig.app, "#review-notes")
         before = rig.snapshot()
         await pilot.press("enter")
-        await wait_for(pilot, lambda: isinstance(rig.app.screen, RiskDialog), then_settle=False)
+        await wait_for(pilot, lambda: showing(rig.app, RiskDialog), then_settle=False)
         lines = " ".join(str(w.render()) for w in rig.app.screen.query(".risk-line"))
         assert "--manifest" in lines
         assert "winget settings --disable LocalManifestFiles" in lines
@@ -2247,7 +2248,7 @@ async def test_ux_32_a_risky_setting_is_explained_once_before_a_run() -> None:
         assert rig.snapshot() == before, "going back runs nothing"
         assert not rig.acknowledgements.names, "going back accepts nothing"
         await pilot.press("enter")
-        await wait_for(pilot, lambda: isinstance(rig.app.screen, RiskDialog), then_settle=False)
+        await wait_for(pilot, lambda: showing(rig.app, RiskDialog), then_settle=False)
         await pilot.press("y")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         assert summary_of(rig.app).results, "the run went ahead"
@@ -2266,7 +2267,7 @@ async def test_ux_32_only_a_newly_enabled_setting_asks_again() -> None:
     async with rig.app.run_test(size=SIZE) as pilot:
         await open_review(pilot, "a", "u")
         await pilot.press("enter")
-        await wait_for(pilot, lambda: isinstance(rig.app.screen, RiskDialog), then_settle=False)
+        await wait_for(pilot, lambda: showing(rig.app, RiskDialog), then_settle=False)
         lines = " ".join(str(w.render()) for w in rig.app.screen.query(".risk-line"))
         assert "InstallerHashOverride" in lines
         assert "LocalManifestFiles" not in lines
@@ -2280,7 +2281,7 @@ async def test_ux_32_an_answer_that_cannot_be_saved_still_runs_and_says_so() -> 
     async with rig.app.run_test(size=SIZE) as pilot:
         await open_review(pilot, "a", "u")
         await pilot.press("enter")
-        await wait_for(pilot, lambda: isinstance(rig.app.screen, RiskDialog), then_settle=False)
+        await wait_for(pilot, lambda: showing(rig.app, RiskDialog), then_settle=False)
         await pilot.press("y")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         assert any("will ask again" in note for note in notes_of(rig.app))
