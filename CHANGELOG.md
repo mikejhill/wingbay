@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/mikejhill/wingbay/compare/v0.13.1...v0.14.0) (2026-12-25)
+
+
+### Features
+
+* one pin key and a filter per type ([#68](https://github.com/mikejhill/wingbay/issues/68)) ([07debaf](https://github.com/mikejhill/wingbay/commit/07debaf707f2821beedd8d5f91010a0a14e63b21))
+
 ## [0.13.1](https://github.com/mikejhill/wingbay/compare/v0.13.0...v0.13.1) (2026-12-25)
 
 
