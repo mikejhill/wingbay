@@ -22,6 +22,7 @@ from wingbay.core.ports import (
     BrokerRecovery,
     CancelToken,
     Progress,
+    Terminal,
 )
 from wingbay.core.selection import Selection
 from wingbay.core.service import PackageService, Proposal
@@ -221,7 +222,7 @@ class Parser:
         Parser._titled(
             command(
                 "self-upgrade",
-                "Upgrade Wingbay itself, once every Wingbay window has closed.",
+                "Upgrade Wingbay itself, once every other Wingbay window has closed.",
             )
         )
 
@@ -275,7 +276,7 @@ class Cli:
         err: TextIO | None = None,
         stdin: TextIO | None = None,
         locations: Callable[[], list[Location]] | None = None,
-        self_upgrade: Callable[[], tuple[list[str], bool]] | None = None,
+        self_upgrade: Callable[[Terminal], bool] | None = None,
     ) -> None:
         self._service = service
         self._self_upgrade = self_upgrade
@@ -370,9 +371,7 @@ class Cli:
         if self._self_upgrade is None:
             self._say("This copy of Wingbay cannot upgrade itself.", error=True)
             return ExitCode.ERROR
-        lines, ok = self._self_upgrade()
-        for line in lines:
-            self._say(line, error=not ok)
+        ok = self._self_upgrade(StreamTerminal(self._out, self._err, self._stdin))
         return ExitCode.OK if ok else ExitCode.ERROR
 
     def _history(self, args: argparse.Namespace) -> ExitCode:
@@ -654,6 +653,35 @@ class Cli:
     def _say(self, text: str, *, error: bool = False) -> None:
         """Write one line to stdout or stderr."""
         (self._err if error else self._out).write(text + "\n")
+
+
+class StreamTerminal:
+    """The terminal a long command talks to (``Terminal``).
+
+    Each line is flushed, so it keeps its place among the output of the programs
+    the command runs.
+    """
+
+    def __init__(self, out: TextIO, err: TextIO, stdin: TextIO) -> None:
+        self._out = out
+        self._err = err
+        self._stdin = stdin
+
+    def say(self, text: str, *, error: bool = False) -> None:
+        """Print one line, on stderr when ``error``."""
+        stream = self._err if error else self._out
+        stream.write(text + "\n")
+        stream.flush()
+
+    def ask(self, question: str) -> bool | None:
+        """Ask a yes/no question that Enter answers with yes; None without a terminal."""
+        if not self._stdin.isatty():
+            return None
+        self._out.write(f"{question} [Y/n] ")
+        self._out.flush()
+        line = self._stdin.readline()
+        # An empty read is the end of input, not Enter.
+        return bool(line) and line.strip().casefold() in {"", "y", "yes"}
 
 
 class TableWriter:
