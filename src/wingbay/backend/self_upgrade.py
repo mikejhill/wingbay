@@ -66,16 +66,21 @@ class OtherWindows:
     @staticmethod
     def running(install: Install) -> list[str]:
         """``name (pid)`` of each process that runs from the tool folder or a launcher."""
-        root = os.path.normcase(str(install.prefix)) + os.sep
-        launchers = {os.path.normcase(str(item.installed)) for item in install.launchers()}
+        root = OtherWindows._key(str(install.prefix)) + os.sep
+        launchers = {OtherWindows._key(str(item.installed)) for item in install.launchers()}
         # This command is a chain: the launcher, the tool's python.exe, and this process.
         own = {os.getpid(), *ProcessTree.ancestors(os.getpid())}
         found: list[str] = []
         for pid, path in PortableProcesses.processes():
-            low = os.path.normcase(path)
+            low = OtherWindows._key(path)
             if pid not in own and (low.startswith(root) or low in launchers):
                 found.append(f"{os.path.basename(path)} ({pid})")  # noqa: PTH119 - a Windows path
         return found
+
+    @staticmethod
+    def _key(path: str) -> str:
+        """``path`` with links and 8.3 short names resolved, so two spellings compare equal."""
+        return os.path.normcase(os.path.realpath(path))
 
 
 class SelfUpgrade:

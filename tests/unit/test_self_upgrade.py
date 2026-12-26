@@ -6,6 +6,8 @@ import io
 import os
 import shutil
 import sys
+import zipfile
+from importlib import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
@@ -267,6 +269,27 @@ def test_each_launcher_moves_aside_and_a_copy_takes_its_place(pc: Pc) -> None:
 
     pc.tool.install.sweep()
     assert not list(pc.tool.bin.glob("*.old"))
+
+
+@pytest.mark.skipif(not Path("/proc/self/fd").exists(), reason="lists open files through /proc")
+def test_a_launcher_python_reads_as_a_zip_is_let_go(
+    pc: Pc, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    launcher = tmp_path / "running.exe"
+    with zipfile.ZipFile(launcher, "w") as archive:
+        archive.writestr("__main__.py", "")
+    monkeypatch.syspath_prepend(str(launcher))
+    metadata.version("pytest")
+
+    def held() -> bool:
+        links = list(Path("/proc/self/fd").iterdir())
+        return any(os.path.realpath(link) == str(launcher) for link in links)
+
+    assert held(), "importlib.metadata keeps the archive open"
+
+    pc.tool.install.release_launchers()
+
+    assert not held()
 
 
 def test_a_launcher_that_cannot_be_copied_goes_back(

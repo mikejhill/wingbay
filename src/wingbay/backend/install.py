@@ -9,7 +9,9 @@ once Wingbay is closed.
 
 from __future__ import annotations
 
+import gc
 import hashlib
+import importlib
 import json
 import logging
 import os
@@ -114,6 +116,11 @@ class Install:
         Raises:
             OSError: If a launcher cannot be moved or copied; it is back in place.
         """
+        # A launcher ends in a zip that Python runs, so it is on sys.path. Reading a version
+        # with importlib.metadata leaves that zip open in a cache, and Windows then refuses
+        # the rename.
+        importlib.invalidate_caches()
+        gc.collect()
         for launcher in self.launchers():
             for path in (launcher.installed, launcher.source):
                 if not path.is_file():

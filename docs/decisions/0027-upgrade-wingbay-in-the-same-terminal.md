@@ -36,6 +36,7 @@ extensions:
 Chosen option: "Move the running launchers aside, and upgrade in process", because it keeps everything in one terminal with the least code.
 
 - Windows refuses to overwrite or delete a running program, but allows a rename in the same folder. Each launcher is renamed to `<name>.<pid>.old` and a copy takes its place at once, so uv finds a file it can replace and a command exists at every moment. The running one cannot be deleted yet; the next start of the app or the next upgrade deletes it.
+- Python runs a launcher as a zip archive and `importlib.metadata` keeps that archive open, which blocks the rename. The upgrade clears that cache first.
 - The upgrade still waits for every other Wingbay window, because an open app would load modules of the new version into the old one. It leaves out its own processes: the launcher, the tool's `python.exe`, and itself.
 - `uv tool upgrade wingbay` updates the tool's environment in place, so the running `python.exe` is not replaced. Wingbay's modules are, so all code the upgrade needs is loaded before it starts, and later steps run the new `wgb`.
 - A launcher that does not match afterwards is copied from the tool's folder, as uv does. `uv tool install wingbay --force` is no longer run from here, because it may rebuild the environment that is in use. It stays the repair to run by hand.
