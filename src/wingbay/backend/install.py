@@ -1,4 +1,4 @@
-"""How Wingbay itself was installed, whether its commands are intact, and its upgrade (ADR-0020).
+"""How Wingbay was installed, whether its commands are intact, and the newest version (ADR-0020).
 
 A uv tool install keeps the real launchers (``wgb.exe``, ``wingbay.exe``) in
 the tool's environment and copies them to uv's bin folder. When a launcher is
@@ -9,25 +9,20 @@ once Wingbay is closed.
 
 from __future__ import annotations
 
+import gc
 import hashlib
+import importlib
 import json
 import logging
+import os
 import shutil
-import subprocess
 import sys
-import tempfile
 import tomllib
 import urllib.request
 from dataclasses import dataclass
 from enum import StrEnum
-from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
-
-from wingbay.backend.bridge import BridgeCommand
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+from typing import Final
 
 logger = logging.getLogger(__name__)
 
@@ -36,8 +31,8 @@ RECEIPT: Final = "uv-receipt.toml"
 REPAIR: Final = "uv tool install wingbay --force"
 PYPI_URL: Final = "https://pypi.org/pypi/wingbay/json"
 PYPI_TIMEOUT: Final = 10.0
-HELPER: Final = "self-upgrade.ps1"
-CREATE_NEW_CONSOLE: Final = 0x00000010
+# A launcher moved aside by an upgrade ends in this; the running one goes at the next start.
+ASIDE: Final = ".old"
 
 
 class InstallKind(StrEnum):
@@ -112,6 +107,51 @@ class Install:
             return []
         return [*found, f"To repair it, close Wingbay, then run: {REPAIR}"]
 
+    def release_launchers(self) -> None:
+        """Let uv replace the launchers, the running one included.
+
+        Windows refuses to overwrite or delete a running program but allows a
+        rename, so each launcher moves aside and a copy takes its place at once.
+
+        Raises:
+            OSError: If a launcher cannot be moved or copied; it is back in place.
+        """
+        # A launcher ends in a zip that Python runs, so it is on sys.path. Reading a version
+        # with importlib.metadata leaves that zip open in a cache, and Windows then refuses
+        # the rename.
+        importlib.invalidate_caches()
+        gc.collect()
+        for launcher in self.launchers():
+            for path in (launcher.installed, launcher.source):
+                if not path.is_file():
+                    continue
+                aside = path.with_name(f"{path.name}.{os.getpid()}{ASIDE}")
+                path.rename(aside)
+                try:
+                    shutil.copy2(aside, path)
+                except OSError:
+                    aside.replace(path)
+                    raise
+
+    def restore_launchers(self) -> None:
+        """Copy the tool's own launcher over each one that is missing or out of date, as uv does."""
+        for launcher in self.launchers():
+            try:
+                if launcher.problem() is not None and launcher.source.is_file():
+                    shutil.copy2(launcher.source, launcher.installed)
+            except OSError as err:
+                logger.warning("Cannot restore %s: %s", launcher.installed, err)
+
+    def sweep(self) -> None:
+        """Delete launchers an upgrade moved aside; one that still runs stays for next time."""
+        for launcher in self.launchers():
+            for path in (launcher.installed, launcher.source):
+                for aside in path.parent.glob(f"{path.name}.*{ASIDE}"):
+                    try:
+                        aside.unlink()
+                    except OSError as err:
+                        logger.debug("Cannot delete %s yet: %s", aside, err)
+
     def upgrade_hint(self) -> str:
         """How to upgrade this kind of install by hand."""
         commands = {
@@ -157,103 +197,3 @@ class PyPI:
             return tuple(numbers)
 
         return parts(latest) > parts(current)
-
-
-@dataclass(frozen=True, slots=True)
-class SelfUpgradeResult:
-    """What ``wgb self-upgrade`` did: lines to print and the exit code."""
-
-    lines: list[str]
-    ok: bool = True
-
-
-class SelfUpgrade:
-    """Upgrade Wingbay from a helper window that waits for every Wingbay window to close."""
-
-    def __init__(
-        self,
-        install: Install,
-        current: str,
-        *,
-        latest: Callable[[], str] = PyPI.latest,
-        uv: Callable[[], str | None] = lambda: shutil.which("uv"),
-        launch: Callable[[Sequence[str]], None] | None = None,
-    ) -> None:
-        self.install = install
-        self.current = current
-        self._latest = latest
-        self._uv = uv
-        self._launch = launch or self._start
-
-    def run(self) -> SelfUpgradeResult:
-        """Start the upgrade, or say why not and what to run instead."""
-        install = self.install
-        if install.kind is not InstallKind.UV:
-            return SelfUpgradeResult(
-                [
-                    f"Wingbay is installed as a {install.kind.value}; it cannot upgrade itself.",
-                    install.upgrade_hint(),
-                ],
-                ok=False,
-            )
-        try:
-            latest = self._latest()
-        except (OSError, ValueError, TypeError) as err:
-            return SelfUpgradeResult([f"Cannot check PyPI for a newer version: {err}"], ok=False)
-        problems = install.problems()
-        if not PyPI.newer(latest, self.current):
-            return SelfUpgradeResult(
-                [f"Wingbay {self.current} is the newest version.", *problems], ok=not problems
-            )
-        uv = self._uv()
-        if uv is None:
-            return SelfUpgradeResult(
-                ["uv is not on PATH.", install.upgrade_hint()],
-                ok=False,
-            )
-        launchers = install.launchers()
-        self._launch(self.command(uv, latest, [str(launcher.installed) for launcher in launchers]))
-        return SelfUpgradeResult(
-            [
-                f"Upgrading Wingbay {self.current} to {latest} in a new window.",
-                "It waits for every Wingbay window to close, then upgrades and reopens Wingbay.",
-            ]
-        )
-
-    def command(self, uv: str, latest: str, launchers: list[str]) -> list[str]:
-        """The helper window's command line: a readable script with plain arguments."""
-        script = self.copy_helper()
-        return [
-            str(BridgeCommand.powershell()),
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(script),
-            "-ToolDir",
-            str(self.install.prefix),
-            "-Uv",
-            uv,
-            "-From",
-            self.current,
-            "-To",
-            latest,
-            "-Launchers",
-            "|".join(launchers),
-        ]
-
-    @staticmethod
-    def copy_helper() -> Path:
-        """Copy the helper script out of the tool's folder, which the upgrade replaces."""
-        folder = Path(tempfile.mkdtemp(prefix="wingbay-upgrade-"))
-        target = folder / HELPER
-        target.write_bytes(resources.files("wingbay.resources").joinpath(HELPER).read_bytes())
-        return target
-
-    @staticmethod
-    def _start(command: Sequence[str]) -> None:
-        """Open the helper in its own console window, detached from this process."""
-        flags = CREATE_NEW_CONSOLE if sys.platform == "win32" else 0
-        subprocess.Popen(  # noqa: S603 - fixed program, arguments from this install
-            list(command), creationflags=flags, close_fds=True
-        )

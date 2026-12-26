@@ -76,11 +76,16 @@ class PortableProcesses:
     @staticmethod
     def images() -> list[str]:
         """The full image path of every process this user may query; empty off Windows."""
+        return [path for _pid, path in PortableProcesses.processes()]
+
+    @staticmethod
+    def processes() -> list[tuple[int, str]]:
+        """``(pid, image path)`` of every process this user may query; empty off Windows."""
         if sys.platform != "win32":
             return []
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
         kernel32.OpenProcess.restype = ctypes.c_void_p
-        paths: list[str] = []
+        found: list[tuple[int, str]] = []
         buffer = ctypes.create_unicode_buffer(PATH_CHARACTERS)
         for pid in ProcessTree.pids():
             handle = kernel32.OpenProcess(QUERY_LIMITED, False, pid)  # noqa: FBT003 - Win32 BOOL
@@ -91,7 +96,7 @@ class PortableProcesses:
                 if kernel32.QueryFullProcessImageNameW(
                     ctypes.c_void_p(handle), 0, buffer, ctypes.byref(size)
                 ):
-                    paths.append(buffer.value)
+                    found.append((pid, buffer.value))
             finally:
                 kernel32.CloseHandle(ctypes.c_void_p(handle))
-        return paths
+        return found

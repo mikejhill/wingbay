@@ -13,10 +13,11 @@ from pathlib import Path
 from typing import Final, override
 
 from wingbay import VERSION
-from wingbay.backend.install import Install, InstallKind, SelfUpgrade
+from wingbay.backend.install import Install, InstallKind
 from wingbay.backend.manifest import WingetShow
 from wingbay.backend.msi import WindowsInstallerGate
 from wingbay.backend.processes import PortableProcesses
+from wingbay.backend.self_upgrade import SelfUpgrade
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Location, Parser
 from wingbay.config import AcknowledgementFile, Settings, SettingsLoader, SettingsWriter
 from wingbay.core.ports import BrokerState
@@ -266,7 +267,7 @@ class Application:
                 broker_admin=backend.broker_admin,
                 doctor=backend.doctor,
                 locations=lambda: cls._locations(paths, settings, backend),
-                self_upgrade=cls._upgrade_self,
+                self_upgrade=SelfUpgrade(Install(), VERSION).run,
             )
             return cli.run(args)
         except KeyboardInterrupt:
@@ -274,12 +275,6 @@ class Application:
             return ExitCode.INTERRUPTED
         finally:
             backend.close()
-
-    @staticmethod
-    def _upgrade_self() -> tuple[list[str], bool]:
-        """Start ``wgb self-upgrade`` (ADR-0020)."""
-        result = SelfUpgrade(Install(), VERSION).run()
-        return result.lines, result.ok
 
     @staticmethod
     def _locations(paths: AppPaths, settings: Settings, backend: Backend) -> list[Location]:
@@ -299,7 +294,10 @@ class Application:
     @staticmethod
     def _notices(settings: Settings, backend: Backend) -> list[str]:
         """Startup popups: settings warnings, then broken Wingbay commands (ADR-0020)."""
-        groups = [settings.warnings, [] if backend.demo else Install().problems()]
+        install = Install()
+        if not backend.demo:
+            install.sweep()
+        groups = [settings.warnings, [] if backend.demo else install.problems()]
         return ["\n".join(group) for group in groups if group]
 
     @staticmethod

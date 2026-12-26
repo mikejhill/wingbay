@@ -220,6 +220,18 @@ class ProcessTree:
         return found
 
     @staticmethod
+    def ancestors(pid: int) -> list[int]:
+        """The parent of ``pid``, its parent, and so on; empty off Windows."""
+        if sys.platform != "win32":
+            return []
+        parents = ProcessTree._snapshot()
+        found: list[int] = []
+        while (entry := parents.get(pid)) is not None and entry[0] not in {0, pid, *found}:
+            pid = entry[0]
+            found.append(pid)
+        return found
+
+    @staticmethod
     def pids() -> list[int]:
         """Every process id; empty off Windows."""
         return list(ProcessTree._snapshot()) if sys.platform == "win32" else []
