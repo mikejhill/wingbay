@@ -87,7 +87,9 @@ def tool(tmp_path: Path) -> Tool:
         "textual>=8.2", env=env, cwd=tmp_path,
     )  # fmt: skip
     # From here uv sees only this folder, so the released Wingbay cannot be picked.
-    offline = env | {"UV_NO_INDEX": "1", "UV_FIND_LINKS": str(links)}
+    config = tmp_path / "offline.toml"  # not uv.toml, which the builds would find
+    config.write_text(f"no-index = true\nfind-links = ['{links}']\n", encoding="utf-8")
+    offline = env | {"UV_CONFIG_FILE": str(config)}
     uv("tool", "install", "wingbay", env=offline, cwd=tmp_path)
     build(NEW, tmp_path, links, env)
     return Tool(tmp_path / "tools" / "wingbay", tmp_path / "bin", offline)

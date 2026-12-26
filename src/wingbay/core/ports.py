@@ -225,11 +225,9 @@ class Terminal(Protocol):
 
     def say(self, text: str, *, error: bool = False) -> None:
         """Print one line, on stderr when ``error``."""
-        ...
 
     def ask(self, question: str) -> bool | None:
         """Ask a yes/no question that Enter answers with yes; None without a terminal."""
-        ...
 
 
 @dataclass(frozen=True, slots=True)
