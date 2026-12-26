@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/mikejhill/wingbay/compare/v0.18.0...v0.19.0) (2026-12-26)
+
+
+### Features
+
+* upgrade Wingbay in the same terminal ([#82](https://github.com/mikejhill/wingbay/issues/82)) ([52e2fb7](https://github.com/mikejhill/wingbay/commit/52e2fb759ed67982179a2bb6a95a3cd78c421d0e))
+
 ## [0.18.0](https://github.com/mikejhill/wingbay/compare/v0.17.0...v0.18.0) (2026-12-25)
 
 
