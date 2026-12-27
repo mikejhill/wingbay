@@ -21,9 +21,7 @@ from wingbay.backend.fake import (
     MemoryHistory,
 )
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Parser, TableWriter
-from wingbay.config import Settings, SettingsLoader
 from wingbay.packages import Action
-from wingbay.paths import AppPaths
 from wingbay.planning import Request
 from wingbay.risks import RiskySetting
 from wingbay.runs import (
@@ -33,6 +31,7 @@ from wingbay.runs import (
     BrokerState,
     PackageService,
 )
+from wingbay.settings import AppPaths, Settings, SettingsLoader
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.themes import DARK
 

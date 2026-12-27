@@ -9,9 +9,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final
 
-from wingbay.exceptions import ConfigurationError
-from wingbay.paths import AppPaths
 from wingbay.planning import UnknownRoutePolicy
+from wingbay.settings.errors import ConfigurationError
+from wingbay.settings.paths import AppPaths
 from wingbay.shared import AtomicFile
 
 THEMES: Final = ("dark", "light", "black")

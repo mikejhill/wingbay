@@ -44,7 +44,6 @@ from wingbay.backend.fake import (
 )
 from wingbay.broker import BrokerAdmin
 from wingbay.cli import Cli, ExitCode, Parser
-from wingbay.exceptions import ConfigurationError
 from wingbay.packages import (
     Action,
     CatalogEntry,
@@ -68,6 +67,7 @@ from wingbay.runs import (
     ProgressSink,
     RunSummary,
 )
+from wingbay.settings import ConfigurationError
 from wingbay.shared import AppError, DisplayText
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import GridState, TypeFilter

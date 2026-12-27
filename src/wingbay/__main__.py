@@ -16,13 +16,11 @@ from wingbay import VERSION
 from wingbay.backend.install import Install, InstallKind
 from wingbay.backend.self_upgrade import SelfUpgrade
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Location, Parser
-from wingbay.config import Settings, SettingsLoader, SettingsWriter
-from wingbay.exceptions import ConfigurationError
 from wingbay.packages import WingetShow
-from wingbay.paths import AppPaths
 from wingbay.planning import ElevationRouter
 from wingbay.risks import AcknowledgementFile
 from wingbay.runs import BrokerState, PackageService, PortableProcesses, WindowsInstallerGate
+from wingbay.settings import AppPaths, ConfigurationError, Settings, SettingsLoader, SettingsWriter
 from wingbay.shared import AppError
 
 logger = logging.getLogger(__name__)

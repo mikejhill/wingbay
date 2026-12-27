@@ -19,8 +19,8 @@ from wingbay.backend.install import (
     PyPI,
 )
 from wingbay.cli import Parser
-from wingbay.config import Settings
 from wingbay.runs import PackageService
+from wingbay.settings import Settings
 
 
 @pytest.fixture
