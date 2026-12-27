@@ -76,10 +76,13 @@ def test_a_package_without_a_source_is_pinned_as_installed() -> None:
 
 
 def test_pin_remove_command() -> None:
-    assert PinCommand.remove("Contoso.Widget", "msstore") == [
+    with_source = PinCommand.remove("Contoso.Widget", "msstore")
+    without_source = PinCommand.remove("Contoso.Widget", None)
+
+    assert with_source == [
         "winget", "pin", "remove", "--exact", "--id", "Contoso.Widget", "--source", "msstore",
     ]  # fmt: skip
-    assert "--source" not in PinCommand.remove("Contoso.Widget", None)
+    assert "--source" not in without_source
 
 
 def pin_store(path: Path, rows: list[tuple[str, str, int, str]], major: str = "1") -> Path:
