@@ -36,10 +36,16 @@ class RealPackage:
         return list(Path(os.environ[self.root]).glob(self.program))
 
 
-# One executable in a zip: WinGet unpacks and links it itself.
-PORTABLE: Final = RealPackage("chmln.sd", "1.0.0", "Microsoft/WinGet/Packages/chmln.sd_*/**/sd.exe")
-# A per-user MSI: Windows Installer runs, without administrator rights.
-MSI: Final = RealPackage("JohnMacFarlane.Pandoc", "3.13", "Pandoc/pandoc.exe")
+# One program in a zip each. WinGet unpacks and links it itself, so no installer
+# runs that could ask for administrator rights.
+SD: Final = RealPackage("chmln.sd", "1.0.0", "Microsoft/WinGet/Packages/chmln.sd_*/**/sd.exe")
+HYPERFINE: Final = RealPackage(
+    "sharkdp.hyperfine",
+    "1.19.0",
+    "Microsoft/WinGet/Packages/sharkdp.hyperfine_*/**/hyperfine.exe",
+)
+# A setup program for one user or all users. It asks for administrator rights either way.
+SETUP: Final = RealPackage("Meld.Meld", "3.24.0", "Programs/Meld/Meld.exe")
 # A per-machine MSI: it needs administrator rights, so it goes through the broker.
 ADMIN: Final = RealPackage(
     "WinDirStat.WinDirStat", "2.8.0", "WinDirStat/WinDirStat*.exe", "PROGRAMFILES"
@@ -119,15 +125,29 @@ class Wingbay:
         )  # fmt: skip
 
     @staticmethod
-    def listed(package: RealPackage) -> dict[str, str | None] | None:
-        """The package's row in ``wingbay list``, or None."""
+    def listed(package: RealPackage) -> dict[str, str | None]:
+        """The package's row in ``wingbay list``."""
         done = Wingbay.run("list", "--json")
         assert done.returncode == 0, done.stderr
-        return next((row for row in json.loads(done.stdout) if row["id"] == package.id), None)
+        rows: dict[str, dict[str, str | None]] = {}
+        for row in json.loads(done.stdout):
+            rows[str(row["id"])] = {str(key): row[key] for key in ("installed", "available")}
+        assert package.id in rows, f"{package.id} is not among {sorted(rows)}"
+        return rows[package.id]
 
     @staticmethod
-    def change(*arguments: str) -> list[str]:
-        """Run a change that must succeed; return the status of each step."""
+    def change(action: str, package: RealPackage, *options: str, prompts: int = 0) -> list[str]:
+        """Run a change that must succeed; return the status of each step.
+
+        The plan is checked first. A plan with another package, or with more UAC
+        prompts than the test expects, never runs: nobody may be there to answer.
+        """
+        planned = Wingbay.run(action, package.id, "--dry-run", "--json")
+        assert planned.returncode == 0, planned.stdout + planned.stderr
+        plan = json.loads(planned.stdout)
+        assert [item["id"] for item in plan["items"]] == [package.id], planned.stdout
+        assert plan["prompts"] == prompts, planned.stdout
+        arguments = [action, package.id, *options]
         done = Wingbay.run(*arguments, "--yes", "--json")
         assert done.returncode == 0, done.stdout + done.stderr
         return [str(row["status"]) for row in json.loads(done.stdout)["results"]]

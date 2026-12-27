@@ -5,8 +5,9 @@ before any change if a test package is already installed, removes what it
 installed even when it fails, and checks that other packages and pins stayed.
 Settings, history, and logs go to temporary folders (``tests/conftest.py``).
 
-The broker test also needs ``WINGBAY_E2E_BROKER=1``, because it replaces and
-removes the installed broker. It is for throwaway machines.
+On a PC in use, only portable packages change: no installer runs, so nothing can
+ask for administrator rights. ``WINGBAY_E2E_THROWAWAY=1`` adds a setup program
+and the installed broker, for a machine that is thrown away afterwards.
 """
 
 from __future__ import annotations
@@ -22,8 +23,9 @@ import pytest
 from textual.pilot import Pilot
 from textual.widgets import DataTable
 
-from tests.support.real_pc import ADMIN, MSI, PORTABLE, PcState, RealPackage, Wingbay, Winget
+from tests.support.real_pc import ADMIN, HYPERFINE, SD, SETUP, PcState, RealPackage, Wingbay, Winget
 from wingbay.__main__ import Backends
+from wingbay.backend.msi import WindowsInstallerGate
 from wingbay.backend.pins import WingetPins
 from wingbay.config import SettingsLoader
 from wingbay.core.pins import PinKind
@@ -42,7 +44,7 @@ from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.screens.summary import SummaryScreen
 
 INSTALL = os.environ.get("WINGBAY_E2E_INSTALL") == "1"
-BROKER = os.environ.get("WINGBAY_E2E_BROKER") == "1"
+THROWAWAY = os.environ.get("WINGBAY_E2E_THROWAWAY") == "1"
 
 pytestmark = [
     pytest.mark.e2e,
@@ -53,12 +55,18 @@ pytestmark = [
 LOAD_SECONDS = 180
 RUN_SECONDS = 600
 
+throwaway = pytest.mark.skipif(
+    not THROWAWAY, reason="set WINGBAY_E2E_THROWAWAY=1 on a machine that is thrown away"
+)
+
 
 def borrow(*packages: RealPackage) -> Iterator[None]:
     """Let a test install ``packages``, then put the PC back and check the rest of it."""
     for package in packages:
         if Winget.version(package) is not None or package.programs():
             pytest.skip(f"{package.id} is already installed here; the test never touches it")
+    if (busy := WindowsInstallerGate().busy()) is not None:
+        pytest.fail(f"{busy}; Wingbay would wait for it. Finish it, then run this again.")
     before = PcState.read()
     try:
         yield
@@ -71,32 +79,45 @@ def borrow(*packages: RealPackage) -> Iterator[None]:
 
 
 @pytest.fixture
-def user_packages() -> Iterator[None]:
-    yield from borrow(PORTABLE, MSI)
+def portable_packages() -> Iterator[None]:
+    yield from borrow(SD, HYPERFINE)
 
 
-@pytest.mark.usefixtures("user_packages")
-@pytest.mark.parametrize("package", [PORTABLE, MSI], ids=["portable", "msi"])
+@pytest.fixture
+def package(request: pytest.FixtureRequest) -> Iterator[RealPackage]:
+    """One test package, borrowed for the test."""
+    chosen = {found.id: found for found in (SD, SETUP)}[request.param]
+    borrowed = borrow(chosen)
+    next(borrowed)
+    yield chosen
+    next(borrowed, None)
+
+
+@pytest.mark.parametrize(
+    "package",
+    [pytest.param(SD.id, id="portable"), pytest.param(SETUP.id, id="setup", marks=throwaway)],
+    indirect=True,
+)
 def test_the_cli_upgrades_uninstalls_and_installs(package: RealPackage) -> None:
     Winget.install_old(package)
     row = Wingbay.listed(package)
-    assert row is not None
     assert row["installed"] == package.old
     newest = row["available"]
     assert newest is not None, "the older version shows an update"
 
-    assert Wingbay.change("upgrade", package.id) == ["done"]
+    assert Wingbay.change("upgrade", package) == ["done"]
     assert Winget.version(package) == newest
+    assert package.programs(), "the upgrade kept the package for this user"
 
     refused = Wingbay.run("uninstall", package.id, "--yes")
     assert refused.returncode == 4, "an uninstall needs its own confirmation"
     assert Winget.version(package) == newest
 
-    Wingbay.change("uninstall", package.id, "--confirm-uninstall")
+    Wingbay.change("uninstall", package, "--confirm-uninstall")
     assert Winget.version(package) is None
     assert package.programs() == [], "the program file is gone"
 
-    Wingbay.change("install", package.id)
+    Wingbay.change("install", package)
     assert Winget.version(package) == newest
     assert package.programs(), "the program file is back"
 
@@ -159,6 +180,11 @@ class App:
         """Review and run the queue, answering each dialog as a user who agrees."""
         await self.pilot.press("enter")
         await self.until(lambda: self._showing(ReviewScreen), LOAD_SECONDS, "Review")
+        review = self.pilot.app.screen
+        assert isinstance(review, ReviewScreen)
+        planned = {item.package.id for item in review.proposal.plan.items}
+        assert planned <= {SD.id, HYPERFINE.id}, "the plan holds only test packages"
+        assert review.proposal.expected_prompts == 0, "nobody may be there to answer UAC"
         await self.pilot.press("enter")
         answered: set[object] = set()
 
@@ -186,10 +212,10 @@ class App:
         return isinstance(self.pilot.app.screen, kind) and self.pilot.app.screen.is_mounted
 
 
-@pytest.mark.usefixtures("user_packages")
+@pytest.mark.usefixtures("portable_packages")
 async def test_the_app_pins_upgrades_and_uninstalls_from_its_queue() -> None:
-    await asyncio.to_thread(Winget.install_old, PORTABLE)
-    await asyncio.to_thread(Winget.install_old, MSI)
+    await asyncio.to_thread(Winget.install_old, SD)
+    await asyncio.to_thread(Winget.install_old, HYPERFINE)
     settings = SettingsLoader.load(None)
     backend = Backends.real(settings, AppPaths.resolve())
     try:
@@ -198,27 +224,27 @@ async def test_the_app_pins_upgrades_and_uninstalls_from_its_queue() -> None:
             app = App(pilot)
             await app.loaded()
 
-            await app.pin(PORTABLE, "2")
+            await app.pin(SD, "2")
             assert_all_succeeded(await app.run_queue(), steps=1)
-            assert pin_kinds().get(PORTABLE.id) is PinKind.BLOCKING
+            assert pin_kinds().get(SD.id) is PinKind.BLOCKING
 
-            await app.highlight(PORTABLE)
+            await app.highlight(SD)
             await pilot.press("u")
             assert len(app.main.state.queue) == 0, "a Blocking pin refuses the upgrade"
-            await app.pin(PORTABLE)
-            for package in (PORTABLE, MSI):
+            await app.pin(SD)
+            for package in (SD, HYPERFINE):
                 await app.highlight(package)
                 await pilot.press("u")
             assert_all_succeeded(await app.run_queue(), steps=3)
-            assert PORTABLE.id not in pin_kinds()
-            assert await asyncio.to_thread(Winget.version, PORTABLE) != PORTABLE.old
-            assert await asyncio.to_thread(Winget.version, MSI) != MSI.old
+            assert SD.id not in pin_kinds()
+            assert await asyncio.to_thread(Winget.version, SD) != SD.old
+            assert await asyncio.to_thread(Winget.version, HYPERFINE) != HYPERFINE.old
 
-            for package in (PORTABLE, MSI):
+            for package in (SD, HYPERFINE):
                 await app.highlight(package)
                 await pilot.press("r")
             assert_all_succeeded(await app.run_queue(), steps=2)
-            assert PORTABLE.programs() + MSI.programs() == []
+            assert SD.programs() + HYPERFINE.programs() == []
     finally:
         backend.close()
 
@@ -238,7 +264,7 @@ def admin_package() -> Iterator[None]:
     yield from borrow(ADMIN)
 
 
-@pytest.mark.skipif(not BROKER, reason="set WINGBAY_E2E_BROKER=1 on a throwaway machine")
+@throwaway
 @pytest.mark.usefixtures("admin_package")
 def test_the_installed_broker_runs_an_administrator_package() -> None:
     installation = BrokerInstallation(Win32())
@@ -248,9 +274,9 @@ def test_the_installed_broker_runs_an_administrator_package() -> None:
         done = Wingbay.run("broker", "install")
         assert "Broker: Ready" in done.stdout, done.stdout + done.stderr
 
-        Wingbay.change("install", ADMIN.id)
+        Wingbay.change("install", ADMIN, prompts=1)
         assert ADMIN.programs(), "the program is in Program Files"
-        Wingbay.change("uninstall", ADMIN.id, "--confirm-uninstall")
+        Wingbay.change("uninstall", ADMIN, "--confirm-uninstall", prompts=1)
         assert ADMIN.programs() == []
 
         steps = [json.loads(row) for row in Wingbay.run("history", "--json").stdout.splitlines()]

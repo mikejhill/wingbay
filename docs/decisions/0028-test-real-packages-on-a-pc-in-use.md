@@ -22,7 +22,7 @@ extensions:
 
 - A test never changes a package, a pin, or a broker that was there before it.
 - What proves a change is WinGet and the file system, not Wingbay's own reading.
-- The same command works on a CI runner and on a PC in use, without a UAC prompt on the latter.
+- On a PC in use nothing asks for administrator approval: a prompt that nobody answers blocks every later installation.
 
 ## Considered Options
 
@@ -36,20 +36,22 @@ Chosen option: "Harmless packages from the `winget` source, guarded, on CI and o
 
 | Package | Why | Runs with |
 | --- | --- | --- |
-| `chmln.sd` | A portable program in a zip: WinGet unpacks and links it | `WINGBAY_E2E_INSTALL=1` |
-| `JohnMacFarlane.Pandoc` | A per-user MSI: a real installer process, no administrator rights | `WINGBAY_E2E_INSTALL=1` |
-| `WinDirStat.WinDirStat` | A per-machine MSI: needs administrator rights, so it goes through the broker | `WINGBAY_E2E_BROKER=1` as well |
+| `chmln.sd`, `sharkdp.hyperfine` | A portable program in a zip: WinGet unpacks and links it, and no installer runs | `WINGBAY_E2E_INSTALL=1` |
+| `Meld.Meld` | A setup program with a per-user and an all-users choice, which an upgrade must keep | `WINGBAY_E2E_THROWAWAY=1` as well |
+| `WinDirStat.WinDirStat` | An all-users MSI: it needs administrator rights, so it goes through the broker | `WINGBAY_E2E_THROWAWAY=1` as well |
 
+- A PC in use gets portable packages only. A manifest cannot promise that a setup program stays quiet: the per-user installer of Meld asks for administrator rights, and WinGet upgraded a per-user Pandoc MSI with the all-users one.
 - Each test starts by looking for its packages and skips, with the reason, when one is already installed. The `jqlang.jq` test of ADR-0013 now does the same.
+- Before each change it reads the plan, and stops when the plan holds another package or expects a UAC prompt: nobody may be there to answer.
 - It installs an older version, upgrades it, and removes it. The older version is pinned; the newer one is whatever the source offers, because a real upgrade goes there.
 - Afterwards it removes what is left, also after a failure, and checks that every other package is still installed and every other pin is the same.
 - Settings, history, and logs go to temporary folders.
-- The broker tests install and remove the broker, so they are only for throwaway machines. They skip when a broker is already installed. GitHub's Windows runners elevate without a UAC prompt, which lets the real broker run there unattended.
+- `WINGBAY_E2E_THROWAWAY=1` is only for machines that are thrown away. Its broker tests install and remove the broker. They skip when a broker is already installed. GitHub's Windows runners elevate without a UAC prompt, which lets the real broker run there unattended.
 
 ### Consequences
 
-- **Good**: Upgrades, pins, the queue, MSI installs, the broker, and the broker update after a self-upgrade are checked on every pull request.
-- **Bad**: The run downloads about 100 MB and depends on the publishers' download servers.
+- **Good**: Upgrades, pins, the queue, setup programs, an MSI, the broker, and the broker update after a self-upgrade are checked on every pull request.
+- **Bad**: The run downloads about 50 MB and depends on the publishers' download servers.
 - **Bad**: The UAC prompt itself is not covered; only a person can answer it.
 
 ### Confirmation

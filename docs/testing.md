@@ -28,15 +28,15 @@ review:
 | Benchmarks | `tests/benchmarks/` (marker `benchmark`) | `uv run poe bench` | Performance budgets such as first frame and filter latency. Excluded from the default run. |
 | Integration | `tests/integration/` (marker `integration`) | `uv run poe integration` | Read-only calls against the real WinGet and module on a Windows machine: bridge hello, list, search, and facts. Excluded from the default run. |
 | End to end | `tests/e2e/` (marker `e2e`) | `uv run poe e2e` | CPU and time budgets against the real WinGet: bridge idle CPU and listing. With `WINGBAY_E2E_INSTALL=1` it also installs and removes `jqlang.jq` 1.8.1 ([ADR-0013](decisions/0013-use-jq-as-the-end-to-end-test-package.md)); the `e2e` CI job does so on every pull request and publishes `reports/perf.json`. Excluded from the default run. |
-| Real packages | `tests/e2e/test_real_packages.py` (marker `e2e`) | `WINGBAY_E2E_INSTALL=1`, then `uv run poe e2e-packages` | The CLI and the app upgrade, pin, uninstall, and install `chmln.sd` and `JohnMacFarlane.Pandoc`, checked through `winget.exe` and the file system. With `WINGBAY_E2E_BROKER=1` as well, the real broker installs and removes `WinDirStat.WinDirStat`. See [Real Packages on Your PC](#real-packages-on-your-pc). |
-| Self-upgrade | `tests/e2e/test_self_upgrade.py` (marker `e2e`) | `uv run poe e2e` on Windows | `wgb self-upgrade` replaces its own running launcher with the real uv, waits for another open Wingbay, and returns when done ([ADR-0027](decisions/0027-upgrade-wingbay-in-the-same-terminal.md)). Two builds of the checkout go through temporary uv folders; an installed Wingbay is not touched. With `WINGBAY_E2E_BROKER=1`, also that a yes to its question updates an outdated broker. |
+| Real packages | `tests/e2e/test_real_packages.py` (marker `e2e`) | `WINGBAY_E2E_INSTALL=1`, then `uv run poe e2e-packages` | The CLI and the app upgrade, pin, uninstall, and install `chmln.sd` and `sharkdp.hyperfine`, checked through `winget.exe` and the file system. With `WINGBAY_E2E_THROWAWAY=1` as well, also a setup program, and `WinDirStat.WinDirStat` through the real broker. See [Real Packages on Your PC](#real-packages-on-your-pc). |
+| Self-upgrade | `tests/e2e/test_self_upgrade.py` (marker `e2e`) | `uv run poe e2e` on Windows | `wgb self-upgrade` replaces its own running launcher with the real uv, waits for another open Wingbay, and returns when done ([ADR-0027](decisions/0027-upgrade-wingbay-in-the-same-terminal.md)). Two builds of the checkout go through temporary uv folders; an installed Wingbay is not touched. With `WINGBAY_E2E_THROWAWAY=1`, also that a yes to its question updates an outdated broker. |
 | Mutation | `src/wingbay/core/`, `src/wingbay/elevation/protocol.py` | `uv run --group mutation poe mutate` (Linux or WSL) | The core and protocol tests catch injected faults. Floor 80%; see [ADR-0007](decisions/0007-run-mutation-testing-on-linux-with-80-percent-floor.md). |
 
 Benchmarks, integration, and end-to-end tests are excluded from the default run; run them with their own tasks before a release.
 
 ## Real Packages on Your PC
 
-The real-package tests are safe on a PC in use ([ADR-0028](decisions/0028-test-real-packages-on-a-pc-in-use.md)). They need no administrator rights and show no UAC prompt. From a checkout, in PowerShell:
+The real-package tests are safe on a PC in use ([ADR-0028](decisions/0028-test-real-packages-on-a-pc-in-use.md)). They change portable packages only, so no installer runs and no UAC prompt shows. From a checkout, in PowerShell:
 
 ```powershell
 $env:WINGBAY_E2E_INSTALL = '1'
@@ -45,10 +45,11 @@ uv run poe e2e-packages
 
 - A test skips, and says so, when one of its packages is already installed.
 - It removes what it installed, also when it fails, and checks that every other package and pin is still there.
+- It checks each plan first and stops before anything that would show a UAC prompt.
 - Do not install or remove other packages while it runs.
 
 > [!CAUTION]
-> Do not set `WINGBAY_E2E_BROKER` on a PC in use. Those tests install and remove the broker.
+> Do not set `WINGBAY_E2E_THROWAWAY` on a PC in use. Those tests run setup programs, which can ask for administrator approval, and install and remove the broker.
 
 ## Defaults
 

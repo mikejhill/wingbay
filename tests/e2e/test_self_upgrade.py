@@ -4,7 +4,7 @@ Two builds of this checkout, 0.0.1 and 99.0.0, go through a uv tool folder and
 a bin folder of their own, so an installed Wingbay is not touched. The old build
 ships a different broker script, so the upgrade finds an outdated broker when
 one is installed. Only the test that needs that installs the broker, with
-``WINGBAY_E2E_BROKER=1`` on a throwaway machine.
+``WINGBAY_E2E_THROWAWAY=1`` on a throwaway machine.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import pytest
 from wingbay.elevation.installation import BrokerInstallation
 from wingbay.elevation.win32 import Win32
 
-BROKER = os.environ.get("WINGBAY_E2E_BROKER") == "1"
+THROWAWAY = os.environ.get("WINGBAY_E2E_THROWAWAY") == "1"
 
 pytestmark = [
     pytest.mark.e2e,
@@ -168,7 +168,7 @@ def test_the_command_upgrades_itself_and_returns_when_done(tool: Tool) -> None:
     assert version.strip() == f"wingbay {NEW}"
 
 
-@pytest.mark.skipif(not BROKER, reason="set WINGBAY_E2E_BROKER=1 on a throwaway machine")
+@pytest.mark.skipif(not THROWAWAY, reason="set WINGBAY_E2E_THROWAWAY=1 on a throwaway machine")
 def test_a_yes_after_the_upgrade_updates_the_installed_broker(tool: Tool) -> None:
     if BrokerInstallation(Win32()).home.exists():
         pytest.skip("a broker is already installed here; the test never touches it")
