@@ -201,6 +201,11 @@ forbidden_modules = [
     "wingbay.elevation.installation",
 ]
 
+[[tool.importlinter.contracts]]
+name = "No module or package is part of an import cycle"
+type = "acyclic_siblings"
+ancestors = ["wingbay"]
+
 [tool.mutmut]
 # POSIX only (it forks); run it on Linux or WSL with `uv run --group mutation poe mutate`.
 source_paths = ["src/wingbay/core/", "src/wingbay/elevation/protocol.py"]

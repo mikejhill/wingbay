@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import ctypes
+import ctypes.wintypes
 import sys
-from ctypes import wintypes
 from dataclasses import dataclass
 from typing import Final
 
@@ -24,7 +23,6 @@ ERROR_BROKEN_PIPE: Final = 109
 ERROR_MORE_DATA: Final = 234
 WAIT_OBJECT_0: Final = 0
 WAIT_TIMEOUT: Final = 0x102
-INFINITE: Final = 0xFFFFFFFF
 SEE_MASK_NOCLOSEPROCESS: Final = 0x00000040
 SEE_MASK_NOASYNC: Final = 0x00000100
 SEE_MASK_FLAG_NO_UI: Final = 0x00000400
@@ -48,9 +46,9 @@ class SECURITY_ATTRIBUTES(ctypes.Structure):
     """Win32 SECURITY_ATTRIBUTES."""
 
     _fields_ = (
-        ("nLength", wintypes.DWORD),
-        ("lpSecurityDescriptor", wintypes.LPVOID),
-        ("bInheritHandle", wintypes.BOOL),
+        ("nLength", ctypes.wintypes.DWORD),
+        ("lpSecurityDescriptor", ctypes.wintypes.LPVOID),
+        ("bInheritHandle", ctypes.wintypes.BOOL),
     )
 
 
@@ -60,9 +58,9 @@ class OVERLAPPED(ctypes.Structure):
     _fields_ = (
         ("Internal", ctypes.c_size_t),
         ("InternalHigh", ctypes.c_size_t),
-        ("Offset", wintypes.DWORD),
-        ("OffsetHigh", wintypes.DWORD),
-        ("hEvent", wintypes.HANDLE),
+        ("Offset", ctypes.wintypes.DWORD),
+        ("OffsetHigh", ctypes.wintypes.DWORD),
+        ("hEvent", ctypes.wintypes.HANDLE),
     )
 
 
@@ -70,21 +68,21 @@ class SHELLEXECUTEINFOW(ctypes.Structure):
     """Win32 SHELLEXECUTEINFOW."""
 
     _fields_ = (
-        ("cbSize", wintypes.DWORD),
-        ("fMask", wintypes.ULONG),
-        ("hwnd", wintypes.HWND),
-        ("lpVerb", wintypes.LPCWSTR),
-        ("lpFile", wintypes.LPCWSTR),
-        ("lpParameters", wintypes.LPCWSTR),
-        ("lpDirectory", wintypes.LPCWSTR),
+        ("cbSize", ctypes.wintypes.DWORD),
+        ("fMask", ctypes.wintypes.ULONG),
+        ("hwnd", ctypes.wintypes.HWND),
+        ("lpVerb", ctypes.wintypes.LPCWSTR),
+        ("lpFile", ctypes.wintypes.LPCWSTR),
+        ("lpParameters", ctypes.wintypes.LPCWSTR),
+        ("lpDirectory", ctypes.wintypes.LPCWSTR),
         ("nShow", ctypes.c_int),
-        ("hInstApp", wintypes.HINSTANCE),
-        ("lpIDList", wintypes.LPVOID),
-        ("lpClass", wintypes.LPCWSTR),
-        ("hkeyClass", wintypes.HKEY),
-        ("dwHotKey", wintypes.DWORD),
-        ("hIconOrMonitor", wintypes.HANDLE),
-        ("hProcess", wintypes.HANDLE),
+        ("hInstApp", ctypes.wintypes.HINSTANCE),
+        ("lpIDList", ctypes.wintypes.LPVOID),
+        ("lpClass", ctypes.wintypes.LPCWSTR),
+        ("hkeyClass", ctypes.wintypes.HKEY),
+        ("dwHotKey", ctypes.wintypes.DWORD),
+        ("hIconOrMonitor", ctypes.wintypes.HANDLE),
+        ("hProcess", ctypes.wintypes.HANDLE),
     )
 
 
@@ -92,9 +90,9 @@ class GUID(ctypes.Structure):
     """Win32 GUID."""
 
     _fields_ = (
-        ("Data1", wintypes.DWORD),
-        ("Data2", wintypes.WORD),
-        ("Data3", wintypes.WORD),
+        ("Data1", ctypes.wintypes.DWORD),
+        ("Data2", ctypes.wintypes.WORD),
+        ("Data3", ctypes.wintypes.WORD),
         ("Data4", ctypes.c_ubyte * 8),
     )
 
@@ -128,7 +126,7 @@ class Win32:
         Raises:
             BrokerError: If the name already exists (squatting) or creation fails.
         """
-        descriptor = wintypes.LPVOID()
+        descriptor = ctypes.wintypes.LPVOID()
         if not self._advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
             sddl, SDDL_REVISION_1, ctypes.byref(descriptor), None
         ):
@@ -219,7 +217,7 @@ class Win32:
 
     def client_pid(self, pipe: int) -> int:
         """Return the process id of the connected client."""
-        value = wintypes.ULONG()
+        value = ctypes.wintypes.ULONG()
         if not self._kernel32.GetNamedPipeClientProcessId(pipe, ctypes.byref(value)):
             self._fail("read the broker's process id")
         return int(value.value)
@@ -255,7 +253,7 @@ class Win32:
         """Wait for a process; return its exit code, or None on timeout."""
         if self._kernel32.WaitForSingleObject(process, timeout_ms) != WAIT_OBJECT_0:
             return None
-        code = wintypes.DWORD()
+        code = ctypes.wintypes.DWORD()
         self._kernel32.GetExitCodeProcess(process, ctypes.byref(code))
         return int(code.value)
 
@@ -274,21 +272,21 @@ class Win32:
 
     def current_user_sid(self) -> str:
         """Return the current process user's SID string."""
-        token = wintypes.HANDLE()
+        token = ctypes.wintypes.HANDLE()
         if not self._advapi32.OpenProcessToken(
             self._kernel32.GetCurrentProcess(), TOKEN_QUERY, ctypes.byref(token)
         ):
             self._fail("open the process token")
         try:
-            size = wintypes.DWORD()
+            size = ctypes.wintypes.DWORD()
             self._advapi32.GetTokenInformation(token, TOKEN_USER_CLASS, None, 0, ctypes.byref(size))
             buffer = ctypes.create_string_buffer(size.value)
             if not self._advapi32.GetTokenInformation(
                 token, TOKEN_USER_CLASS, buffer, size, ctypes.byref(size)
             ):
                 self._fail("read the token user")
-            sid = ctypes.cast(buffer, ctypes.POINTER(wintypes.LPVOID))[0]
-            text = wintypes.LPWSTR()
+            sid = ctypes.cast(buffer, ctypes.POINTER(ctypes.wintypes.LPVOID))[0]
+            text = ctypes.wintypes.LPWSTR()
             if not self._advapi32.ConvertSidToStringSidW(sid, ctypes.byref(text)):
                 self._fail("format the user SID")
             try:
@@ -304,7 +302,7 @@ class Win32:
         if self._ole32.CLSIDFromString(folder_id, ctypes.byref(guid)) != 0:
             msg = f"Bad known folder id {folder_id}"
             raise BrokerError(msg)
-        path = wintypes.LPWSTR()
+        path = ctypes.wintypes.LPWSTR()
         result = self._shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(path))
         try:
             if result != 0 or path.value is None:
@@ -336,18 +334,18 @@ class Win32:
     ) -> int:
         """Wait for overlapped I/O, a process exit, or a timeout; return bytes moved."""
         handles = [event] if process is None else [event, process]
-        array = (wintypes.HANDLE * len(handles))(*handles)
+        array = (ctypes.wintypes.HANDLE * len(handles))(*handles)
         waited = self._kernel32.WaitForMultipleObjects(len(handles), array, False, timeout_ms)
         if waited != WAIT_OBJECT_0:
             self._kernel32.CancelIoEx(pipe, ctypes.byref(overlapped))
-            moved = wintypes.DWORD()
+            moved = ctypes.wintypes.DWORD()
             self._kernel32.GetOverlappedResult(
                 pipe, ctypes.byref(overlapped), ctypes.byref(moved), True
             )
             reason = "timed out" if waited == WAIT_TIMEOUT else "the broker exited"
             msg = f"Broker pipe {what} failed: {reason}"
             raise BrokerError(msg)
-        moved = wintypes.DWORD()
+        moved = ctypes.wintypes.DWORD()
         if not self._kernel32.GetOverlappedResult(
             pipe, ctypes.byref(overlapped), ctypes.byref(moved), False
         ):
@@ -368,94 +366,99 @@ class Win32:
     def _declare(self) -> None:
         """Declare argument and return types so handles keep their width."""
         k, a, s, o = self._kernel32, self._advapi32, self._shell32, self._ole32
-        handle, dword, boolean = wintypes.HANDLE, wintypes.DWORD, wintypes.BOOL
+        handle, dword, boolean = ctypes.wintypes.HANDLE, ctypes.wintypes.DWORD, ctypes.wintypes.BOOL
         k.CreateNamedPipeW.restype = handle
         k.CreateNamedPipeW.argtypes = (
-            wintypes.LPCWSTR,
+            ctypes.wintypes.LPCWSTR,
             dword,
             dword,
             dword,
             dword,
             dword,
             dword,
-            wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
         )
         k.CreateFileW.restype = handle
         k.CreateFileW.argtypes = (
-            wintypes.LPCWSTR,
+            ctypes.wintypes.LPCWSTR,
             dword,
             dword,
-            wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
             dword,
             dword,
             handle,
         )
-        k.ConnectNamedPipe.argtypes = (handle, wintypes.LPVOID)
+        k.ConnectNamedPipe.argtypes = (handle, ctypes.wintypes.LPVOID)
         k.ConnectNamedPipe.restype = boolean
         k.ReadFile.argtypes = (
             handle,
-            wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
             dword,
-            wintypes.LPVOID,
-            wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
         )
         k.ReadFile.restype = boolean
         k.WriteFile.argtypes = (
             handle,
-            wintypes.LPCVOID,
+            ctypes.wintypes.LPCVOID,
             dword,
-            wintypes.LPVOID,
-            wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
         )
         k.WriteFile.restype = boolean
         k.GetOverlappedResult.argtypes = (
             handle,
-            wintypes.LPVOID,
-            wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
             boolean,
         )
         k.GetOverlappedResult.restype = boolean
-        k.CancelIoEx.argtypes = (handle, wintypes.LPVOID)
+        k.CancelIoEx.argtypes = (handle, ctypes.wintypes.LPVOID)
         k.CreateEventW.restype = handle
-        k.CreateEventW.argtypes = (wintypes.LPVOID, boolean, boolean, wintypes.LPCWSTR)
-        k.WaitForMultipleObjects.argtypes = (dword, wintypes.LPVOID, boolean, dword)
+        k.CreateEventW.argtypes = (
+            ctypes.wintypes.LPVOID,
+            boolean,
+            boolean,
+            ctypes.wintypes.LPCWSTR,
+        )
+        k.WaitForMultipleObjects.argtypes = (dword, ctypes.wintypes.LPVOID, boolean, dword)
         k.WaitForMultipleObjects.restype = dword
         k.WaitForSingleObject.argtypes = (handle, dword)
         k.WaitForSingleObject.restype = dword
-        k.GetExitCodeProcess.argtypes = (handle, wintypes.LPVOID)
-        k.GetNamedPipeClientProcessId.argtypes = (handle, wintypes.LPVOID)
+        k.GetExitCodeProcess.argtypes = (handle, ctypes.wintypes.LPVOID)
+        k.GetNamedPipeClientProcessId.argtypes = (handle, ctypes.wintypes.LPVOID)
         k.GetNamedPipeClientProcessId.restype = boolean
         k.GetProcessId.argtypes = (handle,)
         k.GetProcessId.restype = dword
         k.OpenProcess.argtypes = (dword, boolean, dword)
         k.OpenProcess.restype = handle
         k.CloseHandle.argtypes = (handle,)
-        k.LocalFree.argtypes = (wintypes.LPVOID,)
+        k.LocalFree.argtypes = (ctypes.wintypes.LPVOID,)
         k.GetCurrentProcess.restype = handle
         a.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = (
-            wintypes.LPCWSTR,
+            ctypes.wintypes.LPCWSTR,
             dword,
-            wintypes.LPVOID,
-            wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
         )
-        a.OpenProcessToken.argtypes = (handle, dword, wintypes.LPVOID)
+        a.OpenProcessToken.argtypes = (handle, dword, ctypes.wintypes.LPVOID)
         a.GetTokenInformation.argtypes = (
             handle,
             ctypes.c_int,
-            wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
             dword,
-            wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
         )
-        a.ConvertSidToStringSidW.argtypes = (wintypes.LPVOID, wintypes.LPVOID)
-        s.ShellExecuteExW.argtypes = (wintypes.LPVOID,)
+        a.ConvertSidToStringSidW.argtypes = (ctypes.wintypes.LPVOID, ctypes.wintypes.LPVOID)
+        s.ShellExecuteExW.argtypes = (ctypes.wintypes.LPVOID,)
         s.ShellExecuteExW.restype = boolean
         s.SHGetKnownFolderPath.argtypes = (
-            wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
             dword,
             handle,
-            wintypes.LPVOID,
+            ctypes.wintypes.LPVOID,
         )
         s.SHGetKnownFolderPath.restype = ctypes.c_long
-        o.CLSIDFromString.argtypes = (wintypes.LPCWSTR, wintypes.LPVOID)
+        o.CLSIDFromString.argtypes = (ctypes.wintypes.LPCWSTR, ctypes.wintypes.LPVOID)
         o.CLSIDFromString.restype = ctypes.c_long
-        o.CoTaskMemFree.argtypes = (wintypes.LPVOID,)
+        o.CoTaskMemFree.argtypes = (ctypes.wintypes.LPVOID,)
