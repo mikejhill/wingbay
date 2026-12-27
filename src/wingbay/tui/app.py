@@ -26,6 +26,7 @@ from wingbay.tui.model import TypeFilter
 from wingbay.tui.preferences import Preferences
 from wingbay.tui.screens.help import HelpScreen
 from wingbay.tui.screens.main import MainScreen
+from wingbay.tui.screens.settings import SettingsScreen
 from wingbay.tui.themes import BY_SETTING, DARK, THEMES
 from wingbay.tui.widgets import Interruptible, MessageLine, SolidScrollBar, say
 
@@ -215,9 +216,6 @@ class WingbayApp(App[int]):
 
     def action_settings(self) -> None:
         """Open the Settings page."""
-        # Imported here: the page reaches back to this app, so a top-level import is a cycle.
-        from wingbay.tui.screens.settings import SettingsScreen  # noqa: PLC0415
-
         if not isinstance(self.screen, SettingsScreen):
             self.push_screen(SettingsScreen(self.preferences, self.broker))
 

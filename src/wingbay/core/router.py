@@ -94,7 +94,8 @@ class ElevationRouter:
             case ElevationRequirement.ELEVATES_SELF:
                 return RouteDecision(Route.ADMIN, RouteReason.ELEVATES_SELF)
             case ElevationRequirement.UNKNOWN:
-                return self._install_unknown(facts)
+                pass
+        return self._install_unknown(facts)
 
     def _install_unknown(self, facts: InstallerFacts) -> RouteDecision:
         """Route an install whose manifest gives no elevation requirement."""
@@ -135,4 +136,5 @@ class ElevationRouter:
                     needs_choice=True,
                 )
             case UnknownRoutePolicy.USER:
-                return RouteDecision(Route.USER, RouteReason.UNKNOWN_DEFAULT, may_prompt=True)
+                pass
+        return RouteDecision(Route.USER, RouteReason.UNKNOWN_DEFAULT, may_prompt=True)

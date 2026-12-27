@@ -38,11 +38,9 @@ class RasterImage(Protocol):
 
     def convert(self, mode: str) -> Self:
         """Return a copy in another pixel mode."""
-        ...
 
     def save(self, fp: Path, **options: object) -> None:
         """Write the image to ``fp``."""
-        ...
 
 
 class Dependencies:

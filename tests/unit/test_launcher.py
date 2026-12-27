@@ -42,7 +42,7 @@ class FixedStarter:
 def launcher(
     win32: FakeWin32, starter: FixedStarter | None = None, logs: Path | None = None
 ) -> BrokerLauncher:
-    native = cast("Win32", win32)
+    native = cast(Win32, win32)
     settings = LaunchSettings(
         heartbeat=1e9,
         logs=WingetLogs(logs or Path("no-such-diag-folder")),
@@ -290,7 +290,7 @@ def test_outcome_mapping(outcome: dict[str, object], status: ItemStatus, reboot:
 
 def test_elevated_starter_uses_the_known_folder_powershell() -> None:
     win32 = FakeWin32()
-    native = cast("Win32", win32)
+    native = cast(Win32, win32)
 
     ElevatedStarter(native, BrokerInstallation(native)).start("wingbay-" + "a" * 32)
 
@@ -302,7 +302,7 @@ def test_elevated_starter_uses_the_known_folder_powershell() -> None:
 
 def test_state_reports_missing_mismatched_and_ready(tmp_path: Path) -> None:
     win32 = FakeWin32(root=str(tmp_path) + "/")
-    native = cast("Win32", win32)
+    native = cast(Win32, win32)
     installed = BrokerInstallation(native)
     if installed.state() is BrokerState.UNSUPPORTED:
         pytest.skip("the broker is Windows-only")
@@ -324,7 +324,7 @@ def test_install_runs_a_readable_setup_command_and_verifies_the_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     win32 = FakeWin32()
-    native = cast("Win32", win32)
+    native = cast(Win32, win32)
     states = iter([BrokerState.READY])
     monkeypatch.setattr(BrokerInstallation, "state", lambda _self: next(states))
 
@@ -344,7 +344,7 @@ def test_install_refuses_when_the_result_is_not_trusted(monkeypatch: pytest.Monk
     monkeypatch.setattr(BrokerInstallation, "state", lambda _self: BrokerState.HASH_MISMATCH)
 
     with pytest.raises(BrokerError, match="hash does not match"):
-        BrokerInstallation(cast("Win32", win32)).install()
+        BrokerInstallation(cast(Win32, win32)).install()
 
 
 @pytest.mark.parametrize(
@@ -356,13 +356,13 @@ def test_failed_elevated_steps_raise(code: int | None, message: str) -> None:
     win32.exit_code = code
 
     with pytest.raises(BrokerError, match=message):
-        BrokerInstallation(cast("Win32", win32)).uninstall()
+        BrokerInstallation(cast(Win32, win32)).uninstall()
 
 
 def test_uninstall_names_only_the_action() -> None:
     win32 = FakeWin32()
 
-    BrokerInstallation(cast("Win32", win32)).uninstall()
+    BrokerInstallation(cast(Win32, win32)).uninstall()
 
     parameters = win32.runas[0][1]
     assert parameters.endswith('install-broker.ps1" -Action Uninstall')

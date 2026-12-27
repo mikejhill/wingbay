@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING, ClassVar, Final, cast, override
+from typing import ClassVar, Final, cast, override
 
 from textual import on
 from textual.app import ComposeResult
@@ -15,15 +15,13 @@ from wingbay import labels, messages
 from wingbay.core.ports import BrokerState
 from wingbay.core.service import Proposal
 from wingbay.models import RUN_ORDER, DisplayText, PlanItem, Route, Step
+from wingbay.tui.host import AppHost
 from wingbay.tui.screens.broker import BrokerDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.notice import NoticeDialog
 from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.steps import ReviewRow
 from wingbay.tui.widgets import PlanTable, TitleBar, say
-
-if TYPE_CHECKING:
-    from wingbay.tui.app import WingbayApp
 
 COLUMNS: Final = (("#", "seq"), ("Action", "action"), ("Package", "package"),
                   ("Version", "version"), ("Route", "route"), ("Why", "why"))  # fmt: skip
@@ -58,9 +56,9 @@ class ReviewScreen(Screen[Proposal | None]):
         self.skipped = skipped
 
     @property
-    def wingbay(self) -> WingbayApp:
+    def wingbay(self) -> AppHost:
         """The application, typed."""
-        return cast("WingbayApp", self.app)
+        return cast("AppHost", self.app)
 
     @override
     def compose(self) -> ComposeResult:
