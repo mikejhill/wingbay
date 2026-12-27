@@ -8,24 +8,14 @@ WinGet reject it although WinGet's own upgrade accepts it.
 from __future__ import annotations
 
 from tests.support.builders import ProgressLog, item, package
-from wingbay.backend.bridge import BridgeRows
-from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeEntry, FakeRunner, FakeWorld
-from wingbay.core.executor import Executor
-from wingbay.core.planner import Planner, Request
-from wingbay.core.ports import BrokerState, CancelToken
-from wingbay.core.router import ElevationRouter
-from wingbay.core.service import PackageService
-from wingbay.models import (
-    Action,
-    InstallerFacts,
-    InstallerScope,
-    InstallerType,
-    ItemStatus,
-    Plan,
-    Route,
-    RouteDecision,
-    RouteReason,
-)
+from wingbay.demo import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
+from wingbay.demo.world import FakeEntry
+from wingbay.packages import Action, InstallerFacts, InstallerScope, InstallerType
+from wingbay.packages.adapters.bridge import BridgeRows
+from wingbay.planning import ElevationRouter, Plan, Planner, Request, Route
+from wingbay.planning.models import RouteDecision, RouteReason
+from wingbay.runs import BrokerState, CancelToken, ItemStatus, PackageService
+from wingbay.runs.core.executor import Executor
 
 NO_INSTALLER = InstallerFacts(installed_scope=InstallerScope.SYSTEM, has_installer=False)
 BLOCKED = RouteDecision(Route.USER, RouteReason.NO_INSTALLER, can_promote=False, blocked=True)

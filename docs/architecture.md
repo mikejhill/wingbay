@@ -9,54 +9,49 @@ review:
 
 # Architecture
 
-Wingbay is a ports-and-adapters Python app with a pure core, two interfaces (CLI and TUI), and two PowerShell child processes: an unelevated bridge for reading WinGet and running user-route items, and an optional elevated broker for administrator items. Dependencies point inward, and import-linter enforces it.
+Wingbay is a Python app divided by feature, with two interfaces (CLI and TUI) and two PowerShell child processes: an unelevated bridge for reading WinGet, and an optional elevated broker for administrator items. Inside each feature, dependencies point inward: rules and ports know nothing about WinGet, Windows, or the terminal, and adapters implement the ports. import-linter enforces it.
 
-## Layers
+## Packages
 
-| Layer | Modules | Responsibility |
-| --- | --- | --- |
-| Domain | `wingbay.models` | Value objects: `Package`, `InstallerFacts`, `RouteDecision`, `Privilege`, `Plan`, `PlanItem`, `ItemResult`, `RunSummary`; `DisplayText` sanitizing; WinGet exit-code meanings. |
-| Core: ports | `wingbay.core.ports` | Protocols the core needs: `PackageCatalog`, `PackageRunner`, `BrokerGateway`, `BrokerSession`, `RunJournal`; plus `Progress`, `BrokerState`, and `CancelToken`. |
-| Core: rules | `wingbay.core.router`, `planner`, `selection`, `queue` | Route each item to user or admin from installer facts; build a validated, ordered, frozen plan; apply the bulk-selection rules; hold the action queue, its per-package rules, and the run order. |
-| Core: run | `wingbay.core.executor`, `service`, `commands` | Run a plan serially, opening the broker once when it is ready, and journal each item; `PackageService` is the single use-case API for both interfaces; `WingetCommand` builds the plain `winget` command for an item. |
-| Adapters | `wingbay.backend.bridge` | `PowerShellCatalog` and `BridgeRunner` over the bridge process. |
-| Adapters | `wingbay.backend.fake` | Synthetic world for `--demo` and tests. |
-| Adapters | `wingbay.backend.journal` | `FileJournal`: one folder per run under the logs folder, with `run.log`, one log per item, and WinGet's own log. |
-| Adapters | `wingbay.elevation.protocol`, `launcher`, `installation`, `win32` | Broker plan rules and message parsing (pure), the per-run launcher and session, install and hash check, and the Win32 calls. |
-| Interfaces | `wingbay.cli`, `wingbay.tui` | Argument parsing, confirmation, output, and exit codes; the Textual screens. |
-| Composition root | `wingbay.__main__` | Load settings, build the demo or real backend, and start the CLI or the TUI. |
+| Package | Responsibility |
+| --- | --- |
+| `packages` | What is installed and what the catalog offers: `Package`, `InstallerFacts`, and the `PackageCatalog` and `DependencyReader` ports. Adapters: the PowerShell bridge (`PowerShellCatalog`) and `winget show` (`WingetShow`). |
+| `pins` | Pin kinds, the rules a pin must meet, the `winget pin` commands, and WinGet's pin store (`WingetPins`). |
+| `planning` | Queue changes, apply the bulk-selection rules, add missing dependencies, route each item to user or admin, and freeze an ordered `Plan`. `WingetCommand` builds the plain command for an item. No adapters. |
+| `history` | One entry per step Wingbay ran, and the file that keeps them. |
+| `risks` | WinGet settings that weaken its checks (`WingetSettingsProbe`), and the file of the ones the user accepted. |
+| `runs` | Propose a plan and run it: `PackageService` is the one API for both interfaces, `Executor` runs the items. It declares the ports a run needs, the broker's included. Adapters: `winget.exe` and its output relay, the run journal, Windows Installer, and running processes. |
+| `broker` | The elevated broker: plan rules and message parsing (`core/protocol.py`, pure), and the launcher, the installation, and the Win32 calls. Implements the broker ports of `runs`. |
+| `settings` | The settings file and the folders Wingbay uses. |
+| `self_upgrade` | Check and upgrade Wingbay's own install. |
+| `demo` | A synthetic world for `--demo` and tests. |
+| `shared` | What two or more features use: `AppError`, `DisplayText` sanitizing, exit-code meanings, command quoting, output decoding, and atomic file writes. |
+| `cli`, `tui` | The interfaces: arguments, confirmation, output, and exit codes; the Textual screens. `labels` and `messages` hold the wording both use. |
+| `__main__` | The composition root: load settings, build the demo or real backend, and start the CLI or the TUI. |
+
+`packages`, `runs`, and `broker` have `core/` and `adapters/` folders. The other features keep flat modules, with one module per adapter.
 
 ```mermaid
 flowchart TD
     main["__main__<br/>composition root"]
-    cli["cli"]
-    tui["tui"]
-    service["core.service<br/>PackageService"]
-    rules["core: router, planner,<br/>selection, queue, executor"]
-    ports["core.ports<br/>(protocols)"]
-    models["models<br/>(domain)"]
-    bridge["backend.bridge"]
-    fake["backend.fake"]
-    elevation["elevation: launcher,<br/>installation, win32"]
-    protocol["elevation.protocol<br/>(pure)"]
+    delivery["cli, tui"]
+    top["broker, demo,<br/>self_upgrade, settings"]
+    runs["runs<br/>PackageService, Executor, ports"]
+    middle["planning, history, risks"]
+    pins["pins"]
+    packages["packages"]
+    shared["shared"]
 
-    main --> cli
-    main --> tui
-    main --> bridge
-    main --> fake
-    main --> elevation
-    cli --> service
-    tui --> service
-    service --> rules
-    rules --> ports
-    rules --> models
-    bridge -. implements .-> ports
-    fake -. implements .-> ports
-    elevation -. implements .-> ports
-    elevation --> protocol
+    main --> delivery
+    delivery --> top
+    top --> runs
+    runs --> middle
+    middle --> pins
+    pins --> packages
+    packages --> shared
 ```
 
-The diagram shows the import direction: interfaces and adapters depend on the core, the core depends only on the domain, and only the composition root knows every adapter.
+The diagram shows the order of the packages: each may import any package below it, never one above or beside it. `broker` sits above `runs` because it implements the ports that `runs` declares.
 
 ## Import Contracts
 
@@ -64,13 +59,14 @@ The diagram shows the import direction: interfaces and adapters depend on the co
 
 | Contract | Type | Rule |
 | --- | --- | --- |
-| Core depends on nothing outside the domain | forbidden | `wingbay.core` and `wingbay.models` may not import `wingbay.backend`, `wingbay.elevation`, `wingbay.tui`, `wingbay.cli`, `wingbay.config`, `textual`, `subprocess`, or `ctypes`. |
-| Broker protocol is pure | forbidden | `wingbay.elevation.protocol` may not import `wingbay.backend`, `wingbay.tui`, `wingbay.elevation.launcher`, `wingbay.elevation.win32`, `wingbay.elevation.installation`, `subprocess`, or `ctypes`. |
-| Adapters never import each other or an interface | independence | `wingbay.backend`, `wingbay.tui`, and `wingbay.elevation.launcher` do not import one another. |
-| The TUI never imports adapters | forbidden | `wingbay.tui` may not import `wingbay.backend.bridge`, `wingbay.elevation.launcher`, `wingbay.elevation.win32`, or `wingbay.elevation.installation`. |
+| Features depend only on the features below them | layers | The order in the diagram. Shared code imports no feature, and no feature imports an interface or the composition root. A new package fails until it has a place. |
+| Rules and ports never import adapters, delivery, or I/O | forbidden | Rules and ports may not import an adapter module, `textual`, `subprocess`, `ctypes`, `sqlite3`, `urllib`, or `winreg`. |
+| A feature is used only through its package (one contract per feature) | protected | Only the feature itself imports its modules; everything else imports from its `__init__.py`. |
 | No module or package is part of an import cycle | acyclic siblings | Holds for `wingbay` and every package in it, type-checking imports included. TUI screens reach the app through the `AppHost` protocol in `wingbay.tui.host`. |
 
-The rationale is in [ADR-0005](decisions/0005-define-ports-in-core-enforced-by-import-linter.md).
+A feature's package also exports its adapters, for the composition root. `tests/contract/test_boundaries.py` checks that the CLI and the TUI use none of them.
+
+The rationale is in [ADR-0029](decisions/0029-divide-code-by-feature.md).
 
 ## Child Processes
 
@@ -85,19 +81,19 @@ Both run in the in-box Windows PowerShell 5.1 (`powershell.exe -NoProfile -NonIn
 
 The bridge imports the Microsoft.WinGet.Client module (1.28 or later) and serves these requests: `hello`, `list`, `search`, `facts`, and `quit`. It never runs an install. Each request is one JSON object per line with an `id`; each response carries the same `id` and either `ok: true` with a `result` or `ok: false` with an `error`. Lines with an `event` key report progress.
 
-- `hello` returns the bridge protocol version, the PowerShell version, and the module version. `BridgeContract` in `backend/bridge.py` rejects a protocol mismatch or a module older than 1.28.
+- `hello` returns the bridge protocol version, the PowerShell version, and the module version. `BridgeContract` in `packages/adapters/bridge.py` rejects a protocol mismatch or a module older than 1.28.
 - `list` and `search` read packages through the module and the COM objects it wraps; `facts` reads installer elevation facts from the same COM objects ([ADR-0002](decisions/0002-read-installer-facts-through-module-com-objects.md)).
 Every request has a timeout on the Python side (60 s for `hello`).
 
 ### User-Route Runs
 
-`WingetRunner` in `backend/winget.py` runs each user-route item with `winget.exe`, unelevated, using the command Review shows plus `--silent`, `--disable-interactivity`, the agreement flags, and `--log` with a path in the run folder, which WinGet passes only to installers that take a log path ([ADR-0012](decisions/0012-run-user-route-items-with-winget-exe.md)). A reader thread feeds a queue that the relay waits on with a one-second timeout, so it uses no CPU while WinGet is quiet.
+`WingetRunner` in `runs/adapters/winget.py` runs each user-route item with `winget.exe`, unelevated, using the command Review shows plus `--silent`, `--disable-interactivity`, the agreement flags, and `--log` with a path in the run folder, which WinGet passes only to installers that take a log path ([ADR-0012](decisions/0012-run-user-route-items-with-winget-exe.md)). A reader thread feeds a queue that the relay waits on with a one-second timeout, so it uses no CPU while WinGet is quiet.
 
-`ItemRelay` in `relay.py` follows one winget run on either route: WinGet's console lines, how long each phase took, a line after 15 silent seconds that says what WinGet is waiting for and for how long (`Installer still running after 1m15s, waiting for setup.exe (PID 42)`; console hosts are left out), and the errors, warnings, and installer steps from WinGet's diagnostic log. Those lines start with `WinGet error:`, `WinGet warning:`, or `WinGet log:`; the raw lines, with their level and component tags, stay in the item's log. WinGet writes that log as `WinGet-<time>.log` in its `DiagOutputDir` whatever `--log` says; `WingetLogs` finds the item's log by the command line in its header and the item's start time, and the item log names it.
+`ItemRelay` in `runs/adapters/relay.py` follows one winget run on either route: WinGet's console lines, how long each phase took, a line after 15 silent seconds that says what WinGet is waiting for and for how long (`Installer still running after 1m15s, waiting for setup.exe (PID 42)`; console hosts are left out), and the errors, warnings, and installer steps from WinGet's diagnostic log. Those lines start with `WinGet error:`, `WinGet warning:`, or `WinGet log:`; the raw lines, with their level and component tags, stay in the item's log. WinGet writes that log as `WinGet-<time>.log` in its `DiagOutputDir` whatever `--log` says; `WingetLogs` finds the item's log by the command line in its header and the item's start time, and the item log names it.
 
 ### Pins
 
-`WingetPins` in `backend/pins.py` reads pins from WinGet's per-user pin store, `pinning.db`, read-only and only when its schema version and columns are the known ones, and changes them with `winget pin add` and `winget pin remove`, unelevated ([ADR-0014](decisions/0014-read-pins-from-the-winget-pin-store.md)). `PinRules` in `core/pins.py` validates every id, source, and range before a command is built. Pins never go through the broker.
+`WingetPins` in `pins/winget_pins.py` reads pins from WinGet's per-user pin store, `pinning.db`, read-only and only when its schema version and columns are the known ones, and changes them with `winget pin add` and `winget pin remove`, unelevated ([ADR-0014](decisions/0014-read-pins-from-the-winget-pin-store.md)). `PinRules` in `pins/models.py` validates every id, source, and range before a command is built. Pins never go through the broker.
 
 ### Broker
 
@@ -130,9 +126,9 @@ The sequence shows one run with the broker ready: one UAC prompt, a mutual check
 
 ## Main Flow
 
-1. `PackageService.installed()` and `pins()` read the installed packages and pins. For the TUI's text filter, `search()` reads the local sources fast and without versions, `search_remote()` then reads the network sources, `versions()` fills the versions in, and `details()` reads the highlighted package's description. All go through core ports.
-2. The user queues changes. In the TUI, one grid holds every package ([ADR-0015](decisions/0015-manage-every-package-in-one-grid.md)): `tui.model.GridState` merges installed packages, stale pins, and search results, applies the Type filter and the text filter, and keeps an `ActionQueue` from `core/queue.py`. Each key queues a step (upgrade, install, uninstall, pin, or unpin) for the selected rows; `QueueRules` refuses steps a row does not fit (such as an upgrade past a Blocking or Gating pin without its unpin queued), a new step replaces those it contradicts (one package action and one pin change per package, and no pin with an uninstall), and the queue is checked again after each refresh. The main screen debounces the source search, reads versions and descriptions in workers, and drops results for stale queries and rows. `Selection` applies the bulk rule: select all skips pinned and unknown-version packages.
-3. `PackageService.propose()` takes the queue's requests, unpins, and pins; `QueueCheck` rejects contradictions, the service reads elevation facts for the package actions, and `Planner` validates the requests, orders them by the run order of [ADR-0016](decisions/0016-queue-changes-and-run-them-in-a-fixed-order.md) (uninstalls, then installs, then upgrades; `RUN_ORDER` in `models.py` puts unpins before and pins after), routes each with `ElevationRouter` ([ADR-0004](decisions/0004-route-items-by-installer-facts.md)), and freezes the `Plan`. Missing facts never block a plan; those items route as unknown.
+1. `PackageService.installed()` and `pins()` read the installed packages and pins. For the TUI's text filter, `search()` reads the local sources fast and without versions, `search_remote()` then reads the network sources, `versions()` fills the versions in, and `details()` reads the highlighted package's description. All go through ports.
+2. The user queues changes. In the TUI, one grid holds every package ([ADR-0015](decisions/0015-manage-every-package-in-one-grid.md)): `tui.model.GridState` merges installed packages, stale pins, and search results, applies the Type filter and the text filter, and keeps an `ActionQueue` from `planning/queue.py`. Each key queues a step (upgrade, install, uninstall, pin, or unpin) for the selected rows; `QueueRules` refuses steps a row does not fit (such as an upgrade past a Blocking or Gating pin without its unpin queued), a new step replaces those it contradicts (one package action and one pin change per package, and no pin with an uninstall), and the queue is checked again after each refresh. The main screen debounces the source search, reads versions and descriptions in workers, and drops results for stale queries and rows. `Selection` applies the bulk rule: select all skips pinned and unknown-version packages.
+3. `PackageService.propose()` takes the queue's requests, unpins, and pins; `QueueCheck` rejects contradictions, the service reads elevation facts for the package actions, and `Planner` validates the requests, orders them by the run order of [ADR-0016](decisions/0016-queue-changes-and-run-them-in-a-fixed-order.md) (uninstalls, then installs, then upgrades; `RUN_ORDER` in `planning/models.py` puts unpins before and pins after), routes each with `ElevationRouter` ([ADR-0004](decisions/0004-route-items-by-installer-facts.md)), and freezes the `Plan`. Missing facts never block a plan; those items route as unknown.
 4. The interface shows Review: each step in run order with its route, the reason, and the expected UAC prompt count. Route overrides go through `PackageService.revise()`, which keeps the pin changes.
 5. After confirmation, `PackageService.run_queue()` removes the queued pins through the `PinStore`, runs the plan with `Executor`, then adds the queued pins; an upgrade whose unpin failed and a pin whose install failed are skipped with the reason. `Executor` runs items one at a time. When the broker is ready and the plan has admin items, it opens one broker session before the first step, pin changes included. If the broker cannot start, the interface is asked first: going back runs nothing (`RunDeclinedError`). If the user continues, or the broker fails later, the remaining admin items run through `WingetRunner`, each with its installer's own prompt, and the summary carries a warning. `BrokerGateway.problem()` finds a refusal early, so Review can show it and ask before the run.
 6. Cancelling stops the queue after the current item; remaining items become `skipped`. Interrupting (`Ctrl+C`) also ends the current `winget.exe`, never the installer it started; an item the broker runs cannot be ended from the app, so the app stops waiting for it. The `RunSummary` records each result, pin changes included, failures, and whether a restart is needed.
@@ -140,7 +136,7 @@ The sequence shows one run with the broker ready: one UAC prompt, a mutual check
 
 ## Settings
 
-`wingbay.config.SettingsLoader` reads `~\.config\wingbay\config.toml` (or `--config PATH`; folders come from `wingbay.paths.AppPaths`, see [ADR-0011](decisions/0011-keep-user-files-in-xdg-folders.md)) with `tomllib`. Every key is optional; unknown tables or keys raise a `ConfigurationError`, and the app exits with code 1; an unknown theme or default type only warns and falls back to the default. `UiWriter` saves the theme or the default type picked in the TUI by changing that one line. The keys are `routing.unknown`, `ui.theme`, `ui.default_type`, `broker.sources`, and `bridge.module_path`; the root [README](../README.md#settings) shows the example file.
+`wingbay.settings.SettingsLoader` reads `~\.config\wingbay\config.toml` (or `--config PATH`; folders come from `wingbay.settings.AppPaths`, see [ADR-0011](decisions/0011-keep-user-files-in-xdg-folders.md)) with `tomllib`. Every key is optional; unknown tables or keys raise a `ConfigurationError`, and the app exits with code 1; an unknown theme or default type only warns and falls back to the default. `UiWriter` saves the theme or the default type picked in the TUI by changing that one line. The keys are `routing.unknown`, `ui.theme`, `ui.default_type`, `broker.sources`, and `bridge.module_path`; the root [README](../README.md#settings) shows the example file.
 
 ## Closing and Diagnostics
 

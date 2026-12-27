@@ -30,11 +30,11 @@ from tests.support.desktop import RecordingDesktop
 from tests.support.title_case import TitleCase
 from wingbay import labels, messages
 from wingbay.__main__ import Application
-from wingbay.backend.fake import (
+from wingbay.broker import BrokerAdmin
+from wingbay.cli import Cli, ExitCode, Parser
+from wingbay.demo import (
     FakeBrokerGateway,
     FakeCatalog,
-    FakeEntry,
-    FakeManifests,
     FakePins,
     FakeRunner,
     FakeSettingsProbe,
@@ -42,34 +42,32 @@ from wingbay.backend.fake import (
     MemoryAcknowledgements,
     MemoryHistory,
 )
-from wingbay.backend.journal import FileJournal
-from wingbay.cli import Cli, ExitCode, Parser
-from wingbay.core.pins import Pin, PinKind
-from wingbay.core.ports import (
-    BrokerAdmin,
-    BrokerState,
-    CancelToken,
-    ProgressSink,
-    RiskySetting,
-)
-from wingbay.core.router import UnknownRoutePolicy
-from wingbay.core.service import INSTALLER_NOTICE, PackageService
-from wingbay.exceptions import AppError, BrokerError, ConfigurationError
-from wingbay.models import (
+from wingbay.demo.world import FakeEntry, FakeManifests
+from wingbay.packages import (
     Action,
     CatalogEntry,
     Dependency,
-    DisplayText,
     InstallerFacts,
-    ItemResult,
-    ItemStatus,
     Package,
     PackageDetails,
-    PlanItem,
-    Route,
-    RunSummary,
-    Step,
 )
+from wingbay.pins import Pin, PinKind
+from wingbay.planning import PlanItem, Route, Step, UnknownRoutePolicy
+from wingbay.risks import RiskySetting
+from wingbay.runs import (
+    INSTALLER_NOTICE,
+    BrokerError,
+    BrokerState,
+    CancelToken,
+    FileJournal,
+    ItemResult,
+    ItemStatus,
+    PackageService,
+    ProgressSink,
+    RunSummary,
+)
+from wingbay.settings import ConfigurationError
+from wingbay.shared import AppError, DisplayText
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import GridState, TypeFilter
 from wingbay.tui.preferences import Preferences

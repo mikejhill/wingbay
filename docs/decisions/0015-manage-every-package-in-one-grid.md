@@ -1,12 +1,12 @@
 ---
 type: decision
-status: proposed
+status: accepted
 authority: informative
 criticality: normal
 review:
   status: unreviewed
 extensions:
-  decision_makers: []
+  decision_makers: [mikejhill]
   consulted: []
   informed: []
   supersedes: []

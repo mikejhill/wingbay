@@ -20,8 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from wingbay.elevation.installation import BrokerInstallation
-from wingbay.elevation.win32 import Win32
+from wingbay.broker import BrokerInstallation, Win32
 
 THROWAWAY = os.environ.get("WINGBAY_E2E_THROWAWAY") == "1"
 

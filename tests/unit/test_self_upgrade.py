@@ -14,18 +14,17 @@ from typing import TYPE_CHECKING, override
 import pytest
 
 from tests.support.tool_dir import LAUNCHER, ToolDir
-from wingbay.backend.fake import FakeCatalog, FakeRunner, FakeWorld
-from wingbay.backend.install import REPAIR, Install
-from wingbay.backend.processes import PortableProcesses
-from wingbay.backend.self_upgrade import BROKER_ASK, Commands, OtherWindows, SelfUpgrade
 from wingbay.cli import Cli, ExitCode, Parser, StreamTerminal
-from wingbay.core.service import PackageService
-from wingbay.relay import ProcessTree
+from wingbay.demo import FakeCatalog, FakeRunner, FakeWorld
+from wingbay.runs import PackageService, PortableProcesses, ProcessTree
+from wingbay.self_upgrade import Install, SelfUpgrade
+from wingbay.self_upgrade.install import REPAIR
+from wingbay.self_upgrade.upgrade import BROKER_ASK, Commands, OtherWindows
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from wingbay.core.ports import Terminal
+    from wingbay.self_upgrade import Terminal
 
 NEW_LAUNCHER = b"MZ synthetic launcher, next version"
 UV = "C:/uv/uv.exe"
@@ -338,7 +337,7 @@ def test_other_windows_leave_out_the_processes_of_this_command(
 
 def test_ancestors_follow_parents_and_stop_at_a_loop(monkeypatch: pytest.MonkeyPatch) -> None:
     tree = {4: (3, "d"), 3: (2, "c"), 2: (3, "b")}
-    monkeypatch.setattr("wingbay.relay.sys.platform", "win32")
+    monkeypatch.setattr("wingbay.runs.adapters.process_tree.sys.platform", "win32")
     monkeypatch.setattr(ProcessTree, "_snapshot", staticmethod(lambda: tree))
 
     assert ProcessTree.ancestors(4) == [3, 2]

@@ -9,15 +9,15 @@ from pathlib import Path
 import pytest
 
 from wingbay.__main__ import AppLog, Backends
-from wingbay.backend.fake import (
+from wingbay.demo import (
     FakeCatalog,
     FakeRunner,
     FakeSettingsProbe,
     FakeWorld,
     MemoryAcknowledgements,
 )
-from wingbay.core.ports import RiskySetting
-from wingbay.core.service import PackageService
+from wingbay.risks import RiskySetting
+from wingbay.runs import PackageService
 
 
 @pytest.fixture(autouse=True)
@@ -40,9 +40,9 @@ def test_records_go_to_the_file_and_not_the_terminal(
     AppLog.start(path, "warning")
     assert not path.exists(), "no file until there is something to write"
 
-    logging.getLogger("wingbay.core.executor").warning("the broker refused")
+    logging.getLogger("wingbay.runs.core.executor").warning("the broker refused")
 
-    assert "WARNING wingbay.core.executor: the broker refused" in path.read_text("utf-8")
+    assert "WARNING wingbay.runs.core.executor: the broker refused" in path.read_text("utf-8")
     assert capfd.readouterr() == ("", "")
 
 

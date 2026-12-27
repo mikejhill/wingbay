@@ -1,12 +1,12 @@
 ---
 type: decision
-status: proposed
+status: accepted
 authority: informative
 criticality: normal
 review:
   status: unreviewed
 extensions:
-  decision_makers: []
+  decision_makers: [mikejhill]
   consulted: []
   informed: []
   supersedes: [ADR-0009]
@@ -21,7 +21,7 @@ extensions:
 - **CPU.** The bridge kept one core busy for the whole of each install. The cmdlets wait for their operation in `PowerShellCmdlet.Wait` ([`PowerShellCmdlet.cs` line 324 in microsoft/winget-cli](https://github.com/microsoft/winget-cli/blob/794d29b57265de6508aae1fefb41839b7e7a1006/src/PowerShell/CommonFiles/PowerShellCmdlet.cs#L324)). That method loops on `while (!(runningTask.IsCompleted && this.queuedStreams.IsCompleted))` with no sleep or blocking wait, so it spins until the installer finishes.
 - **Output.** The cmdlets return only a final result. The Run screen showed "running" and then "done", even for installs that took minutes, with no download, hash check, or installer stage.
 
-This decision covers how `PackageRunner` runs user-route items (`backend/winget.py`) and the fallback for admin items when the broker is unavailable. Admin items through the broker already run `winget.exe` ([ADR-0003](0003-use-optional-single-uac-broker-over-per-run-pipe.md)).
+This decision covers how `PackageRunner` runs user-route items (`runs/adapters/winget.py`) and the fallback for admin items when the broker is unavailable. Admin items through the broker already run `winget.exe` ([ADR-0003](0003-use-optional-single-uac-broker-over-per-run-pipe.md)).
 
 ## Decision Drivers
 

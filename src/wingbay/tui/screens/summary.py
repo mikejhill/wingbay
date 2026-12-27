@@ -11,9 +11,9 @@ from textual.screen import Screen
 from textual.widgets import DataTable, Footer, RichLog, Static
 
 from wingbay import labels, messages
-from wingbay.core.commands import WingetCommand
-from wingbay.core.planner import Request
-from wingbay.models import DisplayText, ItemStatus, PinStepResult, PlanItem, RunSummary, Step
+from wingbay.planning import PlanItem, Request, Step, WingetCommand
+from wingbay.runs import ItemStatus, PinStepResult, RunSummary
+from wingbay.shared import DisplayText
 from wingbay.tui.desktop import Desktop, desktop_of
 from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.widgets import FitTable, TitleBar, say

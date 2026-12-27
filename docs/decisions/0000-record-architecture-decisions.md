@@ -1,12 +1,12 @@
 ---
 type: decision
-status: proposed
+status: accepted
 authority: informative
 criticality: low
 review:
   status: unreviewed
 extensions:
-  decision_makers: []
+  decision_makers: [mikejhill]
   consulted: []
   informed: []
   supersedes: []
@@ -36,5 +36,5 @@ Chosen option: "ADRs in `docs/decisions/`", because the decisions above span sev
 ## More Information
 
 - Format: the full or minimal template with YAML lifecycle metadata. Files are `NNNN-title-with-dashes.md`, numbered in order.
-- Status starts as `proposed`. Only the maintainers change it to `accepted`, `rejected`, or `superseded`.
+- Status starts as `proposed` unless the maintainer has already made the decision. Only the maintainer, or someone the maintainer delegates it to, changes it to `accepted`, `rejected`, or `superseded`.
 - Index: [README.md](README.md).

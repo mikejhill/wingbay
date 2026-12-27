@@ -12,7 +12,7 @@ review:
 The broker is optional. Without it, Wingbay runs entirely as the user, and each installer that needs administrator rights shows its own UAC prompt. With it, a run that has administrator items costs one UAC prompt, and an elevated PowerShell process runs those items for that run only.
 
 > [!NOTE]
-> This threat model describes the design as implemented in `src/wingbay/elevation/` and `src/wingbay/resources/broker.ps1`. It has not had an independent security review. One check (parent process verification under real UAC, spike S3) has passed in one real run and still needs a full manual test before 1.0; see [Residual Risks](#residual-risks).
+> This threat model describes the design as implemented in `src/wingbay/broker/` and `src/wingbay/resources/broker.ps1`. It has not had an independent security review. One check (parent process verification under real UAC, spike S3) has passed in one real run and still needs a full manual test before 1.0; see [Residual Risks](#residual-risks).
 
 ## Notice
 
@@ -82,7 +82,7 @@ When the plan arrives, the broker:
 1. Resolves `winget.exe` from the installed App Installer package (`Microsoft.DesktopAppInstaller_8wekyb3d8bbwe`) under `%ProgramFiles%\WindowsApps`, requires a Store or System package signature, and requires that `winget.exe` has a valid Authenticode signature (checked by Windows, so a timestamped signature stays valid after its certificate expires) from a `CN=Microsoft Corporation` certificate. It never uses `PATH`.
 2. Does not check WinGet's admin settings or App Installer policies. Three of them allow flags that skip a check, and the broker never passes those flags; [WinGet Settings That Skip a Check](#winget-settings-that-skip-a-check) explains why it runs with them on.
 3. Intersects the sources from `winget source export` with its allowlist: `%ProgramFiles%\Wingbay\allowlist.json` (administrators only) when present, otherwise `winget`. The app applies the `broker.sources` setting before it sends the plan; the broker's allowlist is the final word.
-4. Validates every field with strict `\A...\z` patterns: ids and versions start with a letter or digit and contain only letters, digits, `.`, `+`, `_`, and `-`; ops are `install`, `upgrade`, or `uninstall`; scopes are `machine` or `user`; unknown or missing keys, repeated seqs, more than 500 items, and lines over 65,536 characters are refused. The app applies the same rules in `wingbay.elevation.protocol`, and both sides share contract vectors.
+4. Validates every field with strict `\A...\z` patterns: ids and versions start with a letter or digit and contain only letters, digits, `.`, `+`, `_`, and `-`; ops are `install`, `upgrade`, or `uninstall`; scopes are `machine` or `user`; unknown or missing keys, repeated seqs, more than 500 items, and lines over 65,536 characters are refused. The app applies the same rules in `wingbay.broker.core.protocol`, and both sides share contract vectors.
 5. Freezes the plan and replies with the accepted seqs.
 
 ### WinGet Settings That Skip a Check
@@ -97,7 +97,7 @@ These admin settings, and the App Installer group policies that force them, do n
 
 Up to version 0.8.0 the broker refused to run while any of them was on. Since [ADR-0018](decisions/0018-run-the-broker-with-winget-settings-that-skip-a-check.md) it runs with them, because its own argument checks already keep every one of those flags out, and a contract test keeps that true: each flag in the table must be in the broker's `ForbiddenFlags`. The refusal guarded only against a mistake in those checks, and it cost the single UAC prompt on any PC where someone tests their own manifests.
 
-The user still hears about each setting once. Before a run, Wingbay reads them unelevated (`WingetSettingsProbe` in `src/wingbay/backend/winget_settings.py`) and, for each one that is on and not yet accepted, explains what it allows and how to turn it off. Review shows a dialog whose default answer is Go Back; the CLI prints the warning, and a typed yes at its prompt accepts it (`--yes` warns but accepts nothing). The accepted names go to `acknowledged.json` in the settings folder (`~/.config/wingbay/` or `$XDG_CONFIG_HOME/wingbay/`), so a setting turned on later is explained again. `wingbay doctor` lists the settings that are on with a warning, never a failure.
+The user still hears about each setting once. Before a run, Wingbay reads them unelevated (`WingetSettingsProbe` in `src/wingbay/risks/winget_settings.py`) and, for each one that is on and not yet accepted, explains what it allows and how to turn it off. Review shows a dialog whose default answer is Go Back; the CLI prints the warning, and a typed yes at its prompt accepts it (`--yes` warns but accepts nothing). The accepted names go to `acknowledged.json` in the settings folder (`~/.config/wingbay/` or `$XDG_CONFIG_HOME/wingbay/`), so a setting turned on later is explained again. `wingbay doctor` lists the settings that are on with a warning, never a failure.
 
 That file only decides whether Wingbay warns again. The broker never reads it, nothing elevated trusts it, and anything running as the user can edit it; an edit changes nothing the broker does.
 

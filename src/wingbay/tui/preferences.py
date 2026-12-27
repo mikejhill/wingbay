@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from wingbay.config import DEFAULT_LOGS_KEEP, DEFAULT_THEME, DEFAULT_TYPE, Settings
-from wingbay.core.router import UnknownRoutePolicy
+from wingbay.planning import UnknownRoutePolicy
+from wingbay.settings import DEFAULT_LOGS_KEEP, DEFAULT_THEME, DEFAULT_TYPE, Settings
 
 
 @dataclass(slots=True)

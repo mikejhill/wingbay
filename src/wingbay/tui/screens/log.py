@@ -11,8 +11,9 @@ from textual.screen import Screen
 from textual.widgets import Footer, RichLog, Static
 
 from wingbay import labels
-from wingbay.core.commands import WingetCommand
-from wingbay.models import DisplayText, ExitCodes, ItemResult, ItemStatus, PlanItem
+from wingbay.planning import PlanItem, WingetCommand
+from wingbay.runs import ItemResult, ItemStatus
+from wingbay.shared import DisplayText, ExitCodes
 from wingbay.tui.desktop import Desktop, desktop_of
 from wingbay.tui.widgets import TitleBar, say
 

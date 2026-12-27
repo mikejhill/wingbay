@@ -15,8 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from wingbay.backend.pins import WingetPins
-from wingbay.core.pins import Pin
+from wingbay.pins import Pin, WingetPins
 
 TIMEOUT: Final = 300
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from wingbay.paths import AppPaths
+from wingbay.settings import AppPaths
 
 
 def test_defaults_are_xdg_folders_in_the_profile(tmp_path: Path) -> None:
@@ -79,7 +79,7 @@ def test_a_failed_move_is_reported_and_keeps_the_old_file(
     def refuse(*_args: object) -> None:
         raise PermissionError("denied")
 
-    monkeypatch.setattr("wingbay.paths.shutil.move", refuse)
+    monkeypatch.setattr("wingbay.settings.paths.shutil.move", refuse)
 
     message = paths.migrate_legacy()
 

@@ -5,6 +5,7 @@ These files are copies of the repository's active rulesets, so a change to a rul
 | File | What it enforces |
 | --- | --- |
 | [main.json](main.json) | `main` changes only through squash-merged pull requests with resolved review threads, linear history, and the required checks `CI passed`, `PR title`, and `mutation-floor`. No force pushes or deletion. |
+| [codeql.json](codeql.json) | A pull request into `main` cannot merge while CodeQL reports an open alert of any severity, or has no result for it. |
 | [tags.json](tags.json) | Release tags (`v*`) cannot be moved or deleted. |
 | [release-tag-creation.json](release-tag-creation.json) | Only the release App can create `v*` tags. |
 | [release-branch-writer.json](release-branch-writer.json) | Only the release App can create or update the release pull request's branch. |

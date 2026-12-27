@@ -8,30 +8,34 @@ from dataclasses import replace
 import pytest
 
 from tests.support.builders import ProgressLog, item, package
-from wingbay.backend.fake import FakeManifests
-from wingbay.backend.manifest import ShowParser, WingetShow
-from wingbay.core.commands import WingetCommand
-from wingbay.core.dependencies import DependencyResolver
-from wingbay.core.executor import Executor
-from wingbay.core.planner import Planner, Request, Resolution
-from wingbay.core.ports import CancelToken, ProgressSink
-from wingbay.core.router import ElevationRouter
-from wingbay.elevation.protocol import ENTRY_KEYS, PlanRules
-from wingbay.models import (
+from wingbay.broker import PlanRules
+from wingbay.broker.core.protocol import ENTRY_KEYS
+from wingbay.demo.world import FakeManifests
+from wingbay.packages import (
     Action,
     CatalogEntry,
     Dependency,
     ElevationRequirement,
     InstallerFacts,
     InstallerScope,
-    ItemResult,
-    ItemStatus,
     Package,
-    Plan,
-    PlanItem,
-    Route,
+    WingetShow,
     WinGetVersion,
 )
+from wingbay.packages.adapters.manifest import ShowParser
+from wingbay.planning import (
+    DependencyResolver,
+    ElevationRouter,
+    Plan,
+    PlanItem,
+    Planner,
+    Request,
+    Resolution,
+    Route,
+    WingetCommand,
+)
+from wingbay.runs import CancelToken, ItemResult, ItemStatus, ProgressSink
+from wingbay.runs.core.executor import Executor
 
 SHOW = """\
 Found Contoso Viewer [Contoso.Viewer]

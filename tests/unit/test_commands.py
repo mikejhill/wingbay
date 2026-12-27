@@ -5,8 +5,9 @@ from __future__ import annotations
 import pytest
 
 from tests.support.builders import item, package
-from wingbay.core.commands import WingetCommand
-from wingbay.models import Action, InstallerScope, PlanItem
+from wingbay.packages import Action, InstallerScope
+from wingbay.planning import PlanItem, WingetCommand
+from wingbay.shared import CommandLine
 
 
 def test_upgrade_pins_the_planned_version_and_source() -> None:
@@ -62,7 +63,7 @@ def test_a_package_without_a_source_leaves_source_out() -> None:
     ],
 )
 def test_arguments_are_quoted_for_powershell(arg: str, quoted: str) -> None:
-    assert WingetCommand.quote(arg) == quoted
+    assert CommandLine.quote(arg) == quoted
 
 
 def test_list_rows_use_the_available_version_for_upgrades() -> None:

@@ -11,7 +11,7 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
 from wingbay import labels, messages
-from wingbay.core.pins import PinKind
+from wingbay.pins import PinKind
 
 KEYS: Final[dict[str, list[tuple[str, str]]]] = {
     "MainScreen": [

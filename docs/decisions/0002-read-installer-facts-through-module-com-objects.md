@@ -1,12 +1,12 @@
 ---
 type: decision
-status: proposed
+status: accepted
 authority: informative
 criticality: normal
 review:
   status: unreviewed
 extensions:
-  decision_makers: []
+  decision_makers: [mikejhill]
   consulted: []
   informed: []
   supersedes: []
@@ -38,7 +38,7 @@ Chosen option: "the module's internal COM objects", because spike S1 classified 
 ### Consequences
 
 - **Good**: Facts come from the same objects WinGet uses to choose an installer, including the preference for the installed scope and installer type.
-- **Good**: One long-lived bridge serves list, search, facts, and runs (spike S2: ping under 1 ms).
+- **Good**: One long-lived bridge serves list, search, and facts (spike S2: ping under 1 ms). Runs use `winget.exe` instead ([ADR-0012](0012-run-user-route-items-with-winget-exe.md)).
 - **Bad**: `CatalogPackageCOM` and `ManagementDeploymentFactory` are internal to the module and can change in any release. Mitigations: a minimum module version of 1.28, a `hello` contract check that throws `contract:` errors when a type or property is missing, and `wingbay doctor` to report the module state.
 - **Bad**: Users must install the module (`Install-Module Microsoft.WinGet.Client -Scope CurrentUser`). The bridge searches both the PowerShell 7 and Windows PowerShell module roots, under Documents and Program Files, and picks the newest version; `bridge.module_path` overrides it.
 - **Neutral**: Facts read for the last list or search are cached by id in the bridge; a facts request for an id not in the cache returns nothing, and the item routes as unknown.
@@ -67,4 +67,4 @@ Chosen option: "the module's internal COM objects", because spike S1 classified 
 ## More Information
 
 - **Re-evaluate when**: the module exposes these facts publicly, or a module release breaks the contract check.
-- **Evidence**: `spikes/s1-probe-factory.ps1`, `spikes/s1a-winrt-direct.ps1`, `spikes/s1b-probe.ps1`, `spikes/s1b-classify.ps1`, `spikes/s2-bridge.ps1`, and `spikes/s2_driver.py`.
+- **Evidence**: spikes S1 and S2, run before the first release. Their scripts were never committed, so this record states the outcomes as reported.

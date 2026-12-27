@@ -7,19 +7,18 @@ from pathlib import Path
 
 import pytest
 
-from wingbay.backend.fake import (
+from wingbay.demo import (
     FakeCatalog,
     FakeRunner,
     FakeSettingsProbe,
     FakeWorld,
     MemoryAcknowledgements,
 )
-from wingbay.config import AcknowledgementFile
-from wingbay.core.planner import Request
-from wingbay.core.ports import RiskySetting
-from wingbay.core.service import PackageService
-from wingbay.models import Action
-from wingbay.paths import AppPaths
+from wingbay.packages import Action
+from wingbay.planning import Request
+from wingbay.risks import AcknowledgementFile, RiskySetting
+from wingbay.runs import PackageService
+from wingbay.settings import AppPaths
 
 MANIFESTS = RiskySetting("LocalManifestFiles", "--manifest", "do X", "Fix it.")
 HASHES = RiskySetting("InstallerHashOverride", "--ignore-security-hash", "do Y", "Fix it.")

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from wingbay.core.commands import WingetCommand
-from wingbay.core.service import Proposal
-from wingbay.models import Package, PlanItem, Step
+from wingbay.packages import Package
+from wingbay.pins import PinCommand
+from wingbay.planning import PlanItem, Step, WingetCommand
+from wingbay.runs import Proposal
+from wingbay.shared import CommandLine
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,8 +43,6 @@ class ReviewRow:
             return WingetCommand.text(self.item)
         if self.step is Step.UNPIN:
             pin = next(p for p in proposal.unpins if p.package_id == self.package.id)
-            return WingetCommand.join(WingetCommand.pin_remove(pin.package_id, pin.source))
+            return CommandLine.join(PinCommand.remove(pin.package_id, pin.source))
         request = next(p for p in proposal.pins if p.package.id == self.package.id)
-        return WingetCommand.join(
-            WingetCommand.pin_add(request.package, request.kind, request.version)
-        )
+        return CommandLine.join(PinCommand.add(request.package, request.kind, request.version))

@@ -16,11 +16,10 @@ from textual.scrollbar import ScrollBar
 from textual.widgets import Input
 
 from wingbay import messages
-from wingbay.config import DEFAULT_TYPE
-from wingbay.core.ports import BrokerAdmin
-from wingbay.core.router import ElevationRouter, UnknownRoutePolicy
-from wingbay.core.service import PackageService
-from wingbay.exceptions import ConfigurationError
+from wingbay.broker import BrokerAdmin
+from wingbay.planning import ElevationRouter, UnknownRoutePolicy
+from wingbay.runs import PackageService
+from wingbay.settings import DEFAULT_TYPE, ConfigurationError
 from wingbay.tui.desktop import Desktop
 from wingbay.tui.model import TypeFilter
 from wingbay.tui.preferences import Preferences

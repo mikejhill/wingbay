@@ -11,22 +11,19 @@ from pathlib import Path
 import pytest
 
 from tests.support.builders import package
-from wingbay.backend import bridge as bridge_module
-from wingbay.backend.bridge import (
-    BridgeCommand,
-    BridgeContract,
-    BridgeProcess,
-    BridgeRows,
-    PowerShellCatalog,
-)
-from wingbay.exceptions import BridgeError
-from wingbay.models import (
+from wingbay.packages import (
     Action,
+    BridgeCommand,
+    BridgeProcess,
     ElevationRequirement,
     InstallerScope,
     InstallerType,
     PackageDetails,
+    PowerShellCatalog,
 )
+from wingbay.packages.adapters import bridge as bridge_module
+from wingbay.packages.adapters.bridge import BridgeContract, BridgeRows
+from wingbay.packages.core.errors import BridgeError
 
 STUB = Path(__file__).resolve().parents[1] / "support" / "bridge_stub.py"
 

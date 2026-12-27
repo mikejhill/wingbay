@@ -1,12 +1,12 @@
 ---
 type: decision
-status: proposed
+status: accepted
 authority: informative
 criticality: normal
 review:
   status: unreviewed
 extensions:
-  decision_makers: []
+  decision_makers: [mikejhill]
   consulted: []
   informed: []
   supersedes: []
@@ -68,4 +68,4 @@ Chosen option: "Windows PowerShell 5.1 for both", because in the spikes the modu
 ## More Information
 
 - **Re-evaluate when**: the module's COM activation works in PowerShell 7 on supported Windows versions, or Windows ships PowerShell 7 in box.
-- **Evidence**: spike scripts in `spikes/` (S1 and S2). The failing PowerShell 7 attempt is not kept as a separate spike script; this record states the outcome as reported.
+- **Evidence**: spikes S1 and S2, run before the first release. Their scripts were never committed, so this record states the outcomes as reported.

@@ -13,31 +13,23 @@ from pathlib import Path
 from typing import TextIO, override
 
 from wingbay import VERSION, labels, messages
-from wingbay.core.commands import WingetCommand
-from wingbay.core.history import COLUMNS as HISTORY_COLUMNS
-from wingbay.core.planner import Request
-from wingbay.core.ports import (
-    BrokerAdmin,
+from wingbay.broker import BrokerAdmin
+from wingbay.history import COLUMNS as HISTORY_COLUMNS
+from wingbay.packages import Action, Package
+from wingbay.planning import PlanError, PlanItem, Request, Route, Selection, WingetCommand
+from wingbay.runs import (
     BrokerProblem,
     BrokerRecovery,
     CancelToken,
-    Progress,
-    Terminal,
-)
-from wingbay.core.selection import Selection
-from wingbay.core.service import PackageService, Proposal
-from wingbay.exceptions import AppError, ConfirmationRequiredError, PlanError
-from wingbay.models import (
-    Action,
-    DisplayText,
-    ExitCodes,
     ItemResult,
     ItemStatus,
-    Package,
-    PlanItem,
-    Route,
+    PackageService,
+    Progress,
+    Proposal,
     RunSummary,
 )
+from wingbay.self_upgrade import Terminal
+from wingbay.shared import AppError, DisplayText, ExitCodes
 
 logger = logging.getLogger(__name__)
 
@@ -698,3 +690,7 @@ class TableWriter:
         for row in lines:
             out.write("  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip())
             out.write("\n")
+
+
+class ConfirmationRequiredError(AppError):
+    """A destructive or unattended run was not confirmed."""

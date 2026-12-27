@@ -17,21 +17,15 @@ from typing import override
 
 import pytest
 
-from wingbay.core.ports import Progress
-from wingbay.elevation.installation import BrokerInstallation, PackagedBroker
-from wingbay.elevation.launcher import BrokerLauncher, LaunchSettings
-from wingbay.elevation.protocol import Failure, MessageParser, PlanRules
-from wingbay.elevation.win32 import StartedProcess, Win32
-from wingbay.exceptions import BrokerError
-from wingbay.models import (
-    Action,
-    ItemStatus,
-    Package,
-    PlanItem,
-    Route,
-    RouteDecision,
-    RouteReason,
-)
+from wingbay.broker import BrokerInstallation, BrokerLauncher, PlanRules, Win32
+from wingbay.broker.adapters.installation import PackagedBroker
+from wingbay.broker.adapters.launcher import LaunchSettings
+from wingbay.broker.adapters.win32 import StartedProcess
+from wingbay.broker.core.protocol import Failure, MessageParser
+from wingbay.packages import Action, Package
+from wingbay.planning import PlanItem, Route
+from wingbay.planning.models import RouteDecision, RouteReason
+from wingbay.runs import BrokerError, ItemStatus, Progress
 
 pytestmark = [
     pytest.mark.windows,

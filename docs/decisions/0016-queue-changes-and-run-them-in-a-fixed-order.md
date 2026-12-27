@@ -1,12 +1,12 @@
 ---
 type: decision
-status: proposed
+status: accepted
 authority: informative
 criticality: normal
 review:
   status: unreviewed
 extensions:
-  decision_makers: []
+  decision_makers: [mikejhill]
   consulted: []
   informed: []
   supersedes: []
@@ -16,7 +16,7 @@ extensions:
 
 ## Context and Problem Statement
 
-In the one-grid design of [ADR-0015](0015-manage-every-package-in-one-grid.md), each action key opened Review at once for the rows that key applied to, and pins changed right away from a dialog. Bulk work across actions took several trips: upgrade some packages, come back, uninstall others, come back, and pin a third set outside Review. The user asked for the keys to queue changes instead: upgrade, install, uninstall, pin, and unpin build one queue across any packages, Space, `a`, and `n` pick the rows a key applies to, and Enter shows the whole queue before anything runs. A queue that mixes pins with package actions needs one run order, and the order decides whether a run succeeds: a Blocking pin refuses an upgrade, and a pin set before an upgrade blocks it. This decision covers `src/wingbay/core/queue.py`, the run order in `src/wingbay/models.py` and `src/wingbay/core/planner.py`, `PackageService.propose` and `PackageService.run_queue` in `src/wingbay/core/service.py`, and the grid, Review, Run, and Summary screens.
+In the one-grid design of [ADR-0015](0015-manage-every-package-in-one-grid.md), each action key opened Review at once for the rows that key applied to, and pins changed right away from a dialog. Bulk work across actions took several trips: upgrade some packages, come back, uninstall others, come back, and pin a third set outside Review. The user asked for the keys to queue changes instead: upgrade, install, uninstall, pin, and unpin build one queue across any packages, Space, `a`, and `n` pick the rows a key applies to, and Enter shows the whole queue before anything runs. A queue that mixes pins with package actions needs one run order, and the order decides whether a run succeeds: a Blocking pin refuses an upgrade, and a pin set before an upgrade blocks it. This decision covers `src/wingbay/planning/queue.py`, the run order in `src/wingbay/planning/models.py` and `src/wingbay/planning/planner.py`, `PackageService.propose` and `PackageService.run_queue` in `src/wingbay/runs/core/service.py`, and the grid, Review, Run, and Summary screens.
 
 ## Decision Drivers
 

@@ -13,7 +13,7 @@ import pytest
 from textual.pilot import Pilot
 from textual.worker import WorkerCancelled
 
-from wingbay.backend.fake import (
+from wingbay.demo import (
     FakeBrokerGateway,
     FakeCatalog,
     FakePins,
@@ -22,9 +22,9 @@ from wingbay.backend.fake import (
     FakeWorld,
     MemoryHistory,
 )
-from wingbay.core.history import HistoryEntry
-from wingbay.core.ports import BrokerState, RiskySetting
-from wingbay.core.service import PackageService
+from wingbay.history import HistoryEntry
+from wingbay.risks import RiskySetting
+from wingbay.runs import BrokerState, PackageService
 from wingbay.tui.app import WingbayApp
 
 SnapCompare = Callable[..., bool]

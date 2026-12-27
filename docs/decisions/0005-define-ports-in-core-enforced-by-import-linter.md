@@ -1,12 +1,13 @@
 ---
 type: decision
-status: proposed
+status: superseded
 authority: informative
 criticality: normal
 review:
   status: unreviewed
+superseded_by: ./0029-divide-code-by-feature.md
 extensions:
-  decision_makers: []
+  decision_makers: [mikejhill]
   consulted: []
   informed: []
   supersedes: []

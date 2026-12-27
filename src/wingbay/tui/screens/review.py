@@ -12,9 +12,9 @@ from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Static
 
 from wingbay import labels, messages
-from wingbay.core.ports import BrokerState
-from wingbay.core.service import Proposal
-from wingbay.models import RUN_ORDER, DisplayText, PlanItem, Route, Step
+from wingbay.planning import RUN_ORDER, PlanItem, Route, Step
+from wingbay.runs import BrokerState, Proposal
+from wingbay.shared import DisplayText
 from wingbay.tui.host import AppHost
 from wingbay.tui.screens.broker import BrokerDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall

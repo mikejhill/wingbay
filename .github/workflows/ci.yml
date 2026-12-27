@@ -112,7 +112,7 @@ jobs:
       # `poe check` runs pytest through a task sequence; add the JUnit report here.
       PYTEST_ADDOPTS: --junitxml=reports/junit.xml -o junit_family=xunit2
       # Only the Windows leg can exercise the Windows API wrapper (see pyproject.toml).
-      WINGBAY_COVERAGE_OMIT: ${{ matrix.os == 'ubuntu-latest' && '*/wingbay/elevation/win32.py' || '' }}
+      WINGBAY_COVERAGE_OMIT: ${{ matrix.os == 'ubuntu-latest' && '*/wingbay/broker/adapters/win32.py' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

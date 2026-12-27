@@ -10,12 +10,10 @@ import pytest
 
 from tests.support import fake_winget
 from tests.support.builders import package
-from wingbay.backend.fake import FakeCatalog, FakePins, FakeRunner, FakeWorld
-from wingbay.backend.pins import PinDatabase, WingetPins
-from wingbay.core.commands import WingetCommand
-from wingbay.core.pins import Pin, PinKind, PinRules
-from wingbay.core.service import PackageService
-from wingbay.exceptions import PinError
+from wingbay.demo import FakeCatalog, FakePins, FakeRunner, FakeWorld
+from wingbay.pins import Pin, PinCommand, PinError, PinKind, PinRules, WingetPins
+from wingbay.pins.winget_pins import PinDatabase
+from wingbay.runs import PackageService
 
 WINGET_SOURCE = "Microsoft.Winget.Source_8wekyb3d8bbwe"
 
@@ -56,12 +54,12 @@ def test_unsafe_ids_and_sources_are_refused(package_id: str, source: str) -> Non
 def test_pin_add_commands_per_kind() -> None:
     widget = package("Contoso.Widget")
 
-    assert WingetCommand.pin_add(widget, PinKind.PINNING) == [
+    assert PinCommand.add(widget, PinKind.PINNING) == [
         "winget", "pin", "add", "--exact", "--id", "Contoso.Widget", "--source", "winget",
         "--force",
     ]  # fmt: skip
-    assert WingetCommand.pin_add(widget, PinKind.BLOCKING)[-2:] == ["--blocking", "--force"]
-    assert WingetCommand.pin_add(widget, PinKind.GATING, "1.2.*")[-3:] == [
+    assert PinCommand.add(widget, PinKind.BLOCKING)[-2:] == ["--blocking", "--force"]
+    assert PinCommand.add(widget, PinKind.GATING, "1.2.*")[-3:] == [
         "--version",
         "1.2.*",
         "--force",
@@ -71,17 +69,20 @@ def test_pin_add_commands_per_kind() -> None:
 def test_a_package_without_a_source_is_pinned_as_installed() -> None:
     local = package("Contoso.Local", source=None)
 
-    args = WingetCommand.pin_add(local, PinKind.PINNING)
+    args = PinCommand.add(local, PinKind.PINNING)
 
     assert "--installed" in args
     assert "--source" not in args
 
 
 def test_pin_remove_command() -> None:
-    assert WingetCommand.pin_remove("Contoso.Widget", "msstore") == [
+    with_source = PinCommand.remove("Contoso.Widget", "msstore")
+    without_source = PinCommand.remove("Contoso.Widget", None)
+
+    assert with_source == [
         "winget", "pin", "remove", "--exact", "--id", "Contoso.Widget", "--source", "msstore",
     ]  # fmt: skip
-    assert "--source" not in WingetCommand.pin_remove("Contoso.Widget", None)
+    assert "--source" not in without_source
 
 
 def pin_store(path: Path, rows: list[tuple[str, str, int, str]], major: str = "1") -> Path:

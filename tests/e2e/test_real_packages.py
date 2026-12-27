@@ -25,14 +25,10 @@ from textual.widgets import DataTable
 
 from tests.support.real_pc import ADMIN, HYPERFINE, SD, SETUP, PcState, RealPackage, Wingbay, Winget
 from wingbay.__main__ import Backends
-from wingbay.backend.msi import WindowsInstallerGate
-from wingbay.backend.pins import WingetPins
-from wingbay.config import SettingsLoader
-from wingbay.core.pins import PinKind
-from wingbay.elevation.installation import BrokerInstallation
-from wingbay.elevation.win32 import Win32
-from wingbay.models import ItemStatus, RunSummary
-from wingbay.paths import AppPaths
+from wingbay.broker import BrokerInstallation, Win32
+from wingbay.pins import PinKind, WingetPins
+from wingbay.runs import ItemStatus, RunSummary, WindowsInstallerGate
+from wingbay.settings import AppPaths, SettingsLoader
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import Load
 from wingbay.tui.screens.confirm import ConfirmUninstall

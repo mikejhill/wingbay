@@ -16,7 +16,7 @@ from textual.scrollbar import ScrollBarRender
 from textual.widgets import DataTable, Input, RichLog, Static
 from textual.widgets.data_table import ColumnKey, CursorType, RowKey
 
-from wingbay.models import DisplayText
+from wingbay.shared import DisplayText
 
 if TYPE_CHECKING:
     from textual.app import App

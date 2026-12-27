@@ -1,12 +1,12 @@
 ---
 type: decision
-status: proposed
+status: accepted
 authority: informative
 criticality: normal
 review:
   status: unreviewed
 extensions:
-  decision_makers: []
+  decision_makers: [mikejhill]
   consulted: []
   informed: []
   supersedes: []
@@ -16,13 +16,13 @@ extensions:
 
 ## Context and Problem Statement
 
-Coverage shows which lines run, not whether the tests would notice a wrong result. The routing rules and the broker protocol validation are where a silent wrong result costs the most: an item routed to the wrong identity, or a malformed plan accepted. This decision covers mutation testing of `src/wingbay/core/` and `src/wingbay/elevation/protocol.py` with mutmut.
+Coverage shows which lines run, not whether the tests would notice a wrong result. The routing rules and the broker protocol validation are where a silent wrong result costs the most: an item routed to the wrong identity, or a malformed plan accepted. This decision covers mutation testing of the rules in every feature (`source_paths` in `[tool.mutmut]`), the broker protocol included, with mutmut.
 
 ## Decision Drivers
 
 - The tool must run in CI without blocking merges or releases.
 - mutmut forks worker processes and runs only on POSIX systems.
-- The mutated code must be pure, so it runs the same on Linux as on Windows ([ADR-0005](0005-define-ports-in-core-enforced-by-import-linter.md)).
+- The mutated code must be pure, so it runs the same on Linux as on Windows ([ADR-0029](0029-divide-code-by-feature.md)).
 
 ## Considered Options
 

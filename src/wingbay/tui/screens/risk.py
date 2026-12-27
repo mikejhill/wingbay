@@ -12,7 +12,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
 from wingbay import labels, messages
-from wingbay.core.ports import RiskySetting
+from wingbay.risks import RiskySetting
 
 
 class RiskDialog(ModalScreen[bool]):

@@ -1,12 +1,12 @@
 ---
 type: decision
-status: proposed
+status: accepted
 authority: informative
 criticality: normal
 review:
   status: unreviewed
 extensions:
-  decision_makers: []
+  decision_makers: [mikejhill]
   consulted: []
   informed: []
   supersedes: []
@@ -16,7 +16,7 @@ extensions:
 
 ## Context and Problem Statement
 
-Each plan item runs either as the user (through the bridge) or as administrator (through the broker, or with the installer's own prompt). Routing too much to admin runs user-scope installers elevated and can install them for the wrong account; routing too little costs extra prompts. This decision covers the rules in `src/wingbay/core/router.py` and the fact collection in `bridge.ps1` that feeds them.
+Each plan item runs either as the user (with an unelevated `winget.exe`, [ADR-0012](0012-run-user-route-items-with-winget-exe.md)) or as administrator (through the broker, or with the installer's own prompt). Routing too much to admin runs user-scope installers elevated and can install them for the wrong account; routing too little costs extra prompts. This decision covers the rules in `src/wingbay/planning/router.py` and the fact collection in `bridge.ps1` that feeds them.
 
 ## Decision Drivers
 
@@ -48,7 +48,7 @@ Fact collection rules in the bridge:
 
 - Scopes use the COM API's spelling, `System` for machine scope; the domain also accepts `Machine` as `System`.
 - Installs ask `GetApplicableInstaller` with scope `Any`. Upgrades ask with the installed scope, then with `<Scope>OrUnknown`, which also accepts manifests that declare no scope. They never fall back to `Any`: WinGet's own upgrade keeps the installed scope, so an installer found only under `Any` would fail at run time with `0x8A150010` (no applicable installer).
-- Runs pass the same choice: user-route upgrades call `Update-WinGetPackage -Scope <Scope>OrUnknown`, and broker upgrades pass no `--scope`, which makes `winget upgrade` keep the installed scope the same way. A strict `System` or `User` scope rejects scope-less manifests.
+- Runs keep the same choice: upgrades on both routes pass no `--scope`, which makes `winget upgrade` keep the installed scope the same way. A strict `System` or `User` scope rejects scope-less manifests.
 - Upgrades prefer the installed installer type, then drop that preference if no installer matches.
 
 ### Consequences
@@ -56,7 +56,7 @@ Fact collection rules in the bridge:
 - **Good**: User-scope packages never run elevated, and Review shows why each item is where it is.
 - **Good**: The router is pure and covered by unit and property tests across every fact combination.
 - **Bad**: Packages with incomplete manifests route by the `routing.unknown` setting and may show an installer's own prompt during an otherwise unattended run.
-- **Neutral**: Users can demote an admin item to user (`D`) or choose a route for unknown items (`U`, `A`) on Review; `ElevationProhibited` items cannot be promoted.
+- **Neutral**: Users can run an item as the user (`u`) or as administrator (`a`) on Review, or go back to its default route (`d`); `ElevationProhibited` items cannot be promoted.
 
 ### Confirmation
 

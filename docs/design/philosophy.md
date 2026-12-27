@@ -50,15 +50,14 @@ Everything the interactive view does to packages, the CLI does too, with `--json
 
 ## Architecture
 
-Ports and adapters, with the core free of I/O. See [architecture.md](../architecture.md) for the full description and diagram.
+Code is divided by feature, and the rules inside each feature are free of I/O. See [architecture.md](../architecture.md) for the full description and diagram.
 
-| Layer | Modules | Role |
+| Part | Packages | Role |
 | --- | --- | --- |
-| Domain | `wingbay.models` | Packages, installer facts, routes, plans, results, and display-text sanitizing. |
-| Core | `wingbay.core` | Ports, router, planner, selection, executor, and the `PackageService` use cases. |
-| Adapters | `wingbay.backend.bridge`, `wingbay.backend.fake`, `wingbay.elevation` | WinGet through the PowerShell bridge, the demo world, and the elevated broker. |
-| Interfaces | `wingbay.cli`, `wingbay.tui` | The CLI and the Textual interactive view. |
-| Composition root | `wingbay.__main__` | Reads settings, wires adapters, and starts the CLI or TUI. |
+| Features | `packages`, `pins`, `planning`, `history`, `risks`, `runs`, `broker`, `settings`, `self_upgrade`, `demo` | One capability each: its values, rules, and ports, and the adapters for WinGet, Windows, and files. |
+| Shared | `shared` | The base error, safe text, exit codes, and small helpers. |
+| Interfaces | `cli`, `tui` | The CLI and the Textual interactive view. |
+| Composition root | `__main__` | Reads settings, wires adapters, and starts the CLI or TUI. |
 
 Main flow: list packages, select, build a frozen plan with a route per item, review, confirm, run each item in order (admin items through the broker when it is ready), and summarize.
 

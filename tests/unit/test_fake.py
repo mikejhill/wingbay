@@ -5,14 +5,9 @@ from __future__ import annotations
 import pytest
 
 from tests.support.builders import ADMIN, ProgressLog, item, package
-from wingbay.backend.fake import (
-    FakeBrokerGateway,
-    FakeCatalog,
-    FakeRunner,
-    FakeWorld,
-)
-from wingbay.exceptions import BrokerError, CatalogError
-from wingbay.models import Action, ItemStatus
+from wingbay.demo import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
+from wingbay.packages import Action, CatalogError
+from wingbay.runs import BrokerError, ItemStatus
 
 
 def test_generation_is_deterministic() -> None:

@@ -18,22 +18,12 @@ from textual.widgets import DataTable, Footer, Input, Static
 from textual.worker import get_current_worker
 
 from wingbay import labels, messages
-from wingbay.core.commands import WingetCommand
-from wingbay.core.history import HistoryEntry
-from wingbay.core.pins import Pin, PinKind
-from wingbay.core.planner import Request
-from wingbay.core.queue import PinRequest
-from wingbay.core.service import Proposal
-from wingbay.exceptions import AppError, CatalogError, PinError
-from wingbay.models import (
-    Action,
-    DisplayText,
-    Package,
-    PackageDetails,
-    Privilege,
-    RunSummary,
-    Step,
-)
+from wingbay.history import HistoryEntry
+from wingbay.packages import Action, CatalogError, Package, PackageDetails
+from wingbay.pins import Pin, PinCommand, PinError, PinKind
+from wingbay.planning import PinRequest, Privilege, Request, Step, WingetCommand
+from wingbay.runs import Proposal, RunSummary
+from wingbay.shared import AppError, CommandLine, DisplayText
 from wingbay.tui.host import AppHost
 from wingbay.tui.model import (
     LOCAL_SOURCE,
@@ -284,7 +274,7 @@ class MainScreen(Screen[None]):
             command = WingetCommand.for_row(action, package)
         else:
             pin = self.state.pin_of(package) or Pin(package.id, PinKind.PINNING, package.source)
-            command = WingetCommand.join(WingetCommand.pin_remove(pin.package_id, pin.source))
+            command = CommandLine.join(PinCommand.remove(pin.package_id, pin.source))
         self.wingbay.desktop.copy(self.app, command)
         say(self.app, f"Copied: {command}")
 

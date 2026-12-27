@@ -11,7 +11,8 @@ import pytest
 
 from wingbay import messages
 from wingbay.__main__ import Application, Backends
-from wingbay.backend.fake import (
+from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Parser, TableWriter
+from wingbay.demo import (
     FakeBrokerGateway,
     FakeCatalog,
     FakeRunner,
@@ -20,13 +21,17 @@ from wingbay.backend.fake import (
     MemoryAcknowledgements,
     MemoryHistory,
 )
-from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Parser, TableWriter
-from wingbay.config import Settings, SettingsLoader
-from wingbay.core.planner import Request
-from wingbay.core.ports import BrokerProblem, BrokerRecovery, BrokerState, RiskySetting
-from wingbay.core.service import INSTALLER_NOTICE, PackageService
-from wingbay.models import Action
-from wingbay.paths import AppPaths
+from wingbay.packages import Action
+from wingbay.planning import Request
+from wingbay.risks import RiskySetting
+from wingbay.runs import (
+    INSTALLER_NOTICE,
+    BrokerProblem,
+    BrokerRecovery,
+    BrokerState,
+    PackageService,
+)
+from wingbay.settings import AppPaths, Settings, SettingsLoader
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.themes import DARK
 

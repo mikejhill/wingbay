@@ -24,21 +24,18 @@ import pytest
 
 from tests.support.process_cpu import ProcessCpu
 from tests.support.real_pc import RealPackage, Winget
-from wingbay.backend.bridge import BridgeCommand, BridgeProcess, PowerShellCatalog
-from wingbay.backend.pins import WingetPins
-from wingbay.backend.winget import WingetRunner
-from wingbay.core.pins import Pin, PinKind
-from wingbay.core.ports import Progress
-from wingbay.models import (
+from wingbay.packages import (
     Action,
+    BridgeCommand,
+    BridgeProcess,
     InstallerScope,
-    ItemStatus,
     Package,
-    PlanItem,
-    Route,
-    RouteDecision,
-    RouteReason,
+    PowerShellCatalog,
 )
+from wingbay.pins import Pin, PinKind, WingetPins
+from wingbay.planning import PlanItem, Route
+from wingbay.planning.models import RouteDecision, RouteReason
+from wingbay.runs import ItemStatus, Progress, WingetRunner
 
 pytestmark = [
     pytest.mark.e2e,

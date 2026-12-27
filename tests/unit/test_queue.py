@@ -7,22 +7,23 @@ from typing import override
 import pytest
 
 from tests.support.builders import package
-from wingbay.backend.fake import FakeCatalog, FakeEntry, FakePins, FakeRunner, FakeWorld
-from wingbay.core.pins import Pin, PinKind, PinOutcome
-from wingbay.core.planner import ACTION_ORDER, Request
-from wingbay.core.ports import CancelToken, Progress
-from wingbay.core.queue import ActionQueue, PinRequest, QueueCheck, QueueEntry, QueueRules
-from wingbay.core.service import INSTALL_FAILED, UNPIN_FAILED, PackageService
-from wingbay.exceptions import PinError, PlanError
-from wingbay.models import (
+from wingbay.demo import FakeCatalog, FakePins, FakeRunner, FakeWorld
+from wingbay.demo.world import FakeEntry
+from wingbay.packages import Action, InstallerFacts, Package
+from wingbay.pins import Pin, PinError, PinKind, PinOutcome
+from wingbay.planning import (
     RUN_ORDER,
-    Action,
-    InstallerFacts,
-    ItemStatus,
-    Package,
-    PinStepResult,
+    ActionQueue,
+    PinRequest,
+    PlanError,
+    QueueCheck,
+    Request,
     Step,
 )
+from wingbay.planning.planner import ACTION_ORDER
+from wingbay.planning.queue import QueueEntry, QueueRules
+from wingbay.runs import CancelToken, ItemStatus, PackageService, PinStepResult, Progress
+from wingbay.runs.core.service import INSTALL_FAILED, UNPIN_FAILED
 
 OLD = package("Contoso.Old")
 CURRENT = package("Contoso.Current", available=None)

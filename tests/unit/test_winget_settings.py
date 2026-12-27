@@ -7,9 +7,8 @@ import subprocess
 
 import pytest
 
-from wingbay.backend import winget_settings
-from wingbay.backend.winget_settings import RISKS, WingetSettingsProbe
-from wingbay.core.ports import RiskySetting
+from wingbay.risks import RiskySetting, WingetSettingsProbe, winget_settings
+from wingbay.risks.winget_settings import RISKS
 
 SETTINGS = [setting for setting, _policy, _flag, _allows in RISKS]
 POLICIES = [policy for _setting, policy, _flag, _allows in RISKS]
