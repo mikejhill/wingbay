@@ -8,7 +8,7 @@ import pytest
 from hypothesis import HealthCheck, settings
 
 from tests.support.builders import ProgressLog
-from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
+from wingbay.demo import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
 from wingbay.planning import ElevationRouter
 from wingbay.runs import PackageService
 

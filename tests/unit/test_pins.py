@@ -10,7 +10,7 @@ import pytest
 
 from tests.support import fake_winget
 from tests.support.builders import package
-from wingbay.backend.fake import FakeCatalog, FakePins, FakeRunner, FakeWorld
+from wingbay.demo import FakeCatalog, FakePins, FakeRunner, FakeWorld
 from wingbay.pins import Pin, PinCommand, PinError, PinKind, PinRules, WingetPins
 from wingbay.pins.winget_pins import PinDatabase
 from wingbay.runs import PackageService

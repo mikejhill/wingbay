@@ -13,7 +13,7 @@ import pytest
 from textual.pilot import Pilot
 from textual.worker import WorkerCancelled
 
-from wingbay.backend.fake import (
+from wingbay.demo import (
     FakeBrokerGateway,
     FakeCatalog,
     FakePins,

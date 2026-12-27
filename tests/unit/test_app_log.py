@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from wingbay.__main__ import AppLog, Backends
-from wingbay.backend.fake import (
+from wingbay.demo import (
     FakeCatalog,
     FakeRunner,
     FakeSettingsProbe,

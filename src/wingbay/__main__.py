@@ -52,7 +52,7 @@ class Backends:
     @staticmethod
     def demo(settings: Settings, paths: AppPaths) -> Backend:
         """Synthetic packages; nothing on this machine changes except demo logs."""
-        from wingbay.backend.fake import (  # noqa: PLC0415 - keep startup lean
+        from wingbay.demo import (  # noqa: PLC0415 - keep startup lean
             FakeBrokerGateway,
             FakeCatalog,
             FakePins,

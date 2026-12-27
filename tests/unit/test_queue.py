@@ -7,7 +7,8 @@ from typing import override
 import pytest
 
 from tests.support.builders import package
-from wingbay.backend.fake import FakeCatalog, FakeEntry, FakePins, FakeRunner, FakeWorld
+from wingbay.demo import FakeCatalog, FakePins, FakeRunner, FakeWorld
+from wingbay.demo.world import FakeEntry
 from wingbay.packages import Action, InstallerFacts, Package
 from wingbay.pins import Pin, PinError, PinKind, PinOutcome
 from wingbay.planning import (

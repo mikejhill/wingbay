@@ -30,11 +30,11 @@ from tests.support.desktop import RecordingDesktop
 from tests.support.title_case import TitleCase
 from wingbay import labels, messages
 from wingbay.__main__ import Application
-from wingbay.backend.fake import (
+from wingbay.broker import BrokerAdmin
+from wingbay.cli import Cli, ExitCode, Parser
+from wingbay.demo import (
     FakeBrokerGateway,
     FakeCatalog,
-    FakeEntry,
-    FakeManifests,
     FakePins,
     FakeRunner,
     FakeSettingsProbe,
@@ -42,8 +42,7 @@ from wingbay.backend.fake import (
     MemoryAcknowledgements,
     MemoryHistory,
 )
-from wingbay.broker import BrokerAdmin
-from wingbay.cli import Cli, ExitCode, Parser
+from wingbay.demo.world import FakeEntry, FakeManifests
 from wingbay.packages import (
     Action,
     CatalogEntry,

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from tests.support.builders import ProgressLog, package
-from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakePins, FakeRunner, FakeWorld
+from wingbay.demo import FakeBrokerGateway, FakeCatalog, FakePins, FakeRunner, FakeWorld
 from wingbay.packages import (
     Action,
     CatalogError,

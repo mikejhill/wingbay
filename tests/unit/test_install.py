@@ -10,8 +10,8 @@ import pytest
 
 from tests.support.tool_dir import ToolDir
 from wingbay.__main__ import Application, Backend, Backends
-from wingbay.backend.fake import FakeCatalog, FakeRunner, FakeWorld
 from wingbay.cli import Parser
+from wingbay.demo import FakeCatalog, FakeRunner, FakeWorld
 from wingbay.runs import PackageService
 from wingbay.self_upgrade import Install, InstallKind
 from wingbay.self_upgrade import install as install_module

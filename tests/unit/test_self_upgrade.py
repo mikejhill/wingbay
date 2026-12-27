@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING, override
 import pytest
 
 from tests.support.tool_dir import LAUNCHER, ToolDir
-from wingbay.backend.fake import FakeCatalog, FakeRunner, FakeWorld
 from wingbay.cli import Cli, ExitCode, Parser, StreamTerminal
+from wingbay.demo import FakeCatalog, FakeRunner, FakeWorld
 from wingbay.runs import PackageService, PortableProcesses, ProcessTree
 from wingbay.self_upgrade import Install, SelfUpgrade
 from wingbay.self_upgrade.install import REPAIR

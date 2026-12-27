@@ -8,7 +8,8 @@ WinGet reject it although WinGet's own upgrade accepts it.
 from __future__ import annotations
 
 from tests.support.builders import ProgressLog, item, package
-from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeEntry, FakeRunner, FakeWorld
+from wingbay.demo import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
+from wingbay.demo.world import FakeEntry
 from wingbay.packages import Action, InstallerFacts, InstallerScope, InstallerType
 from wingbay.packages.adapters.bridge import BridgeRows
 from wingbay.planning import ElevationRouter, Plan, Planner, Request, Route
