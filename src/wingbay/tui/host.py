@@ -19,4 +19,3 @@ class AppHost(Protocol):
 
     def change_setting(self, table: str, key: str, value: str | int) -> bool:
         """Apply a setting and remember it; False when it was not saved."""
-        ...
