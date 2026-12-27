@@ -1,10 +1,11 @@
 ---
 type: decision
 status: superseded
-authority: informative
+authority: historical
 criticality: normal
 review:
   status: unreviewed
+superseded_by: ./0012-run-user-route-items-with-winget-exe.md
 extensions:
   decision_makers: []
   consulted: []
