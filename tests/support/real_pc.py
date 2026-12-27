@@ -45,7 +45,7 @@ HYPERFINE: Final = RealPackage(
     "Microsoft/WinGet/Packages/sharkdp.hyperfine_*/**/hyperfine.exe",
 )
 # A setup program with a per-user installer. It could still ask for administrator rights.
-SETUP: Final = RealPackage("WinMerge.WinMerge", "2.16.60", "Programs/WinMerge/WinMergeU.exe")
+SETUP: Final = RealPackage("WinMerge.WinMerge", "2.16.58.2", "Programs/WinMerge/WinMergeU.exe")
 # A per-machine MSI: it needs administrator rights, so it goes through the broker.
 ADMIN: Final = RealPackage(
     "WinDirStat.WinDirStat", "2.8.0", "WinDirStat/WinDirStat*.exe", "PROGRAMFILES"
@@ -85,7 +85,8 @@ class Winget:
             "--accept-package-agreements", "--accept-source-agreements",
         )  # fmt: skip
         assert done.returncode == 0, done.stdout
-        assert Winget.version(package) == package.old
+        found = Winget.version(package)
+        assert found == package.old, f"{package.id} {package.old} installed as {found}"
 
     @staticmethod
     def remove(package: RealPackage) -> None:
