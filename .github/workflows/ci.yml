@@ -347,13 +347,15 @@ jobs:
     name: End to end budgets (real WinGet)
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    # A throwaway runner may install and remove the pinned test package
-    # (ADR-0013). Budgets cover bridge idle CPU, listing, and the winget.exe
-    # relay's CPU during a real install and uninstall (ADR-0012).
+    # A throwaway runner may install and remove the test packages (ADR-0013,
+    # ADR-0028) and the broker. Runners elevate without a UAC prompt, so the
+    # broker runs here for real. Budgets cover bridge idle CPU, listing, and the
+    # winget.exe relay's CPU during a real install and uninstall (ADR-0012).
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       WINGBAY_E2E_INSTALL: "1"
+      WINGBAY_E2E_THROWAWAY: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -369,7 +371,15 @@ jobs:
           Install-Module Microsoft.WinGet.Client -RequiredVersion 1.28.240 -Repository PSGallery `
             -Scope CurrentUser -Force -AllowClobber
           winget --version
-      - name: Budgets
+      # WinGet's COM server watches this key for changes, but only if it exists
+      # when the server starts. A new account has none, so without it the server
+      # never reports a package installed later.
+      - name: Create the per-user uninstall key
+        shell: pwsh
+        run: |
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+          if (-not (Test-Path $key)) { New-Item $key -Force | Out-Null }
+      - name: Budgets and real packages
         run: uv run poe e2e
       - name: Upload measurements
         if: always()

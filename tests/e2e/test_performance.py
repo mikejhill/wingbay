@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from tests.support.process_cpu import ProcessCpu
+from tests.support.real_pc import RealPackage, Winget
 from wingbay.packages import (
     Action,
     BridgeCommand,
@@ -130,6 +131,7 @@ def run_measured(
 
 @pytest.mark.skipif(not INSTALL, reason="set WINGBAY_E2E_INSTALL=1 to install and remove jq")
 def test_install_and_uninstall_a_safe_package_stays_in_budget(tmp_path: Path) -> None:
+    skip_if_installed()
     status, wall, cpu, lines, winget_log = run_measured(Action.INSTALL, tmp_path)
     Report.add("winget.exe install jq", wall=round(wall, 2), cpu=round(cpu, 3))
     assert status is ItemStatus.SUCCEEDED, "\n".join(lines)
@@ -153,6 +155,12 @@ def test_install_and_uninstall_a_safe_package_stays_in_budget(tmp_path: Path) ->
     assert wall_out < RUN_WALL
     assert cpu < RUN_CPU, f"the relay used {cpu:.2f}s CPU while installing"
     assert cpu_out < RUN_CPU, f"the relay used {cpu_out:.2f}s CPU while uninstalling"
+
+
+def skip_if_installed() -> None:
+    """Never remove a copy that was here before the test."""
+    if Winget.version(RealPackage(TEST_PACKAGE.id, TEST_VERSION, "")) is not None:
+        pytest.skip(f"{TEST_PACKAGE.id} is already installed here; the test never touches it")
 
 
 def pins_round_trip() -> None:
@@ -190,6 +198,7 @@ $r = Uninstall-WinGetPackage -Id jqlang.jq -Source winget -MatchOption Equals -M
 
 @pytest.mark.skipif(not (INSTALL and BASELINE), reason="baseline runs only when asked")
 def test_baseline_module_cmdlets_for_comparison() -> None:
+    skip_if_installed()
     script = CMDLET_SCRIPT.format(version=TEST_VERSION)
     command = [str(BridgeCommand.powershell()), "-NoProfile", "-NonInteractive", "-Command", script]
     start = time.monotonic()

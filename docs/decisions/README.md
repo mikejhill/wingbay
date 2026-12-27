@@ -45,4 +45,5 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0025](0025-write-the-name-wingbay-and-say-what-a-run-accepts.md) | Write the name "Wingbay" and say what a run accepts | accepted; folder names superseded by 0026 |
 | [0026](0026-spell-the-broker-folders-wingbay.md) | Spell the broker folders "Wingbay" | accepted |
 | [0027](0027-upgrade-wingbay-in-the-same-terminal.md) | Upgrade Wingbay in the same terminal | accepted |
+| [0028](0028-test-real-packages-on-a-pc-in-use.md) | Test real packages on a PC in use | accepted |
 | [0029](0029-divide-code-by-feature.md) | Divide code by feature | accepted |
