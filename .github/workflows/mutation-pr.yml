@@ -7,8 +7,12 @@ name: Mutation (PR diff)
 on:
   pull_request:
     paths:
-      - src/wingbay/core/**
-      - src/wingbay/elevation/protocol.py
+      # Keep these equal to source_paths in [tool.mutmut] and to the list below.
+      - src/wingbay/*/core/**
+      - src/wingbay/history/entries.py
+      - src/wingbay/pins/commands.py
+      - src/wingbay/pins/models.py
+      - src/wingbay/planning/**
       - .github/workflows/mutation-pr.yml
       - .github/scripts/mutation_report.py
 
@@ -37,9 +41,10 @@ jobs:
       - name: Select changed modules
         id: changed
         run: |
-          # One mutmut glob per changed module: src/wingbay/core/a.py -> wingbay.core.a.x*
+          # One mutmut glob per changed module: src/wingbay/runs/core/a.py -> wingbay.runs.core.a.x*
           patterns=$(git diff --name-only --diff-filter=AMR HEAD^1 HEAD -- \
-              'src/wingbay/core/*.py' 'src/wingbay/core/**/*.py' src/wingbay/elevation/protocol.py \
+              'src/wingbay/*/core/*.py' 'src/wingbay/planning/*.py' src/wingbay/history/entries.py \
+              src/wingbay/pins/commands.py src/wingbay/pins/models.py \
             | sort -u \
             | sed -E 's#^src/##; s#(/__init__)?\.py$##; s#/#.#g; s#$#.x*#' \
             | tr '\n' ' ')

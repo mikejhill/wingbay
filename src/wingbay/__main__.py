@@ -13,11 +13,34 @@ from pathlib import Path
 from typing import Final, override
 
 from wingbay import VERSION
-from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Location, Parser
-from wingbay.packages import WingetShow
+from wingbay.broker import (
+    BrokerAdmin,
+    BrokerInstallation,
+    BrokerLauncher,
+    ElevatedStarter,
+    PlanRules,
+    Win32,
+)
+from wingbay.cli import Check, Cli, ExitCode, Location, Parser
+from wingbay.history import HistoryFile
+from wingbay.packages import (
+    HELLO_TIMEOUT,
+    BridgeCommand,
+    BridgeProcess,
+    PowerShellCatalog,
+    WingetShow,
+)
+from wingbay.pins import WingetPins
 from wingbay.planning import ElevationRouter
-from wingbay.risks import AcknowledgementFile
-from wingbay.runs import BrokerState, PackageService, PortableProcesses, WindowsInstallerGate
+from wingbay.risks import AcknowledgementFile, WingetSettingsProbe
+from wingbay.runs import (
+    BrokerState,
+    FileJournal,
+    PackageService,
+    PortableProcesses,
+    WindowsInstallerGate,
+    WingetRunner,
+)
 from wingbay.self_upgrade import Install, InstallKind, SelfUpgrade
 from wingbay.settings import AppPaths, ConfigurationError, Settings, SettingsLoader, SettingsWriter
 from wingbay.shared import AppError
@@ -52,7 +75,7 @@ class Backends:
     @staticmethod
     def demo(settings: Settings, paths: AppPaths) -> Backend:
         """Synthetic packages; nothing on this machine changes except demo logs."""
-        from wingbay.demo import (  # noqa: PLC0415 - keep startup lean
+        from wingbay.demo import (  # noqa: PLC0415 - only --demo needs it
             FakeBrokerGateway,
             FakeCatalog,
             FakePins,
@@ -62,7 +85,6 @@ class Backends:
             MemoryAcknowledgements,
             MemoryHistory,
         )
-        from wingbay.runs import FileJournal  # noqa: PLC0415 - keep startup lean
 
         world = FakeWorld.generate()
         gateway = FakeBrokerGateway(world)
@@ -89,22 +111,6 @@ class Backends:
         if sys.platform != "win32":
             msg = "Wingbay manages WinGet and needs Windows; try --demo to look around"
             raise AppError(msg)
-        from wingbay.broker import (  # noqa: PLC0415 - keep startup lean
-            BrokerInstallation,  # noqa: PLC0415 - keep startup lean
-            BrokerLauncher,
-            ElevatedStarter,
-            PlanRules,  # noqa: PLC0415 - keep startup lean
-            Win32,  # noqa: PLC0415 - keep startup lean
-        )
-        from wingbay.history import HistoryFile  # noqa: PLC0415 - keep startup lean
-        from wingbay.packages import HELLO_TIMEOUT, BridgeCommand, BridgeProcess, PowerShellCatalog  # noqa: PLC0415 - keep startup lean
-        from wingbay.pins import WingetPins  # noqa: PLC0415 - keep startup lean
-        from wingbay.risks import WingetSettingsProbe  # noqa: PLC0415 - keep startup lean
-        from wingbay.runs import (
-            FileJournal,  # noqa: PLC0415 - keep startup lean
-            WingetRunner,  # noqa: PLC0415 - keep startup lean
-        )
-
         bridge = BridgeProcess(BridgeCommand.build(settings.module_path))
         win32 = Win32()
         installation = BrokerInstallation(win32)

@@ -86,7 +86,7 @@ class SettingsLoader:
 
     @staticmethod
     def default_path() -> Path:
-        """The per-user settings file path (see ``wingbay.paths``)."""
+        """The per-user settings file path (see ``wingbay.settings.paths``)."""
         return AppPaths.resolve().config_file
 
     @classmethod

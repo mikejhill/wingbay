@@ -1,6 +1,6 @@
 name: Mutation testing
 
-# Weekly full mutmut run over src/wingbay/core and the broker protocol (see
+# Weekly full mutmut run over every feature's rules (source_paths in
 # [tool.mutmut] in pyproject.toml). It never blocks a merge or a release:
 # below the floor it opens an agent-ready issue listing survivors; a rising
 # score opens a PR that raises .mutation-floor. mutmut forks, so it runs on

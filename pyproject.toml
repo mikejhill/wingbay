@@ -82,7 +82,7 @@ known-first-party = ["wingbay", "tests"]
     "D101", "D102", "D103", "D107",  # test names and doubles speak for themselves
     "FBT001", "FBT003",  # parametrized booleans read clearly in tests
 ]
-"src/wingbay/elevation/win32.py" = [
+"src/wingbay/broker/adapters/win32.py" = [
     "N801",  # Win32 structure names keep their documented spelling
     "N815",     # Win32 structure fields keep their documented spelling
     "FBT003",   # Win32 BOOL arguments are positional by definition
@@ -156,50 +156,153 @@ exclude_also = [
 root_package = "wingbay"
 include_external_packages = true
 
+# Also keeps shared code a leaf, and delivery and the composition root out of every feature.
+# A new feature fails this contract until it has a place here.
 [[tool.importlinter.contracts]]
-name = "Core depends on nothing outside the domain"
+name = "Features depend only on the features below them"
+type = "layers"
+containers = ["wingbay"]
+layers = [
+    "__main__",
+    "cli | tui",
+    "labels | messages",
+    "broker | demo | self_upgrade | settings",
+    "runs",
+    "history | planning | risks",
+    "pins",
+    "packages",
+    "shared",
+]
+exhaustive = true
+exhaustive_ignores = ["resources"]
+
+[[tool.importlinter.contracts]]
+name = "Rules and ports never import adapters, delivery, or I/O"
 type = "forbidden"
-source_modules = ["wingbay.core", "wingbay.models"]
+source_modules = [
+    "wingbay.broker.core",
+    "wingbay.history.entries",
+    "wingbay.packages.core",
+    "wingbay.pins.commands",
+    "wingbay.pins.errors",
+    "wingbay.pins.models",
+    "wingbay.pins.ports",
+    "wingbay.planning",
+    "wingbay.risks.models",
+    "wingbay.risks.ports",
+    "wingbay.runs.core",
+]
 forbidden_modules = [
-    "wingbay.backend",
-    "wingbay.elevation",
-    "wingbay.tui",
-    "wingbay.cli",
-    "wingbay.config",
+    "wingbay.broker.adapters",
+    "wingbay.history.history_file",
+    "wingbay.packages.adapters",
+    "wingbay.pins.winget_pins",
+    "wingbay.risks.acknowledgement_file",
+    "wingbay.risks.winget_settings",
+    "wingbay.runs.adapters",
+    "ctypes",
+    "sqlite3",
+    "subprocess",
     "textual",
-    "subprocess",
-    "ctypes",
+    "urllib",
+    "winreg",
 ]
+# A feature's package exports its adapters too, so only direct imports count.
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "Broker protocol is pure"
-type = "forbidden"
-source_modules = ["wingbay.elevation.protocol"]
-forbidden_modules = [
-    "wingbay.backend",
-    "wingbay.tui",
-    "wingbay.elevation.launcher",
-    "wingbay.elevation.win32",
-    "wingbay.elevation.installation",
-    "subprocess",
-    "ctypes",
+name = "Packages is used only through its package"
+type = "protected"
+protected_modules = [
+    "wingbay.packages.adapters",
+    "wingbay.packages.core",
 ]
+allowed_importers = ["wingbay.packages"]
 
 [[tool.importlinter.contracts]]
-name = "Adapters never import each other or an interface"
-type = "independence"
-modules = ["wingbay.backend", "wingbay.tui", "wingbay.elevation.launcher"]
+name = "Planning is used only through its package"
+type = "protected"
+protected_modules = [
+    "wingbay.planning.commands",
+    "wingbay.planning.dependencies",
+    "wingbay.planning.errors",
+    "wingbay.planning.models",
+    "wingbay.planning.planner",
+    "wingbay.planning.queue",
+    "wingbay.planning.router",
+    "wingbay.planning.selection",
+]
+allowed_importers = ["wingbay.planning"]
 
 [[tool.importlinter.contracts]]
-name = "The TUI never imports adapters"
-type = "forbidden"
-source_modules = ["wingbay.tui"]
-forbidden_modules = [
-    "wingbay.backend.bridge",
-    "wingbay.elevation.launcher",
-    "wingbay.elevation.win32",
-    "wingbay.elevation.installation",
+name = "Pins is used only through its package"
+type = "protected"
+protected_modules = [
+    "wingbay.pins.commands",
+    "wingbay.pins.errors",
+    "wingbay.pins.models",
+    "wingbay.pins.ports",
+    "wingbay.pins.winget_pins",
 ]
+allowed_importers = ["wingbay.pins"]
+
+[[tool.importlinter.contracts]]
+name = "History is used only through its package"
+type = "protected"
+protected_modules = [
+    "wingbay.history.entries",
+    "wingbay.history.history_file",
+]
+allowed_importers = ["wingbay.history"]
+
+[[tool.importlinter.contracts]]
+name = "Risks is used only through its package"
+type = "protected"
+protected_modules = [
+    "wingbay.risks.acknowledgement_file",
+    "wingbay.risks.models",
+    "wingbay.risks.ports",
+    "wingbay.risks.winget_settings",
+]
+allowed_importers = ["wingbay.risks"]
+
+[[tool.importlinter.contracts]]
+name = "Runs is used only through its package"
+type = "protected"
+protected_modules = [
+    "wingbay.runs.adapters",
+    "wingbay.runs.core",
+]
+allowed_importers = ["wingbay.runs"]
+
+[[tool.importlinter.contracts]]
+name = "Broker is used only through its package"
+type = "protected"
+protected_modules = [
+    "wingbay.broker.adapters",
+    "wingbay.broker.core",
+]
+allowed_importers = ["wingbay.broker"]
+
+[[tool.importlinter.contracts]]
+name = "Settings is used only through its package"
+type = "protected"
+protected_modules = [
+    "wingbay.settings.config",
+    "wingbay.settings.errors",
+    "wingbay.settings.paths",
+]
+allowed_importers = ["wingbay.settings"]
+
+[[tool.importlinter.contracts]]
+name = "Self-upgrade is used only through its package"
+type = "protected"
+protected_modules = [
+    "wingbay.self_upgrade.install",
+    "wingbay.self_upgrade.ports",
+    "wingbay.self_upgrade.upgrade",
+]
+allowed_importers = ["wingbay.self_upgrade"]
 
 [[tool.importlinter.contracts]]
 name = "No module or package is part of an import cycle"
@@ -208,24 +311,24 @@ ancestors = ["wingbay"]
 
 [tool.mutmut]
 # POSIX only (it forks); run it on Linux or WSL with `uv run --group mutation poe mutate`.
-source_paths = ["src/wingbay/core/", "src/wingbay/elevation/protocol.py"]
-# The rest of the package, unmutated, so the copied tests import one consistent wingbay.
-also_copy = [
-    "src/wingbay/__init__.py",
-    "src/wingbay/config.py",
-    "src/wingbay/exceptions.py",
-    "src/wingbay/models.py",
-    "src/wingbay/paths.py",
-    "src/wingbay/relay.py",
-    "src/wingbay/backend/",
-    "src/wingbay/elevation/__init__.py",
+source_paths = [
+    "src/wingbay/broker/core/",
+    "src/wingbay/history/entries.py",
+    "src/wingbay/packages/core/",
+    "src/wingbay/pins/commands.py",
+    "src/wingbay/pins/models.py",
+    "src/wingbay/planning/",
+    "src/wingbay/runs/core/",
 ]
+# The rest of the package, unmutated, so the copied tests import one consistent wingbay.
+also_copy = ["src/wingbay/"]
 pytest_add_cli_args_test_selection = [
     "tests/unit/test_acknowledgements.py",
     "tests/unit/test_commands.py",
     "tests/unit/test_dependencies.py",
     "tests/unit/test_executor.py",
     "tests/unit/test_history.py",
+    "tests/unit/test_models.py",
     "tests/unit/test_no_installer.py",
     "tests/unit/test_pins.py",
     "tests/unit/test_planner.py",
@@ -255,7 +358,7 @@ pester = { cmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File script
 psscriptanalyzer = { cmd = "pwsh -NoProfile -File scripts/invoke-psscriptanalyzer.ps1", help = "Lint PowerShell resources (Windows)" }
 broker-hash = { cmd = "python scripts/broker_hash.py", help = "Rewrite resources/broker.sha256 after editing broker.ps1" }
 brand = { cmd = "python scripts/build_brand.py", help = "Regenerate brand rasters from docs/brand/icon.svg" }
-mutate = { shell = "mutmut run; mutmut results", help = "Mutation testing on core and protocol (Linux or WSL)" }
+mutate = { shell = "mutmut run; mutmut results", help = "Mutation testing on every feature's rules (Linux or WSL)" }
 lint-workflows = { shell = "uvx --from actionlint-py actionlint && uvx zizmor --offline .github/workflows", help = "Lint GitHub Actions workflows" }
 fix = { sequence = ["format", "lint-fix"], help = "Auto-fix formatting and lint" }
 check = { sequence = ["format-check", "lint", "typecheck", "imports", "test"], help = "Run every quality gate" }
