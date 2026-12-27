@@ -6,17 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from wingbay.config import (
-    EXAMPLE,
-    TYPES,
-    AcknowledgementFile,
-    Settings,
-    SettingsLoader,
-    SettingsWriter,
-    UiWriter,
-)
+from wingbay.config import EXAMPLE, TYPES, Settings, SettingsLoader, SettingsWriter, UiWriter
 from wingbay.exceptions import ConfigurationError
 from wingbay.planning import UnknownRoutePolicy
+from wingbay.risks import AcknowledgementFile
 from wingbay.tui.model import TypeFilter
 
 

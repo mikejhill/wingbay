@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final
 
-from wingbay.core.ports import BrokerState, CancelToken, Progress, ProgressSink, RiskySetting
+from wingbay.core.ports import BrokerState, CancelToken, Progress, ProgressSink
 from wingbay.exceptions import BrokerError, BrokerLostError
 from wingbay.history import HistoryEntry
 from wingbay.models import ItemResult, ItemStatus
@@ -29,6 +29,7 @@ from wingbay.packages import (
 )
 from wingbay.pins import Pin, PinError, PinKind, PinOutcome
 from wingbay.planning import PlanItem
+from wingbay.risks import RiskySetting
 
 PUBLISHERS: Final = (
     "Contoso",

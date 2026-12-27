@@ -17,7 +17,6 @@ from wingbay.core.executor import (
     RunningCheck,
 )
 from wingbay.core.ports import (
-    Acknowledgements,
     BrokerGateway,
     BrokerProblem,
     BrokerState,
@@ -27,9 +26,7 @@ from wingbay.core.ports import (
     PackageRunner,
     Progress,
     ProgressSink,
-    RiskySetting,
     RunJournal,
-    SettingsProbe,
 )
 from wingbay.history import HistoryEntry, HistoryStore
 from wingbay.models import ItemResult, ItemStatus, PinStepResult, RunSummary
@@ -58,6 +55,7 @@ from wingbay.planning import (
     Route,
     Step,
 )
+from wingbay.risks import Acknowledgements, RiskySetting, SettingsProbe
 from wingbay.shared import CommandLine, DisplayText
 
 # The acknowledgement name of the notice shown before the first run (UX-41).

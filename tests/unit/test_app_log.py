@@ -16,8 +16,8 @@ from wingbay.backend.fake import (
     FakeWorld,
     MemoryAcknowledgements,
 )
-from wingbay.core.ports import RiskySetting
 from wingbay.core.service import PackageService
+from wingbay.risks import RiskySetting
 
 
 @pytest.fixture(autouse=True)

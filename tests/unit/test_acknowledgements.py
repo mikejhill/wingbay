@@ -14,12 +14,11 @@ from wingbay.backend.fake import (
     FakeWorld,
     MemoryAcknowledgements,
 )
-from wingbay.config import AcknowledgementFile
-from wingbay.core.ports import RiskySetting
 from wingbay.core.service import PackageService
 from wingbay.packages import Action
 from wingbay.paths import AppPaths
 from wingbay.planning import Request
+from wingbay.risks import AcknowledgementFile, RiskySetting
 
 MANIFESTS = RiskySetting("LocalManifestFiles", "--manifest", "do X", "Fix it.")
 HASHES = RiskySetting("InstallerHashOverride", "--ignore-security-hash", "do Y", "Fix it.")

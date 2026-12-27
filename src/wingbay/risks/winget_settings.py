@@ -16,7 +16,7 @@ import sys
 from collections.abc import Callable
 from typing import Final
 
-from wingbay.core.ports import RiskySetting
+from wingbay.risks.models import RiskySetting
 
 logger = logging.getLogger(__name__)
 

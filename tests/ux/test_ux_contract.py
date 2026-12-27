@@ -44,13 +44,7 @@ from wingbay.backend.fake import (
 )
 from wingbay.backend.journal import FileJournal
 from wingbay.cli import Cli, ExitCode, Parser
-from wingbay.core.ports import (
-    BrokerAdmin,
-    BrokerState,
-    CancelToken,
-    ProgressSink,
-    RiskySetting,
-)
+from wingbay.core.ports import BrokerAdmin, BrokerState, CancelToken, ProgressSink
 from wingbay.core.service import INSTALLER_NOTICE, PackageService
 from wingbay.exceptions import BrokerError, ConfigurationError
 from wingbay.models import ItemResult, ItemStatus, RunSummary
@@ -64,6 +58,7 @@ from wingbay.packages import (
 )
 from wingbay.pins import Pin, PinKind
 from wingbay.planning import PlanItem, Route, Step, UnknownRoutePolicy
+from wingbay.risks import RiskySetting
 from wingbay.shared import AppError, DisplayText
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import GridState, TypeFilter

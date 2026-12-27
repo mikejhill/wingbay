@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
@@ -176,52 +176,6 @@ class BrokerRecovery(StrEnum):
     ONE_BY_ONE = "one by one"
     # Run nothing more.
     STOP = "stop"
-
-
-@dataclass(frozen=True, slots=True)
-class RiskySetting:
-    """A WinGet setting or policy that lets a WinGet flag skip a safety check.
-
-    Wingbay and its broker never pass the flag, so the setting does not change
-    what Wingbay runs; the user still hears about it once before a run.
-    """
-
-    # The setting or policy name, such as "LocalManifestFiles"; also the acknowledgement key.
-    name: str
-    # The flag it allows, such as "--manifest".
-    flag: str
-    # Part of a sentence: what the flag lets WinGet do.
-    allows: str
-    # A full sentence, which may hold a command on its own line.
-    fix: str
-
-
-class SettingsProbe(Protocol):
-    """Read the WinGet settings and policies that weaken WinGet's own checks."""
-
-    def risky(self) -> tuple[RiskySetting, ...]:
-        """The risky settings and policies that are on now; empty when none or unreadable."""
-
-
-class Acknowledgements(Protocol):
-    """The risky settings the user has already been warned about and accepted."""
-
-    def acknowledged(self) -> frozenset[str]:
-        """Names the user accepted; empty when nothing is stored or it cannot be read."""
-
-    def acknowledge(self, names: Iterable[str]) -> None:
-        """Add ``names`` to the accepted ones.
-
-        Raises:
-            OSError: If the record cannot be written.
-        """
-
-    def clear(self) -> None:
-        """Forget every acknowledgement, so each warning shows again.
-
-        Raises:
-            OSError: If the record cannot be removed.
-        """
 
 
 class BrokerSession(Protocol):

@@ -18,13 +18,14 @@ from wingbay.backend.msi import WindowsInstallerGate
 from wingbay.backend.processes import PortableProcesses
 from wingbay.backend.self_upgrade import SelfUpgrade
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Location, Parser
-from wingbay.config import AcknowledgementFile, Settings, SettingsLoader, SettingsWriter
+from wingbay.config import Settings, SettingsLoader, SettingsWriter
 from wingbay.core.ports import BrokerState
 from wingbay.core.service import PackageService
 from wingbay.exceptions import ConfigurationError
 from wingbay.packages import WingetShow
 from wingbay.paths import AppPaths
 from wingbay.planning import ElevationRouter
+from wingbay.risks import AcknowledgementFile
 from wingbay.shared import AppError
 
 logger = logging.getLogger(__name__)
@@ -96,7 +97,6 @@ class Backends:
             raise AppError(msg)
         from wingbay.backend.journal import FileJournal  # noqa: PLC0415 - keep startup lean
         from wingbay.backend.winget import WingetRunner  # noqa: PLC0415 - keep startup lean
-        from wingbay.backend.winget_settings import WingetSettingsProbe  # noqa: PLC0415 - keep startup lean
         from wingbay.elevation.installation import BrokerInstallation  # noqa: PLC0415 - keep startup lean
         from wingbay.elevation.launcher import BrokerLauncher, ElevatedStarter  # noqa: PLC0415 - keep startup lean
         from wingbay.elevation.protocol import PlanRules  # noqa: PLC0415 - keep startup lean
@@ -104,6 +104,7 @@ class Backends:
         from wingbay.history import HistoryFile  # noqa: PLC0415 - keep startup lean
         from wingbay.packages import HELLO_TIMEOUT, BridgeCommand, BridgeProcess, PowerShellCatalog  # noqa: PLC0415 - keep startup lean
         from wingbay.pins import WingetPins  # noqa: PLC0415 - keep startup lean
+        from wingbay.risks import WingetSettingsProbe  # noqa: PLC0415 - keep startup lean
 
         bridge = BridgeProcess(BridgeCommand.build(settings.module_path))
         win32 = Win32()
