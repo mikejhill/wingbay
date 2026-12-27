@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Final
 
-from wingbay.relay import ProcessTree
+from wingbay.runs.adapters.process_tree import ProcessTree
 
 logger = logging.getLogger(__name__)
 

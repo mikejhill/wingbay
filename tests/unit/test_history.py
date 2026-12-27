@@ -18,13 +18,12 @@ from wingbay.backend.fake import (
     MemoryHistory,
 )
 from wingbay.config import SettingsLoader
-from wingbay.core.ports import CancelToken
-from wingbay.core.service import PackageService
 from wingbay.exceptions import ConfigurationError
 from wingbay.history import HistoryEntry, HistoryFile
 from wingbay.packages import Action
 from wingbay.paths import AppPaths
 from wingbay.planning import Request
+from wingbay.runs import CancelToken, PackageService
 
 NOON = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 

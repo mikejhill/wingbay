@@ -9,8 +9,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final, TextIO
 
-from wingbay.models import ItemResult, ItemStatus, RunSummary
 from wingbay.planning import Plan, PlanItem
+from wingbay.runs.core.models import ItemResult, ItemStatus, RunSummary
 from wingbay.shared import DisplayText, ExitCodes
 
 logger = logging.getLogger(__name__)

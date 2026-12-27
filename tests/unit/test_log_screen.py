@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from tests.support.builders import item
-from wingbay.models import ItemResult, ItemStatus
+from wingbay.runs import ItemResult, ItemStatus
 from wingbay.tui.screens.log import LogScreen
 
 

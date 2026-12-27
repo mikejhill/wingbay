@@ -18,19 +18,18 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import IO, Final
 
-from wingbay.core.ports import CancelToken, Progress, ProgressSink
-from wingbay.models import ItemResult, ItemStatus
 from wingbay.planning import PlanItem, WingetCommand
-from wingbay.relay import (
+from wingbay.runs.adapters.process_tree import ProcessTree
+from wingbay.runs.adapters.relay import (
     HEARTBEAT_SECONDS,
     STARTING,
     TICK_SECONDS,
     DiagnosticTail,
     ItemRelay,
-    ProcessTree,
     RunOutcome,
     WingetLogs,
 )
+from wingbay.runs.core.models import CancelToken, ItemResult, ItemStatus, Progress, ProgressSink
 from wingbay.shared import CommandLine
 
 logger = logging.getLogger(__name__)

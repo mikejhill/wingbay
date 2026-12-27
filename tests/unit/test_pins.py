@@ -11,9 +11,9 @@ import pytest
 from tests.support import fake_winget
 from tests.support.builders import package
 from wingbay.backend.fake import FakeCatalog, FakePins, FakeRunner, FakeWorld
-from wingbay.core.service import PackageService
 from wingbay.pins import Pin, PinCommand, PinError, PinKind, PinRules, WingetPins
 from wingbay.pins.winget_pins import PinDatabase
+from wingbay.runs import PackageService
 
 WINGET_SOURCE = "Microsoft.Winget.Source_8wekyb3d8bbwe"
 

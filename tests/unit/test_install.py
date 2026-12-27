@@ -20,7 +20,7 @@ from wingbay.backend.install import (
 )
 from wingbay.cli import Parser
 from wingbay.config import Settings
-from wingbay.core.service import PackageService
+from wingbay.runs import PackageService
 
 
 @pytest.fixture

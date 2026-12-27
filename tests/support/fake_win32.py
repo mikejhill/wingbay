@@ -11,7 +11,7 @@ from wingbay.elevation.win32 import (
     FOLDERID_SYSTEM,
     StartedProcess,
 )
-from wingbay.exceptions import BrokerError
+from wingbay.runs import BrokerError
 
 
 class FakeWin32:

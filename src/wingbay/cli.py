@@ -13,20 +13,22 @@ from pathlib import Path
 from typing import TextIO, override
 
 from wingbay import VERSION, labels, messages
-from wingbay.core.ports import (
-    BrokerAdmin,
+from wingbay.core.ports import BrokerAdmin, Terminal
+from wingbay.exceptions import ConfirmationRequiredError
+from wingbay.history import COLUMNS as HISTORY_COLUMNS
+from wingbay.packages import Action, Package
+from wingbay.planning import PlanError, PlanItem, Request, Route, Selection, WingetCommand
+from wingbay.runs import (
     BrokerProblem,
     BrokerRecovery,
     CancelToken,
+    ItemResult,
+    ItemStatus,
+    PackageService,
     Progress,
-    Terminal,
+    Proposal,
+    RunSummary,
 )
-from wingbay.core.service import PackageService, Proposal
-from wingbay.exceptions import ConfirmationRequiredError
-from wingbay.history import COLUMNS as HISTORY_COLUMNS
-from wingbay.models import ItemResult, ItemStatus, RunSummary
-from wingbay.packages import Action, Package
-from wingbay.planning import PlanError, PlanItem, Request, Route, Selection, WingetCommand
 from wingbay.shared import AppError, DisplayText, ExitCodes
 
 logger = logging.getLogger(__name__)

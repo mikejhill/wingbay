@@ -8,9 +8,6 @@ import pytest
 
 from tests.support.builders import package
 from wingbay.backend.fake import FakeCatalog, FakeEntry, FakePins, FakeRunner, FakeWorld
-from wingbay.core.ports import CancelToken, Progress
-from wingbay.core.service import INSTALL_FAILED, UNPIN_FAILED, PackageService
-from wingbay.models import ItemStatus, PinStepResult
 from wingbay.packages import Action, InstallerFacts, Package
 from wingbay.pins import Pin, PinError, PinKind, PinOutcome
 from wingbay.planning import (
@@ -24,6 +21,8 @@ from wingbay.planning import (
 )
 from wingbay.planning.planner import ACTION_ORDER
 from wingbay.planning.queue import QueueEntry, QueueRules
+from wingbay.runs import CancelToken, ItemStatus, PackageService, PinStepResult, Progress
+from wingbay.runs.core.service import INSTALL_FAILED, UNPIN_FAILED
 
 OLD = package("Contoso.Old")
 CURRENT = package("Contoso.Current", available=None)

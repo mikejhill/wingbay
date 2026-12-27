@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from wingbay.core.service import PackageService
+from wingbay.runs import PackageService
 from wingbay.tui.desktop import Desktop
 
 

@@ -10,11 +10,10 @@ import pytest
 
 from tests.support.title_case import TitleCase
 from wingbay.cli import CliText, Parser
-from wingbay.core.ports import BrokerState
-from wingbay.models import ItemStatus
 from wingbay.packages import Action
 from wingbay.planning import Route
 from wingbay.planning.models import RouteReason
+from wingbay.runs import BrokerState, ItemStatus
 
 # Words that must keep a fixed spelling inside help sentences.
 FIXED: re.Pattern[str] = re.compile(r"\b(?:winget|powershell|uac|id|ids)\b")

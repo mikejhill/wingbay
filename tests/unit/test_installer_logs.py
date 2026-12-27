@@ -5,8 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from wingbay.backend.journal import FileJournal
-from wingbay.relay import InstallerLog, RunOutcome
+from wingbay.runs import FileJournal, InstallerLog, RunOutcome
 from wingbay.shared import ExitCodes
 
 PAD = " " * 26

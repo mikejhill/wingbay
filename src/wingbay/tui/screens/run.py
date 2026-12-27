@@ -13,11 +13,18 @@ from textual.screen import Screen
 from textual.widgets import DataTable, Footer, ProgressBar, Static
 
 from wingbay import labels, messages
-from wingbay.core.ports import BrokerProblem, BrokerRecovery, CancelToken, Progress
-from wingbay.core.service import Proposal
-from wingbay.exceptions import RunDeclinedError
-from wingbay.models import ItemStatus, PinStepResult, RunSummary
 from wingbay.planning import Step, WingetCommand
+from wingbay.runs import (
+    BrokerProblem,
+    BrokerRecovery,
+    CancelToken,
+    ItemStatus,
+    PinStepResult,
+    Progress,
+    Proposal,
+    RunDeclinedError,
+    RunSummary,
+)
 from wingbay.shared import AppError, DisplayText
 from wingbay.tui.host import AppHost
 from wingbay.tui.screens.broker import BrokerDialog, BrokerLostDialog

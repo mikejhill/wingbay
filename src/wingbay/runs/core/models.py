@@ -1,7 +1,8 @@
-"""Domain value objects: packages, installer facts, routes, plans, and results."""
+"""Progress, results, and the summary of a run."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -117,3 +118,65 @@ class RunSummary:
             result.status is ItemStatus.SUCCEEDED for result in self.results.values()
         )
         return items and all(r.status is ItemStatus.SUCCEEDED for r in self.pin_results)
+
+
+class Echo(StrEnum):
+    """Where an output line goes: everywhere, the screen only, or the item log only."""
+
+    ALL = "all"
+    # A repeat the screen shows live but the logs need not keep, such as a heartbeat.
+    SCREEN = "screen"
+    # Harmless WinGet noise: kept in the item log, left off the screen and the run log.
+    ITEM = "item"
+
+
+@dataclass(frozen=True, slots=True)
+class Progress:
+    """A progress event for one plan item."""
+
+    seq: int
+    status: ItemStatus
+    detail: str = ""
+    # One line of output for the item's log; empty for a status change.
+    output: str = ""
+    echo: Echo = Echo.ALL
+
+
+type ProgressSink = Callable[[Progress], None]
+
+
+class CancelToken:
+    """Cooperative cancellation: stop after the current item, or end its WinGet now."""
+
+    def __init__(self) -> None:
+        self._cancelled = False
+        self._interrupted = False
+        self._skip = False
+
+    def skip(self) -> None:
+        """Ask the run to skip the step that is waiting to start."""
+        self._skip = True
+
+    def take_skip(self) -> bool:
+        """True once after :meth:`skip`."""
+        skip, self._skip = self._skip, False
+        return skip
+
+    def cancel(self) -> None:
+        """Ask the run to stop after the current item."""
+        self._cancelled = True
+
+    def interrupt(self) -> None:
+        """Ask the run to end the current WinGet command too, and start nothing else."""
+        self._cancelled = True
+        self._interrupted = True
+
+    @property
+    def is_interrupted(self) -> bool:
+        """True once the current WinGet command should end."""
+        return self._interrupted
+
+    @property
+    def is_cancelled(self) -> bool:
+        """True once cancellation was requested."""
+        return self._cancelled

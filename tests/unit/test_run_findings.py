@@ -10,14 +10,23 @@ import pytest
 
 from tests.support import builders
 from tests.support.builders import ProgressLog
-from wingbay.backend.journal import FileJournal
-from wingbay.backend.processes import PortableProcesses
-from wingbay.core.executor import Executor, RunningCheck
-from wingbay.core.ports import CancelToken, Echo, NullJournal, Progress, ProgressSink
-from wingbay.models import ItemResult, ItemStatus
 from wingbay.packages import Action, Package
 from wingbay.planning import Plan, PlanItem
-from wingbay.relay import FailureHints, ItemRelay, RunOutcome, RunWatch
+from wingbay.runs import (
+    CancelToken,
+    FileJournal,
+    ItemRelay,
+    ItemResult,
+    ItemStatus,
+    PortableProcesses,
+    Progress,
+    ProgressSink,
+    RunOutcome,
+)
+from wingbay.runs.adapters.relay import FailureHints, RunWatch
+from wingbay.runs.core.executor import Executor, RunningCheck
+from wingbay.runs.core.models import Echo
+from wingbay.runs.core.ports import NullJournal
 from wingbay.shared import ExitCodes
 
 PORTABLE = Package("Contoso.Relay", "Contoso Relay", "1.0", "2.0", "winget")

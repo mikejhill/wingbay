@@ -22,10 +22,9 @@ from wingbay.backend.fake import (
     FakeWorld,
     MemoryHistory,
 )
-from wingbay.core.ports import BrokerState
-from wingbay.core.service import PackageService
 from wingbay.history import HistoryEntry
 from wingbay.risks import RiskySetting
+from wingbay.runs import BrokerState, PackageService
 from wingbay.tui.app import WingbayApp
 
 SnapCompare = Callable[..., bool]

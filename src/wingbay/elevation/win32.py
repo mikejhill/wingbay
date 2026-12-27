@@ -7,7 +7,7 @@ import sys
 from dataclasses import dataclass
 from typing import Final
 
-from wingbay.exceptions import BrokerError
+from wingbay.runs import BrokerError
 
 PIPE_ACCESS_DUPLEX: Final = 0x00000003
 FILE_FLAG_FIRST_PIPE_INSTANCE: Final = 0x00080000

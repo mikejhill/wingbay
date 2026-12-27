@@ -9,10 +9,7 @@ import pytest
 
 from tests.support.builders import ProgressLog, item, package
 from wingbay.backend.fake import FakeManifests
-from wingbay.core.executor import Executor
-from wingbay.core.ports import CancelToken, ProgressSink
 from wingbay.elevation.protocol import ENTRY_KEYS, PlanRules
-from wingbay.models import ItemResult, ItemStatus
 from wingbay.packages import (
     Action,
     CatalogEntry,
@@ -36,6 +33,8 @@ from wingbay.planning import (
     Route,
     WingetCommand,
 )
+from wingbay.runs import CancelToken, ItemResult, ItemStatus, ProgressSink
+from wingbay.runs.core.executor import Executor
 
 SHOW = """\
 Found Contoso Viewer [Contoso.Viewer]

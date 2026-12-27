@@ -17,7 +17,7 @@ from textual.widgets import DataTable, Input
 from textual.worker import WorkerCancelled
 
 from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
-from wingbay.core.service import PackageService
+from wingbay.runs import PackageService
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import GridState, TypeFilter
 from wingbay.tui.screens.main import MainScreen

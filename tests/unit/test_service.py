@@ -6,8 +6,6 @@ from collections.abc import Sequence
 
 from tests.support.builders import ProgressLog, package
 from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakePins, FakeRunner, FakeWorld
-from wingbay.core.ports import BrokerState, CancelToken
-from wingbay.core.service import PackageService
 from wingbay.packages import (
     Action,
     CatalogError,
@@ -18,6 +16,7 @@ from wingbay.packages import (
 )
 from wingbay.planning import Privilege, Request, Route
 from wingbay.planning.models import RouteReason
+from wingbay.runs import BrokerState, CancelToken, PackageService
 
 
 def test_installed_is_sorted_by_name(service: PackageService) -> None:

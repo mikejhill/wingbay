@@ -23,9 +23,6 @@ from pathlib import Path
 import pytest
 
 from tests.support.process_cpu import ProcessCpu
-from wingbay.backend.winget import WingetRunner
-from wingbay.core.ports import Progress
-from wingbay.models import ItemStatus
 from wingbay.packages import (
     Action,
     BridgeCommand,
@@ -37,6 +34,7 @@ from wingbay.packages import (
 from wingbay.pins import Pin, PinKind, WingetPins
 from wingbay.planning import PlanItem, Route
 from wingbay.planning.models import RouteDecision, RouteReason
+from wingbay.runs import ItemStatus, Progress, WingetRunner
 
 pytestmark = [
     pytest.mark.e2e,
