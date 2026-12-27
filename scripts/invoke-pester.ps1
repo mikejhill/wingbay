@@ -15,19 +15,27 @@ Version range of Pester to save and import.
 .EXAMPLE
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\invoke-pester.ps1
 Runs the suite and exits non-zero when a test fails.
+
+.NOTES
+Needs PowerShell 7 on PATH the first time, to save Pester.
 #>
+#Requires -Version 5.1
 [CmdletBinding()]
 param(
+    [ValidateNotNullOrEmpty()]
     [string]$PesterVersion = '[5.7.1,6.0)'
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$root = Split-Path -Parent $PSScriptRoot
-$tools = Join-Path $root '.tools'
-$reports = Join-Path $root 'reports'
+#region Constants
+$Root = Split-Path -Parent $PSScriptRoot
+$ToolsFolder = Join-Path $Root '.tools'
+$ReportsFolder = Join-Path $Root 'reports'
+#endregion Constants
 
+#region Helpers
 <#
 .SYNOPSIS
 Return the Pester 5 manifest under .tools, saving Pester there first if needed.
@@ -37,9 +45,11 @@ function Get-PesterManifest {
     [OutputType([string])]
     param(
         [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
         [string]$ToolsPath,
 
         [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
         [string]$Version
     )
     $find = { Get-ChildItem -Path (Join-Path $ToolsPath 'Pester') -Filter 'Pester.psd1' -Recurse -ErrorAction SilentlyContinue |
@@ -64,14 +74,32 @@ function Get-PesterManifest {
     return $manifest.FullName
 }
 
-Import-Module -Name (Get-PesterManifest -ToolsPath $tools -Version $PesterVersion) -Force
-New-Item -ItemType Directory -Path $reports -Force | Out-Null
+#endregion Helpers
 
-$configuration = New-PesterConfiguration
-$configuration.Run.Path = Join-Path $root 'tests\pester'
-$configuration.Run.Exit = $true
-$configuration.Output.Verbosity = 'Detailed'
-$configuration.TestResult.Enabled = $true
-$configuration.TestResult.OutputFormat = 'JUnitXml'
-$configuration.TestResult.OutputPath = Join-Path $reports 'pester.xml'
-Invoke-Pester -Configuration $configuration
+#region Main
+<#
+.SYNOPSIS
+Run the suite and write its JUnit report.
+#>
+function Main {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$PesterVersion
+    )
+    Import-Module -Name (Get-PesterManifest -ToolsPath $ToolsFolder -Version $PesterVersion) -Force
+    New-Item -ItemType Directory -Path $ReportsFolder -Force | Out-Null
+
+    $configuration = New-PesterConfiguration
+    $configuration.Run.Path = Join-Path $Root 'tests\pester'
+    $configuration.Run.Exit = $true
+    $configuration.Output.Verbosity = 'Detailed'
+    $configuration.TestResult.Enabled = $true
+    $configuration.TestResult.OutputFormat = 'JUnitXml'
+    $configuration.TestResult.OutputPath = Join-Path $ReportsFolder 'pester.xml'
+    Invoke-Pester -Configuration $configuration
+}
+
+Main -PesterVersion $PesterVersion
+#endregion Main

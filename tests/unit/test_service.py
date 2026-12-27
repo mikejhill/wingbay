@@ -59,19 +59,19 @@ class AdminFactsCatalog:
     def installed(self) -> list[Package]:
         return []
 
-    def search(self, query: str) -> list[Package]:  # noqa: ARG002
+    def search(self, query: str) -> list[Package]:  # noqa: ARG002 - protocol signature
         return []
 
-    def search_remote(self, query: str) -> list[Package]:  # noqa: ARG002
+    def search_remote(self, query: str) -> list[Package]:  # noqa: ARG002 - protocol signature
         return []
 
-    def versions(self, packages: Sequence[Package]) -> dict[str, str]:  # noqa: ARG002
+    def versions(self, packages: Sequence[Package]) -> dict[str, str]:  # noqa: ARG002 - protocol signature
         return {}
 
-    def details(self, package: Package) -> PackageDetails:  # noqa: ARG002
+    def details(self, package: Package) -> PackageDetails:  # noqa: ARG002 - protocol signature
         return PackageDetails()
 
-    def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:  # noqa: ARG002
+    def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:  # noqa: ARG002 - protocol signature
         return {p.id: InstallerFacts(ElevationRequirement.ELEVATION_REQUIRED) for p in packages}
 
 
@@ -119,19 +119,19 @@ class BrokenFactsCatalog:
     def installed(self) -> list[Package]:
         return []
 
-    def search(self, query: str) -> list[Package]:  # noqa: ARG002
+    def search(self, query: str) -> list[Package]:  # noqa: ARG002 - protocol signature
         return []
 
-    def search_remote(self, query: str) -> list[Package]:  # noqa: ARG002
+    def search_remote(self, query: str) -> list[Package]:  # noqa: ARG002 - protocol signature
         return []
 
-    def versions(self, packages: Sequence[Package]) -> dict[str, str]:  # noqa: ARG002
+    def versions(self, packages: Sequence[Package]) -> dict[str, str]:  # noqa: ARG002 - protocol signature
         return {}
 
-    def details(self, package: Package) -> PackageDetails:  # noqa: ARG002
+    def details(self, package: Package) -> PackageDetails:  # noqa: ARG002 - protocol signature
         return PackageDetails()
 
-    def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:  # noqa: ARG002
+    def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:  # noqa: ARG002 - protocol signature
         msg = "bridge exited"
         raise CatalogError(msg)
 

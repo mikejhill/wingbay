@@ -90,14 +90,14 @@ class FakeWorld:
             facts = cls._facts(rng)
             installed = index < count
             current = f"{rng.randint(1, 9)}.{rng.randint(0, 20)}.{rng.randint(0, 99)}"
-            newer = cls._bump(current, rng) if rng.random() < 0.35 else None  # noqa: PLR2004
+            newer = cls._bump(current, rng) if rng.random() < 0.35 else None  # noqa: PLR2004 - an arbitrary share of the synthetic packages
             if index % 17 == 3:  # noqa: PLR2004 - sprinkle special cases
                 package_id, name = (
                     f"{package_id}{FAILING_MARKER}",
                     f"{name} ({FAILING_MARKER})",
                 )
                 newer = cls._bump(current, rng)
-            if index % 23 == 5:  # noqa: PLR2004
+            if index % 23 == 5:  # noqa: PLR2004 - an arbitrary share of the synthetic packages
                 package_id, name = (
                     f"{package_id}{REBOOT_MARKER}",
                     f"{name} ({REBOOT_MARKER})",
@@ -106,20 +106,20 @@ class FakeWorld:
             if index % 31 == 9:  # noqa: PLR2004 - pinned packages fall behind
                 newer = cls._bump(current, rng)
             source: str | None = REMOTE_SOURCE if index % 13 == 0 else "winget"
-            if installed and index % 19 == 7:  # noqa: PLR2004
+            if installed and index % 19 == 7:  # noqa: PLR2004 - an arbitrary share of the synthetic packages
                 source = None
             catalog_package = Package(package_id, name, None, newer or current, source)
             if source is not None:
                 world.catalog[package_id] = FakeEntry(catalog_package, facts)
             if installed:
-                version = "Unknown" if index % 29 == 11 else current  # noqa: PLR2004
+                version = "Unknown" if index % 29 == 11 else current  # noqa: PLR2004 - an arbitrary share of the synthetic packages
                 package = Package(
                     package_id,
                     name,
                     version,
                     newer if source is not None else None,
                     source,
-                    pinned=index % 31 == 9,  # noqa: PLR2004
+                    pinned=index % 31 == 9,  # noqa: PLR2004 - an arbitrary share of the synthetic packages
                 )
                 world.installed[package_id] = FakeEntry(package, facts)
         stale = next(
@@ -137,7 +137,7 @@ class FakeWorld:
     def _bump(version: str, rng: random.Random) -> str:
         """Return a version newer than ``version``."""
         major, minor, patch = (int(part) for part in version.split("."))
-        if rng.random() < 0.2:  # noqa: PLR2004
+        if rng.random() < 0.2:  # noqa: PLR2004 - an arbitrary share of the synthetic packages
             return f"{major + 1}.0.0"
         return f"{major}.{minor}.{patch + rng.randint(1, 9)}"
 

@@ -313,7 +313,7 @@ class SettingsScreen(Screen[None]):
                 lambda yes: self._confirmed(yes, install=install),
             )
 
-    def _confirmed(self, yes: bool | None, *, install: bool) -> None:  # noqa: FBT001
+    def _confirmed(self, yes: bool | None, *, install: bool) -> None:  # noqa: FBT001 - the dialog passes its answer by position
         if yes is True:
             say(self.app, messages.BROKER_ASKING)
             self._change_broker(install=install)

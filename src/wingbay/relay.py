@@ -254,7 +254,7 @@ class ProcessTree:
                 ("szExeFile", ctypes.c_wchar * 260),
             )
 
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]  # only on Windows
         kernel32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
         snapshot = kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
         result: dict[int, tuple[int, str]] = {}

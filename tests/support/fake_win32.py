@@ -48,23 +48,23 @@ class FakeWin32:
         self.pipes.append((name, sddl))
         return 11
 
-    def connect_pipe(self, pipe: int, process: int | None, timeout_ms: int) -> None:  # noqa: ARG002
+    def connect_pipe(self, pipe: int, process: int | None, timeout_ms: int) -> None:  # noqa: ARG002 - protocol signature
         if self.connect_error is not None:
             raise self.connect_error
 
-    def client_pid(self, pipe: int) -> int:  # noqa: ARG002
+    def client_pid(self, pipe: int) -> int:  # noqa: ARG002 - protocol signature
         return self.client
 
-    def read(self, pipe: int, process: int | None, timeout_ms: int) -> bytes:  # noqa: ARG002
+    def read(self, pipe: int, process: int | None, timeout_ms: int) -> bytes:  # noqa: ARG002 - protocol signature
         return self.replies.popleft() if self.replies else b""
 
-    def write(self, pipe: int, data: bytes, timeout_ms: int) -> None:  # noqa: ARG002
+    def write(self, pipe: int, data: bytes, timeout_ms: int) -> None:  # noqa: ARG002 - protocol signature
         self.written.append(json.loads(data))
 
     def close(self, handle: int) -> None:
         self.closed.append(handle)
 
-    def wait_process(self, process: int, timeout_ms: int) -> int | None:  # noqa: ARG002
+    def wait_process(self, process: int, timeout_ms: int) -> int | None:  # noqa: ARG002 - protocol signature
         return self.exit_code
 
     def known_folder(self, folder_id: str) -> str:

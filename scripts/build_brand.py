@@ -52,8 +52,8 @@ class Dependencies:
     def ensure() -> None:
         """Import the inline dependencies, re-executing under ``uv run`` when they are absent."""
         try:
-            import PIL  # noqa: F401, PLC0415
-            import resvg_py  # noqa: F401, PLC0415
+            import PIL  # noqa: F401, PLC0415 - imported only to see whether it is installed
+            import resvg_py  # noqa: F401, PLC0415 - imported only to see whether it is installed
         except ImportError:
             uv = shutil.which("uv")
             if uv is None or os.environ.get(REEXEC_FLAG):
@@ -65,7 +65,7 @@ class Dependencies:
             env = {**os.environ, REEXEC_FLAG: "1"}
             command = [uv, "run", "--script", str(Path(__file__).resolve()), *sys.argv[1:]]
             # The command is this script under uv; no untrusted input reaches it.
-            completed = subprocess.run(command, env=env, check=False)  # noqa: S603
+            completed = subprocess.run(command, env=env, check=False)  # noqa: S603 - a fixed command with no user input
             raise SystemExit(completed.returncode) from None
 
 
@@ -85,8 +85,8 @@ class Renderer:
     @staticmethod
     def render(svg: str, width: int, height: int) -> RasterImage:
         """Return an RGBA Pillow image of ``svg`` scaled to ``width`` x ``height``."""
-        import resvg_py  # noqa: PLC0415
-        from PIL import Image  # noqa: PLC0415
+        import resvg_py  # noqa: PLC0415 - may be absent until the re-run
+        from PIL import Image  # noqa: PLC0415 - may be absent until the re-run
 
         png = resvg_py.svg_to_bytes(svg_string=svg, width=width, height=height)
         return Image.open(io.BytesIO(png)).convert("RGBA")
