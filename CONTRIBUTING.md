@@ -43,6 +43,8 @@ Run any task with `uv run poe <task>`. `uv run poe --help` lists them all.
 | `fix` | Format and apply safe lint fixes. |
 | `snap` | Regenerate TUI snapshots after an intended visual change. Review the new SVGs in the diff. |
 | `bench` | Run the performance budgets, without coverage tracing. |
+| `e2e` | Run every end-to-end test against the real WinGet and uv. |
+| `e2e-packages` | Install, upgrade, pin, and uninstall harmless real packages ([how](docs/testing.md#real-packages-on-your-pc)). |
 | `integration` | Run read-only tests against the real WinGet on this machine. |
 | `pester` | Run the Pester tests for `bridge.ps1` and `broker.ps1` (Windows). |
 | `psscriptanalyzer` | Lint the PowerShell resources (Windows, needs PowerShell 7 for the analyzer host). |
@@ -55,7 +57,7 @@ See [docs/testing.md](docs/testing.md) for what each test layer covers.
 
 ## Rules
 
-- **Never touch real packages in tests.** No test installs, upgrades, or uninstalls a real package. Unit and UX tests use `wingbay.backend.fake`. Integration tests are read-only. The Windows pipe tests run the broker in dry-run mode through `tests/harness/broker-harness.ps1`.
+- **Never touch real packages in tests.** Only `tests/e2e/` may, only when asked with `WINGBAY_E2E_INSTALL=1`, and only packages that were not installed before ([ADR-0028](docs/decisions/0028-test-real-packages-on-a-pc-in-use.md)). Unit and UX tests use `wingbay.backend.fake`. Integration tests are read-only. The Windows pipe tests run the broker in dry-run mode through `tests/harness/broker-harness.ps1`.
 - **Editing `broker.ps1` requires a new hash.** The app pins the broker's SHA-256 in `src/wingbay/resources/broker.sha256` and refuses a broker that does not match. After any change to `src/wingbay/resources/broker.ps1`, run `uv run poe broker-hash` and commit both files together. `tests/windows/test_broker_pipe.py` fails when they disagree.
 - **Keep the layers.** `uv run poe imports` enforces the dependency rules in [docs/architecture.md](docs/architecture.md). Fix the design rather than the contract.
 - **Keep the UX contract.** A change to user-facing behavior updates [docs/design/ux-contract.md](docs/design/ux-contract.md) and its test in the same pull request.
