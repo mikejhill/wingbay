@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from wingbay.elevation import protocol
+from wingbay.broker.core import protocol
 from wingbay.risks.winget_settings import RISKS
 from wingbay.shared import ExitCodes
 

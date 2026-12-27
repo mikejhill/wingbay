@@ -16,8 +16,8 @@ from textual.scrollbar import ScrollBar
 from textual.widgets import Input
 
 from wingbay import messages
+from wingbay.broker import BrokerAdmin
 from wingbay.config import DEFAULT_TYPE
-from wingbay.core.ports import BrokerAdmin
 from wingbay.exceptions import ConfigurationError
 from wingbay.planning import ElevationRouter, UnknownRoutePolicy
 from wingbay.runs import PackageService

@@ -9,7 +9,8 @@ import pytest
 
 from tests.support.builders import ProgressLog, item, package
 from wingbay.backend.fake import FakeManifests
-from wingbay.elevation.protocol import ENTRY_KEYS, PlanRules
+from wingbay.broker import PlanRules
+from wingbay.broker.core.protocol import ENTRY_KEYS
 from wingbay.packages import (
     Action,
     CatalogEntry,

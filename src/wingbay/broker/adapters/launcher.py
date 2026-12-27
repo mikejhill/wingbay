@@ -10,8 +10,10 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Final, Protocol
 
-from wingbay.elevation.installation import BrokerInstallation
-from wingbay.elevation.protocol import (
+from wingbay.broker.adapters.installation import BrokerInstallation
+from wingbay.broker.adapters.win32 import StartedProcess, Win32
+from wingbay.broker.core.errors import ProtocolError
+from wingbay.broker.core.protocol import (
     MAX_LINE_BYTES,
     PROTOCOL_VERSION,
     Accepted,
@@ -26,8 +28,6 @@ from wingbay.elevation.protocol import (
     ProgressNote,
     Rejected,
 )
-from wingbay.elevation.win32 import StartedProcess, Win32
-from wingbay.exceptions import ProtocolError
 from wingbay.planning import PlanItem
 from wingbay.runs import (
     HEARTBEAT_SECONDS,

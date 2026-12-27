@@ -15,7 +15,7 @@ from textual.screen import ModalScreen, Screen
 from textual.widgets import Button, Footer, Static
 
 from wingbay import labels, messages
-from wingbay.core.ports import BrokerAdmin
+from wingbay.broker import BrokerAdmin
 from wingbay.runs import INSTALLER_NOTICE, BrokerState
 from wingbay.shared import AppError, DisplayText
 from wingbay.tui.desktop import desktop_of

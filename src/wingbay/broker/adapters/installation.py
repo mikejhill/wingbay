@@ -9,7 +9,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Final
 
-from wingbay.elevation.win32 import (
+from wingbay.broker.adapters.win32 import (
     FOLDERID_PROGRAM_DATA,
     FOLDERID_PROGRAM_FILES,
     FOLDERID_SYSTEM,

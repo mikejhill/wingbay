@@ -12,7 +12,9 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from tests.support.builders import ADMIN, item, package
-from wingbay.elevation.protocol import (
+from wingbay.broker import PlanRules
+from wingbay.broker.core.errors import ProtocolError
+from wingbay.broker.core.protocol import (
     MAX_CHUNK_BYTES,
     MAX_ITEMS,
     MAX_LINE_BYTES,
@@ -23,11 +25,9 @@ from wingbay.elevation.protocol import (
     Outcome,
     OutputChunk,
     PlanEntry,
-    PlanRules,
     ProgressNote,
     Rejected,
 )
-from wingbay.exceptions import ProtocolError
 from wingbay.packages import Action, InstallerScope
 from wingbay.planning import PlanItem
 

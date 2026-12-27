@@ -11,17 +11,13 @@ import pytest
 
 from tests.support.builders import ADMIN, item, package
 from tests.support.fake_win32 import FakeWin32
-from wingbay.elevation import installation as installation_module
-from wingbay.elevation.installation import BrokerInstallation, PackagedBroker
-from wingbay.elevation.launcher import (
-    BrokerLauncher,
-    BrokerPipeSession,
-    ElevatedStarter,
-    LaunchSettings,
-)
-from wingbay.elevation.protocol import PROTOCOL_VERSION, PlanRules
-from wingbay.elevation.win32 import StartedProcess, Win32
-from wingbay.exceptions import ProtocolError
+from wingbay.broker import BrokerInstallation, BrokerLauncher, ElevatedStarter, PlanRules, Win32
+from wingbay.broker.adapters import installation as installation_module
+from wingbay.broker.adapters.installation import PackagedBroker
+from wingbay.broker.adapters.launcher import BrokerPipeSession, LaunchSettings
+from wingbay.broker.adapters.win32 import StartedProcess
+from wingbay.broker.core.errors import ProtocolError
+from wingbay.broker.core.protocol import PROTOCOL_VERSION
 from wingbay.runs import (
     BrokerError,
     BrokerLostError,

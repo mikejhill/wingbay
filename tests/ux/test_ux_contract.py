@@ -42,8 +42,8 @@ from wingbay.backend.fake import (
     MemoryAcknowledgements,
     MemoryHistory,
 )
+from wingbay.broker import BrokerAdmin
 from wingbay.cli import Cli, ExitCode, Parser
-from wingbay.core.ports import BrokerAdmin
 from wingbay.exceptions import ConfigurationError
 from wingbay.packages import (
     Action,

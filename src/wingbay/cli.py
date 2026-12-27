@@ -13,7 +13,8 @@ from pathlib import Path
 from typing import TextIO, override
 
 from wingbay import VERSION, labels, messages
-from wingbay.core.ports import BrokerAdmin, Terminal
+from wingbay.broker import BrokerAdmin
+from wingbay.core.ports import Terminal
 from wingbay.exceptions import ConfirmationRequiredError
 from wingbay.history import COLUMNS as HISTORY_COLUMNS
 from wingbay.packages import Action, Package

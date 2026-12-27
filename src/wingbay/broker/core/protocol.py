@@ -16,7 +16,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from wingbay.exceptions import ProtocolError
+from wingbay.broker.core.errors import ProtocolError
 from wingbay.packages import Action
 from wingbay.planning import PlanItem
 

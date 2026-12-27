@@ -92,10 +92,13 @@ class Backends:
         if sys.platform != "win32":
             msg = "Wingbay manages WinGet and needs Windows; try --demo to look around"
             raise AppError(msg)
-        from wingbay.elevation.installation import BrokerInstallation  # noqa: PLC0415 - keep startup lean
-        from wingbay.elevation.launcher import BrokerLauncher, ElevatedStarter  # noqa: PLC0415 - keep startup lean
-        from wingbay.elevation.protocol import PlanRules  # noqa: PLC0415 - keep startup lean
-        from wingbay.elevation.win32 import Win32  # noqa: PLC0415 - keep startup lean
+        from wingbay.broker import (  # noqa: PLC0415 - keep startup lean
+            BrokerInstallation,  # noqa: PLC0415 - keep startup lean
+            BrokerLauncher,
+            ElevatedStarter,
+            PlanRules,  # noqa: PLC0415 - keep startup lean
+            Win32,  # noqa: PLC0415 - keep startup lean
+        )
         from wingbay.history import HistoryFile  # noqa: PLC0415 - keep startup lean
         from wingbay.packages import HELLO_TIMEOUT, BridgeCommand, BridgeProcess, PowerShellCatalog  # noqa: PLC0415 - keep startup lean
         from wingbay.pins import WingetPins  # noqa: PLC0415 - keep startup lean
