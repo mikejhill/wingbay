@@ -502,7 +502,7 @@ class Cli:
             if (choice := choices.get(line.strip().lower()[:1])) is not None:
                 return choice
 
-    def _progress(self, quiet: bool) -> Callable[[Progress], None]:  # noqa: FBT001
+    def _progress(self, quiet: bool) -> Callable[[Progress], None]:  # noqa: FBT001 - one private caller passes the --quiet flag
         """Return a progress sink that prints final item states."""
 
         def show(progress: Progress) -> None:

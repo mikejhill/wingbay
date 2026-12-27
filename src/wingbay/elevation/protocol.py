@@ -322,7 +322,7 @@ class MessageParser:
     # Internals
 
     @classmethod
-    def _build(cls, kind: str, data: Mapping[str, object]) -> BrokerMessage:  # noqa: PLR0911
+    def _build(cls, kind: str, data: Mapping[str, object]) -> BrokerMessage:  # noqa: PLR0911 - one return per message kind
         """Construct the typed message for a known shape."""
         if kind == "hello":
             return Hello(

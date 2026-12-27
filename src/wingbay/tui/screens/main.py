@@ -535,7 +535,7 @@ class MainScreen(Screen[None]):
             names = ", ".join(
                 f"{step.label} {DisplayText.cell(p.name, limit=40)}" for p, step in dropped[:3]
             )
-            more = f" and {len(dropped) - 3} more" if len(dropped) > 3 else ""  # noqa: PLR2004
+            more = f" and {len(dropped) - 3} more" if len(dropped) > 3 else ""  # noqa: PLR2004 - the three names shown just before
             self.notify(
                 f"Dequeued what no longer applies: {names}{more}.", severity="warning", timeout=8
             )

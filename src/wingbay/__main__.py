@@ -66,7 +66,7 @@ class Backends:
             MemoryAcknowledgements,
             MemoryHistory,
         )
-        from wingbay.backend.journal import FileJournal  # noqa: PLC0415
+        from wingbay.backend.journal import FileJournal  # noqa: PLC0415 - keep startup lean
 
         world = FakeWorld.generate()
         gateway = FakeBrokerGateway(world)
@@ -99,15 +99,15 @@ class Backends:
             BridgeProcess,
             PowerShellCatalog,
         )
-        from wingbay.backend.history import HistoryFile  # noqa: PLC0415
-        from wingbay.backend.journal import FileJournal  # noqa: PLC0415
-        from wingbay.backend.pins import WingetPins  # noqa: PLC0415
-        from wingbay.backend.winget import WingetRunner  # noqa: PLC0415
-        from wingbay.backend.winget_settings import WingetSettingsProbe  # noqa: PLC0415
-        from wingbay.elevation.installation import BrokerInstallation  # noqa: PLC0415
-        from wingbay.elevation.launcher import BrokerLauncher, ElevatedStarter  # noqa: PLC0415
-        from wingbay.elevation.protocol import PlanRules  # noqa: PLC0415
-        from wingbay.elevation.win32 import Win32  # noqa: PLC0415
+        from wingbay.backend.history import HistoryFile  # noqa: PLC0415 - keep startup lean
+        from wingbay.backend.journal import FileJournal  # noqa: PLC0415 - keep startup lean
+        from wingbay.backend.pins import WingetPins  # noqa: PLC0415 - keep startup lean
+        from wingbay.backend.winget import WingetRunner  # noqa: PLC0415 - keep startup lean
+        from wingbay.backend.winget_settings import WingetSettingsProbe  # noqa: PLC0415 - keep startup lean
+        from wingbay.elevation.installation import BrokerInstallation  # noqa: PLC0415 - keep startup lean
+        from wingbay.elevation.launcher import BrokerLauncher, ElevatedStarter  # noqa: PLC0415 - keep startup lean
+        from wingbay.elevation.protocol import PlanRules  # noqa: PLC0415 - keep startup lean
+        from wingbay.elevation.win32 import Win32  # noqa: PLC0415 - keep startup lean
 
         bridge = BridgeProcess(BridgeCommand.build(settings.module_path))
         win32 = Win32()
@@ -304,7 +304,7 @@ class Application:
     def _tui(backend: Backend, settings: Settings, paths: AppPaths) -> int:
         """Run the interactive view; preferences set there go to the settings file."""
         from wingbay.tui.app import WingbayApp  # noqa: PLC0415 - Textual loads only for the TUI
-        from wingbay.tui.preferences import Preferences  # noqa: PLC0415
+        from wingbay.tui.preferences import Preferences  # noqa: PLC0415 - keep startup lean
 
         config_file = settings.path or paths.config_file
         files = tuple(

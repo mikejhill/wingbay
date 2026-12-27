@@ -14,33 +14,97 @@ Version range of PSScriptAnalyzer to save and import.
 pwsh -NoProfile -File scripts\invoke-psscriptanalyzer.ps1
 Lints every .ps1 file under src, tests, and scripts.
 #>
+#Requires -Version 7.4
 [CmdletBinding()]
 param(
+    [ValidateNotNullOrEmpty()]
     [string]$AnalyzerVersion = '[1.24.0,2.0)'
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$root = Split-Path -Parent $PSScriptRoot
-$tools = Join-Path $root '.tools'
-$settings = Join-Path $root 'PSScriptAnalyzerSettings.psd1'
+$PSNativeCommandUseErrorActionPreference = $true
 
-$manifest = Get-ChildItem -Path (Join-Path $tools 'PSScriptAnalyzer') -Filter 'PSScriptAnalyzer.psd1' -Recurse -ErrorAction SilentlyContinue |
-    Select-Object -First 1
-if ($null -eq $manifest) {
-    New-Item -ItemType Directory -Path $tools -Force | Out-Null
-    Save-PSResource -Name PSScriptAnalyzer -Version $AnalyzerVersion -Path $tools -Repository PSGallery -TrustRepository -Quiet
-    $manifest = Get-ChildItem -Path (Join-Path $tools 'PSScriptAnalyzer') -Filter 'PSScriptAnalyzer.psd1' -Recurse | Select-Object -First 1
-}
-Import-Module -Name $manifest.FullName -Force
+#region Constants
+$Root = Split-Path -Parent $PSScriptRoot
+$ToolsFolder = Join-Path $Root '.tools'
+$SettingsFile = Join-Path $Root 'PSScriptAnalyzerSettings.psd1'
+$LintedFolders = 'src', 'tests', 'scripts' | ForEach-Object { Join-Path $Root $_ }
+#endregion Constants
 
-$files = Get-ChildItem -Path (Join-Path $root 'src'), (Join-Path $root 'tests'), (Join-Path $root 'scripts') -Filter '*.ps1' -Recurse
-$findings = foreach ($file in $files) {
-    Invoke-ScriptAnalyzer -Path $file.FullName -Settings $settings
+#region Helpers
+<#
+.SYNOPSIS
+Return the newest PSScriptAnalyzer manifest under a folder, or nothing.
+#>
+function Find-AnalyzerManifest {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$ToolsPath
+    )
+    Get-ChildItem -Path (Join-Path $ToolsPath 'PSScriptAnalyzer') -Filter 'PSScriptAnalyzer.psd1' -Recurse -ErrorAction SilentlyContinue |
+        Sort-Object { [version]$_.Directory.Name } -Descending |
+        Select-Object -First 1 -ExpandProperty FullName
 }
-$findings | Format-Table -Property Severity, RuleName, ScriptName, Line, Message -AutoSize -Wrap | Out-String -Width 200 | Write-Output
-if (@($findings).Count -gt 0) {
-    Write-Error "Process: PSScriptAnalyzer. Error: $(@($findings).Count) finding(s) in $($files.Count) files. Solution: Fix them or justify a suppression next to the code."
+
+<#
+.SYNOPSIS
+Return the PSScriptAnalyzer manifest under .tools, saving the module there first if needed.
+#>
+function Get-AnalyzerManifest {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$ToolsPath,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Version
+    )
+    $manifest = Find-AnalyzerManifest -ToolsPath $ToolsPath
+    if (-not $manifest) {
+        New-Item -ItemType Directory -Path $ToolsPath -Force | Out-Null
+        Save-PSResource -Name PSScriptAnalyzer -Version $Version -Path $ToolsPath -Repository PSGallery -TrustRepository -Quiet
+        $manifest = Find-AnalyzerManifest -ToolsPath $ToolsPath
+    }
+    if (-not $manifest) {
+        throw "Process: Save PSScriptAnalyzer. Error: no PSScriptAnalyzer.psd1 under '$ToolsPath'. Solution: Delete '$ToolsPath' and run again."
+    }
+    return $manifest
 }
-Write-Output "PSScriptAnalyzer: no findings in $($files.Count) files."
+#endregion Helpers
+
+#region Main
+<#
+.SYNOPSIS
+Lint every script and fail when there is a finding.
+#>
+function Main {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$AnalyzerVersion
+    )
+    Import-Module -Name (Get-AnalyzerManifest -ToolsPath $ToolsFolder -Version $AnalyzerVersion) -Force
+
+    $files = @(Get-ChildItem -Path $LintedFolders -Filter '*.ps1' -Recurse)
+    $findings = @(foreach ($file in $files) {
+            Invoke-ScriptAnalyzer -Path $file.FullName -Settings $SettingsFile
+        })
+    if ($findings.Count -gt 0) {
+        $findings | Format-Table -Property Severity, RuleName, ScriptName, Line, Message -AutoSize -Wrap | Out-String -Width 200 | Write-Output
+        throw "Process: PSScriptAnalyzer. Error: $($findings.Count) finding(s) in $($files.Count) files. Solution: Fix them or justify a suppression next to the code."
+    }
+    Write-Output "PSScriptAnalyzer: no findings in $($files.Count) files."
+}
+
+Main -AnalyzerVersion $AnalyzerVersion
+#endregion Main

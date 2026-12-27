@@ -23,11 +23,11 @@ class ProcessCpu:
         if sys.platform != "win32":
             msg = "process CPU time is read through the Windows API"
             raise OSError(msg)
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]  # only on Windows
         kernel32.OpenProcess.restype = ctypes.wintypes.HANDLE
         handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not handle:
-            raise ctypes.WinError(ctypes.get_last_error())  # type: ignore[attr-defined]
+            raise ctypes.WinError(ctypes.get_last_error())  # type: ignore[attr-defined]  # only on Windows
         try:
             created, exited, kernel, user = (ctypes.wintypes.FILETIME() for _ in range(4))
             ok = kernel32.GetProcessTimes(
@@ -38,7 +38,7 @@ class ProcessCpu:
                 ctypes.byref(user),
             )
             if not ok:
-                raise ctypes.WinError(ctypes.get_last_error())  # type: ignore[attr-defined]
+                raise ctypes.WinError(ctypes.get_last_error())  # type: ignore[attr-defined]  # only on Windows
             return (ProcessCpu._ticks(kernel) + ProcessCpu._ticks(user)) / TICKS_PER_SECOND
         finally:
             kernel32.CloseHandle(ctypes.wintypes.HANDLE(handle))

@@ -50,7 +50,7 @@ def main_screen(app: WingbayApp) -> MainScreen:
 
 def report(name: str, samples: list[float], budget: float) -> float:
     median = statistics.median(samples)
-    print(f"{name}: median {median:.1f} ms, max {max(samples):.1f} ms, budget {budget} ms")  # noqa: T201
+    print(f"{name}: median {median:.1f} ms, max {max(samples):.1f} ms, budget {budget} ms")  # noqa: T201 - the measurements are for the test log
     return median
 
 
