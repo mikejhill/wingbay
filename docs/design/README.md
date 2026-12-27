@@ -18,4 +18,4 @@ Change a principle only through a new [decision record](../decisions/README.md).
 | Document | Purpose |
 | --- | --- |
 | [philosophy.md](philosophy.md) | Core purpose, principles P1 to P6, architecture summary, prior art, and out of scope. |
-| [ux-contract.md](ux-contract.md) | Promises UX-01 to UX-15, the test for each, and the visual design rules. |
+| [ux-contract.md](ux-contract.md) | Numbered promises (`UX-01` and up), the tests for each, and the visual design rules. |

@@ -7,6 +7,7 @@
 
 [![CI](https://github.com/mikejhill/wingbay/actions/workflows/ci.yml/badge.svg)](https://github.com/mikejhill/wingbay/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/mikejhill/wingbay/actions/workflows/codeql.yml/badge.svg)](https://github.com/mikejhill/wingbay/actions/workflows/codeql.yml)
+[![Release workflow](https://github.com/mikejhill/wingbay/actions/workflows/release.yml/badge.svg)](https://github.com/mikejhill/wingbay/actions/workflows/release.yml)
 [![Release](https://img.shields.io/github/v/release/mikejhill/wingbay?include_prereleases)](https://github.com/mikejhill/wingbay/releases)
 [![PyPI](https://img.shields.io/pypi/v/wingbay)](https://pypi.org/project/wingbay/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/mikejhill/wingbay/blob/main/LICENSE)

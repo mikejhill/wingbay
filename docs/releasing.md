@@ -1,6 +1,6 @@
 ---
 type: guide
-status: draft
+status: active
 authority: informative
 criticality: normal
 review:

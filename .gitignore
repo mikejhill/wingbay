@@ -3,9 +3,6 @@
 # patterns should be appended to this template based on specific project needs:
 # https://github.com/github/gitignore
 
-# Agent and Developer Temporary Files
-.tmp/
-
 # Environment and Secrets
 .env
 .env.*

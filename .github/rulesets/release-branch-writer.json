@@ -1,0 +1,13 @@
+{
+  "name": "Release branch writer",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["refs/heads/release-please--branches--*"], "exclude": [] } },
+  "bypass_actors": [
+    { "actor_id": 6088373, "actor_type": "Integration", "bypass_mode": "always" }
+  ],
+  "rules": [
+    { "type": "creation" },
+    { "type": "update" }
+  ]
+}
