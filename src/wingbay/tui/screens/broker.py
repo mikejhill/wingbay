@@ -13,7 +13,7 @@ from textual.widgets import Button, Static
 
 from wingbay import labels, messages
 from wingbay.core.ports import BrokerProblem, BrokerRecovery
-from wingbay.models import DisplayText
+from wingbay.shared import DisplayText
 
 
 class BrokerDialog(ModalScreen[bool]):

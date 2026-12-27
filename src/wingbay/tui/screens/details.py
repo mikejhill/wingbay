@@ -11,7 +11,7 @@ from textual.content import Content
 from textual.screen import ModalScreen
 from textual.widgets import Static
 
-from wingbay.models import DisplayText
+from wingbay.shared import DisplayText
 
 
 class DetailsDialog(ModalScreen[None]):

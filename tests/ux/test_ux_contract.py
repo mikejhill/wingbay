@@ -54,12 +54,11 @@ from wingbay.core.ports import (
 )
 from wingbay.core.router import UnknownRoutePolicy
 from wingbay.core.service import INSTALLER_NOTICE, PackageService
-from wingbay.exceptions import AppError, BrokerError, ConfigurationError
+from wingbay.exceptions import BrokerError, ConfigurationError
 from wingbay.models import (
     Action,
     CatalogEntry,
     Dependency,
-    DisplayText,
     InstallerFacts,
     ItemResult,
     ItemStatus,
@@ -70,6 +69,7 @@ from wingbay.models import (
     RunSummary,
     Step,
 )
+from wingbay.shared import AppError, DisplayText
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import GridState, TypeFilter
 from wingbay.tui.preferences import Preferences

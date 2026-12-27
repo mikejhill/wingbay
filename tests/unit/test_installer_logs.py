@@ -6,8 +6,8 @@ import os
 from pathlib import Path
 
 from wingbay.backend.journal import FileJournal
-from wingbay.models import ExitCodes
 from wingbay.relay import InstallerLog, RunOutcome
+from wingbay.shared import ExitCodes
 
 PAD = " " * 26
 INNO_IN_USE = "\n".join([

@@ -2,14 +2,8 @@
 
 from __future__ import annotations
 
-import re
-from typing import Final
-
-from wingbay.core.pins import PinKind, PinRules
 from wingbay.models import Action, InstallerScope, Package, PlanItem
-
-# Words PowerShell and cmd both take without quotes.
-PLAIN_WORD: Final = re.compile(r"^[A-Za-z0-9._+\-]+$")
+from wingbay.shared import CommandLine
 
 
 class WingetCommand:
@@ -59,53 +53,13 @@ class WingetCommand:
             args += ["--log", log]
         return args
 
-    @staticmethod
-    def pin_add(package: Package, kind: PinKind, version: str | None = None) -> list[str]:
-        """Return ``winget pin add`` for ``package``; an existing pin is replaced.
-
-        Raises:
-            PinError: If the id, source, or range is unsafe or does not fit ``kind``.
-        """
-        gated = PinRules.check(package, kind, version)
-        args = ["winget", "pin", "add", "--exact", "--id", package.id]
-        # A package with no source can only be pinned as installed.
-        args += ["--source", package.source] if package.source is not None else ["--installed"]
-        if gated is not None:
-            args += ["--version", gated]
-        if kind is PinKind.BLOCKING:
-            args.append("--blocking")
-        return [*args, "--force"]
-
-    @staticmethod
-    def pin_remove(package_id: str, source: str | None) -> list[str]:
-        """Return ``winget pin remove`` for one pin.
-
-        Raises:
-            PinError: If the id or source is unsafe.
-        """
-        PinRules.check_package(package_id, source)
-        args = ["winget", "pin", "remove", "--exact", "--id", package_id]
-        return args + (["--source", source] if source is not None else [])
-
     @classmethod
     def text(cls, item: PlanItem) -> str:
         """Return the command for a plan item as one line to paste into PowerShell."""
-        return cls.join(cls.arguments(item))
+        return CommandLine.join(cls.arguments(item))
 
     @classmethod
     def for_row(cls, action: Action, package: Package) -> str:
         """Return the command for a list row, before any plan exists."""
         version = package.available_version if action is Action.UPGRADE else None
-        return cls.join(cls.build(action, package, version))
-
-    @classmethod
-    def join(cls, args: list[str]) -> str:
-        """Join arguments into one PowerShell line."""
-        return " ".join(cls.quote(arg) for arg in args)
-
-    @staticmethod
-    def quote(arg: str) -> str:
-        """Quote ``arg`` for PowerShell when it is not a plain word."""
-        if PLAIN_WORD.fullmatch(arg):
-            return arg
-        return "'" + arg.replace("'", "''") + "'"
+        return CommandLine.join(cls.build(action, package, version))

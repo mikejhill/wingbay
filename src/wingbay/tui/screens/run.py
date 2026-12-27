@@ -16,8 +16,9 @@ from wingbay import labels, messages
 from wingbay.core.commands import WingetCommand
 from wingbay.core.ports import BrokerProblem, BrokerRecovery, CancelToken, Progress
 from wingbay.core.service import Proposal
-from wingbay.exceptions import AppError, RunDeclinedError
-from wingbay.models import DisplayText, ItemStatus, PinStepResult, RunSummary, Step
+from wingbay.exceptions import RunDeclinedError
+from wingbay.models import ItemStatus, PinStepResult, RunSummary, Step
+from wingbay.shared import AppError, DisplayText
 from wingbay.tui.host import AppHost
 from wingbay.tui.screens.broker import BrokerDialog, BrokerLostDialog
 from wingbay.tui.steps import ReviewRow

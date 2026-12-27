@@ -19,12 +19,12 @@ from wingbay.relay import (
     DiagnosticTail,
     ItemRelay,
     LogTail,
-    OutputDecoder,
     ProcessTree,
     RunOutcome,
     RunWatch,
     WingetLogs,
 )
+from wingbay.shared import CommandLine, OutputDecoder
 
 
 class Clock:
@@ -216,7 +216,7 @@ def test_runner_relays_output_and_succeeds(tmp_path: Path, diag: Path) -> None:
 
     output = [event.output for event in events if event.output]
     assert result.status is ItemStatus.SUCCEEDED, result.message
-    assert output[0] == "Running with: --silent --disable-interactivity " + WingetCommand.join(
+    assert output[0] == "Running with: --silent --disable-interactivity " + CommandLine.join(
         ["--accept-source-agreements", "--accept-package-agreements", "--log", log]
     )
     assert "Successfully verified installer hash" in output

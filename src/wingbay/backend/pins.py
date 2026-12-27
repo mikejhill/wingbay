@@ -20,11 +20,11 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
-from wingbay.core.commands import WingetCommand
+from wingbay.core.pin_commands import PinCommand
 from wingbay.core.pins import Pin, PinKind, PinOutcome
 from wingbay.exceptions import PinError
-from wingbay.models import DisplayText, ExitCodes, Package
-from wingbay.relay import OutputDecoder
+from wingbay.models import Package
+from wingbay.shared import DisplayText, ExitCodes, OutputDecoder
 
 logger = logging.getLogger(__name__)
 
@@ -116,11 +116,11 @@ class WingetPins:
 
     def add(self, package: Package, kind: PinKind, version: str | None) -> PinOutcome:
         """Pin ``package`` with ``winget pin add``."""
-        return self._run(package.id, WingetCommand.pin_add(package, kind, version))
+        return self._run(package.id, PinCommand.add(package, kind, version))
 
     def remove(self, pin: Pin) -> PinOutcome:
         """Remove ``pin`` with ``winget pin remove``."""
-        return self._run(pin.package_id, WingetCommand.pin_remove(pin.package_id, pin.source))
+        return self._run(pin.package_id, PinCommand.remove(pin.package_id, pin.source))
 
     def _run(self, package_id: str, args: list[str]) -> PinOutcome:
         prefix = self._executable

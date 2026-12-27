@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Protocol
 
-from wingbay.models import DisplayText, ExitCodes
+from wingbay.shared import DisplayText, ExitCodes
 
 ROUTES: Final = {"user": "User", "admin": "Admin", "broker": "Broker", "pins": "Pin Store"}
 MINUTE: Final = 60

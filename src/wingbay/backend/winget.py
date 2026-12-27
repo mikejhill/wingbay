@@ -31,6 +31,7 @@ from wingbay.relay import (
     RunOutcome,
     WingetLogs,
 )
+from wingbay.shared import CommandLine
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +91,7 @@ class WingetRunner:
                 item.seq,
                 ItemStatus.RUNNING,
                 output="Running with: "
-                + WingetCommand.join(shown[len(WingetCommand.arguments(item)) :]),
+                + CommandLine.join(shown[len(WingetCommand.arguments(item)) :]),
             )
         )
         since = time.time()

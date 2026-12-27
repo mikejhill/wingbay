@@ -12,7 +12,7 @@ from textual.screen import Screen
 from textual.widgets import Footer, Input, RichLog, Static
 
 from wingbay.core.history import COLUMNS, HistoryEntry
-from wingbay.models import DisplayText
+from wingbay.shared import DisplayText
 from wingbay.tui.desktop import desktop_of
 from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.widgets import FitTable, TitleBar, say

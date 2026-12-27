@@ -12,7 +12,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
 from wingbay import labels
-from wingbay.models import DisplayText
+from wingbay.shared import DisplayText
 
 SHOWN_NAMES: Final = 8
 

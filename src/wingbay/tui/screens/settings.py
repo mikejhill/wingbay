@@ -17,8 +17,7 @@ from textual.widgets import Button, Footer, Static
 from wingbay import labels, messages
 from wingbay.core.ports import BrokerAdmin, BrokerState
 from wingbay.core.service import INSTALLER_NOTICE
-from wingbay.exceptions import AppError
-from wingbay.models import DisplayText
+from wingbay.shared import AppError, DisplayText
 from wingbay.tui.desktop import desktop_of
 from wingbay.tui.host import AppHost
 from wingbay.tui.model import TypeFilter

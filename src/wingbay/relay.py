@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import ctypes
 import glob
-import locale
 import os
 import re
 import sys
@@ -24,7 +23,8 @@ from pathlib import Path
 from typing import Final
 
 from wingbay.core.ports import Echo, Progress, ProgressSink
-from wingbay.models import DisplayText, ExitCodes, ItemResult, ItemStatus, PlanItem
+from wingbay.models import ItemResult, ItemStatus, PlanItem
+from wingbay.shared import DisplayText, ExitCodes, OutputDecoder
 
 HEARTBEAT_SECONDS: Final = 15.0
 TICK_SECONDS: Final = 1.0
@@ -100,20 +100,6 @@ COMMAND_LINE: Final = re.compile(r"Command line Args: (?P<args>.*)$", re.MULTILI
 LOG_HEADER: Final = re.compile(
     r"\A\[CORE\] (?:WinGet, version|Process:|OS:|Command line Args:|Package:)"
 )
-
-
-class OutputDecoder:
-    """Decode winget's console bytes: UTF-8 when valid, else the ANSI code page."""
-
-    FALLBACK: Final = locale.getencoding()
-
-    @classmethod
-    def decode(cls, data: bytes) -> str:
-        """Return ``data`` as text without ever raising."""
-        try:
-            return data.decode("utf-8")
-        except UnicodeDecodeError:
-            return data.decode(cls.FALLBACK, errors="replace")
 
 
 @dataclass(slots=True)

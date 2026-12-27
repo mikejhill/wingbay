@@ -14,7 +14,7 @@ from textual.widgets import Button, Input, RadioButton, RadioSet, Static
 
 from wingbay import labels
 from wingbay.core.pins import RANGE_PATTERN, PinKind
-from wingbay.models import DisplayText
+from wingbay.shared import DisplayText
 
 SHOWN_NAMES: Final = 8
 KINDS: Final = tuple(PinKind)

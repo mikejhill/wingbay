@@ -23,8 +23,9 @@ from wingbay.config import AcknowledgementFile, Settings, SettingsLoader, Settin
 from wingbay.core.ports import BrokerState
 from wingbay.core.router import ElevationRouter
 from wingbay.core.service import PackageService
-from wingbay.exceptions import AppError, ConfigurationError
+from wingbay.exceptions import ConfigurationError
 from wingbay.paths import AppPaths
+from wingbay.shared import AppError
 
 logger = logging.getLogger(__name__)
 

@@ -9,7 +9,6 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Final
 
-from wingbay.core.commands import WingetCommand
 from wingbay.core.dependencies import DependencyResolver
 from wingbay.core.executor import (
     BrokerFallback,
@@ -19,6 +18,7 @@ from wingbay.core.executor import (
     RunningCheck,
 )
 from wingbay.core.history import HistoryEntry, HistoryStore
+from wingbay.core.pin_commands import PinCommand
 from wingbay.core.pins import Pin, PinKind, PinOutcome, PinRules
 from wingbay.core.planner import Planner, Request, Resolution
 from wingbay.core.ports import (
@@ -44,7 +44,6 @@ from wingbay.core.router import ElevationRouter
 from wingbay.exceptions import CatalogError, PinError, PlanError
 from wingbay.models import (
     Action,
-    DisplayText,
     InstallerFacts,
     ItemResult,
     ItemStatus,
@@ -58,6 +57,7 @@ from wingbay.models import (
     RunSummary,
     Step,
 )
+from wingbay.shared import CommandLine, DisplayText
 
 # The acknowledgement name of the notice shown before the first run (UX-41).
 INSTALLER_NOTICE: Final = "InstallerNotice"
@@ -634,7 +634,7 @@ class PackageService:
             package,
             ItemStatus.RUNNING,
             detail=f"{pin.kind.label} {pin.version}".strip(),
-            command=WingetCommand.join(WingetCommand.pin_remove(pin.package_id, pin.source)),
+            command=CommandLine.join(PinCommand.remove(pin.package_id, pin.source)),
         )
         if cancel.is_cancelled:
             return self._reported(report, start, ItemStatus.SKIPPED, CANCELLED)
@@ -650,13 +650,13 @@ class PackageService:
     ) -> PinStepResult:
         """Add one pin, or skip it after a cancel or a failed install."""
         package = request.package
-        command = WingetCommand.pin_add(package, request.kind, request.version)
+        command = PinCommand.add(package, request.kind, request.version)
         start = PinStepResult(
             Step.PIN,
             package,
             ItemStatus.RUNNING,
             detail=request.detail,
-            command=WingetCommand.join(command),
+            command=CommandLine.join(command),
         )
         if cancel.is_cancelled or package.id.casefold() in failed:
             reason = CANCELLED if cancel.is_cancelled else INSTALL_FAILED

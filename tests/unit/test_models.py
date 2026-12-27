@@ -7,9 +7,7 @@ import pytest
 from tests.support.builders import ADMIN, item, package
 from wingbay.models import (
     Action,
-    DisplayText,
     ElevationRequirement,
-    ExitCodes,
     InstallerFacts,
     InstallerScope,
     InstallerType,
@@ -23,6 +21,7 @@ from wingbay.models import (
     RouteReason,
     RunSummary,
 )
+from wingbay.shared import DisplayText, ExitCodes
 
 
 @pytest.mark.parametrize(

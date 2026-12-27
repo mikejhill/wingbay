@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
 import tomllib
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
@@ -15,6 +13,7 @@ from typing import Final
 from wingbay.core.router import UnknownRoutePolicy
 from wingbay.exceptions import ConfigurationError
 from wingbay.paths import AppPaths
+from wingbay.shared import AtomicFile
 
 THEMES: Final = ("dark", "light", "black")
 DEFAULT_THEME: Final = "dark"
@@ -249,7 +248,7 @@ class SettingsWriter:
             text = target.read_bytes().decode("utf-8") if target.exists() else ""
             updated = cls.updated(text, table, key, value, path)
             if updated != text:
-                cls.replace_file(target, updated)
+                AtomicFile.replace(target, updated)
         except (OSError, UnicodeDecodeError) as err:
             msg = f"Cannot save {table}.{key} in {path}: {err}"
             raise ConfigurationError(msg) from err
@@ -306,19 +305,6 @@ class SettingsWriter:
                 lines[index] = f"{found[1]}{literal}{lines[index][found.end() :]}"
                 return
         lines.insert(start, setting)
-
-    @staticmethod
-    def replace_file(target: Path, text: str) -> None:
-        """Write ``target`` in one step, so a crash leaves the old or the new file."""
-        target.parent.mkdir(parents=True, exist_ok=True)
-        handle, name = tempfile.mkstemp(dir=target.parent, prefix=f"{target.name}.")
-        draft = Path(name)
-        try:
-            with os.fdopen(handle, "wb") as file:
-                file.write(text.encode("utf-8"))
-            draft.replace(target)
-        finally:
-            draft.unlink(missing_ok=True)
 
 
 class UiWriter:
@@ -380,7 +366,7 @@ class AcknowledgementFile:
         """
         merged = sorted(self.acknowledged() | set(names))
         text = json.dumps({self.KEY: merged}, indent=2) + "\n"
-        SettingsWriter.replace_file(self.path.resolve(), text)
+        AtomicFile.replace(self.path.resolve(), text)
 
     def clear(self) -> None:
         """Forget every acknowledgement, so Wingbay warns again.

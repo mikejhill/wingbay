@@ -9,7 +9,7 @@ import pytest
 
 from wingbay.backend.winget_settings import RISKS
 from wingbay.elevation import protocol
-from wingbay.models import ExitCodes
+from wingbay.shared import ExitCodes
 
 RESOURCES = Path(__file__).resolve().parents[2] / "src" / "wingbay" / "resources"
 BROKER = (RESOURCES / "broker.ps1").read_text(encoding="utf-8")

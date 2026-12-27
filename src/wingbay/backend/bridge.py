@@ -19,7 +19,6 @@ from typing import Final, cast
 from wingbay.exceptions import BridgeError
 from wingbay.models import (
     Action,
-    DisplayText,
     ElevationRequirement,
     InstallerFacts,
     InstallerScope,
@@ -27,6 +26,7 @@ from wingbay.models import (
     Package,
     PackageDetails,
 )
+from wingbay.shared import DisplayText
 
 logger = logging.getLogger(__name__)
 
