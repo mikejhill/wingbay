@@ -23,6 +23,7 @@ from wingbay.packages.core.models import (
 from wingbay.packages.core.ports import DependencyReader, PackageCatalog
 
 __all__ = [
+    "HELLO_TIMEOUT",
     "Action",
     "BridgeCommand",
     "BridgeProcess",
@@ -31,7 +32,6 @@ __all__ = [
     "Dependency",
     "DependencyReader",
     "ElevationRequirement",
-    "HELLO_TIMEOUT",
     "InstallerFacts",
     "InstallerScope",
     "InstallerType",

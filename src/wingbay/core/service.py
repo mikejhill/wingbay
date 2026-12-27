@@ -16,7 +16,6 @@ from wingbay.core.executor import (
     OpenedBroker,
     RunningCheck,
 )
-from wingbay.core.history import HistoryEntry, HistoryStore
 from wingbay.core.ports import (
     Acknowledgements,
     BrokerGateway,
@@ -32,6 +31,7 @@ from wingbay.core.ports import (
     RunJournal,
     SettingsProbe,
 )
+from wingbay.history import HistoryEntry, HistoryStore
 from wingbay.models import ItemResult, ItemStatus, PinStepResult, RunSummary
 from wingbay.packages import (
     Action,

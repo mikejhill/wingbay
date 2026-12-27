@@ -17,12 +17,11 @@ from wingbay.backend.fake import (
     FakeWorld,
     MemoryHistory,
 )
-from wingbay.backend.history import HistoryFile
 from wingbay.config import SettingsLoader
-from wingbay.core.history import HistoryEntry
 from wingbay.core.ports import CancelToken
 from wingbay.core.service import PackageService
 from wingbay.exceptions import ConfigurationError
+from wingbay.history import HistoryEntry, HistoryFile
 from wingbay.packages import Action
 from wingbay.paths import AppPaths
 from wingbay.planning import Request

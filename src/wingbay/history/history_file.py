@@ -10,7 +10,7 @@ from dataclasses import asdict, fields
 from pathlib import Path
 from typing import Final
 
-from wingbay.core.history import HistoryEntry
+from wingbay.history.entries import HistoryEntry
 
 logger = logging.getLogger(__name__)
 

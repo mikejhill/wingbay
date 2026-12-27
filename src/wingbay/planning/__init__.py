@@ -10,6 +10,7 @@ from wingbay.planning.router import ElevationRouter, UnknownRoutePolicy
 from wingbay.planning.selection import Selection
 
 __all__ = [
+    "RUN_ORDER",
     "ActionQueue",
     "DependencyResolver",
     "ElevationRouter",
@@ -20,7 +21,6 @@ __all__ = [
     "Planner",
     "Privilege",
     "QueueCheck",
-    "RUN_ORDER",
     "Request",
     "Resolution",
     "Route",

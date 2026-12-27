@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import TextIO, override
 
 from wingbay import VERSION, labels, messages
-from wingbay.core.history import COLUMNS as HISTORY_COLUMNS
 from wingbay.core.ports import (
     BrokerAdmin,
     BrokerProblem,
@@ -24,6 +23,7 @@ from wingbay.core.ports import (
 )
 from wingbay.core.service import PackageService, Proposal
 from wingbay.exceptions import ConfirmationRequiredError
+from wingbay.history import COLUMNS as HISTORY_COLUMNS
 from wingbay.models import ItemResult, ItemStatus, RunSummary
 from wingbay.packages import Action, Package
 from wingbay.planning import PlanError, PlanItem, Request, Route, Selection, WingetCommand

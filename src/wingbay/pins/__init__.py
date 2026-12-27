@@ -7,6 +7,7 @@ from wingbay.pins.ports import PinStore
 from wingbay.pins.winget_pins import WingetPins
 
 __all__ = [
+    "RANGE_PATTERN",
     "Pin",
     "PinCommand",
     "PinError",
@@ -14,6 +15,5 @@ __all__ = [
     "PinOutcome",
     "PinRules",
     "PinStore",
-    "RANGE_PATTERN",
     "WingetPins",
 ]
