@@ -14,7 +14,6 @@ from typing import TextIO, override
 
 from wingbay import VERSION, labels, messages
 from wingbay.broker import BrokerAdmin
-from wingbay.exceptions import ConfirmationRequiredError
 from wingbay.history import COLUMNS as HISTORY_COLUMNS
 from wingbay.packages import Action, Package
 from wingbay.planning import PlanError, PlanItem, Request, Route, Selection, WingetCommand
@@ -691,3 +690,7 @@ class TableWriter:
         for row in lines:
             out.write("  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip())
             out.write("\n")
+
+
+class ConfirmationRequiredError(AppError):
+    """A destructive or unattended run was not confirmed."""
