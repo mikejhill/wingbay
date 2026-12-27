@@ -37,7 +37,7 @@ Chosen option: "Harmless packages from the `winget` source, guarded, on CI and o
 | Package | Why | Runs with |
 | --- | --- | --- |
 | `chmln.sd`, `sharkdp.hyperfine` | A portable program in a zip: WinGet unpacks and links it, and no installer runs | `WINGBAY_E2E_INSTALL=1` |
-| `Meld.Meld` | A setup program with a per-user and an all-users choice, which an upgrade must keep | `WINGBAY_E2E_THROWAWAY=1` as well |
+| `WinMerge.WinMerge` | A setup program with a per-user and an all-users choice, which an upgrade must keep | `WINGBAY_E2E_THROWAWAY=1` as well |
 | `WinDirStat.WinDirStat` | An all-users MSI: it needs administrator rights, so it goes through the broker | `WINGBAY_E2E_THROWAWAY=1` as well |
 
 - A PC in use gets portable packages only. A manifest cannot promise that a setup program stays quiet: the per-user installer of Meld asks for administrator rights, and WinGet upgraded a per-user Pandoc MSI with the all-users one.

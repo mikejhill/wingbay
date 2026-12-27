@@ -45,7 +45,7 @@ HYPERFINE: Final = RealPackage(
     "Microsoft/WinGet/Packages/sharkdp.hyperfine_*/**/hyperfine.exe",
 )
 # A setup program for one user or all users. It asks for administrator rights either way.
-SETUP: Final = RealPackage("Meld.Meld", "3.24.0", "Programs/Meld/Meld.exe")
+SETUP: Final = RealPackage("WinMerge.WinMerge", "2.16.60", "Programs/WinMerge/WinMergeU.exe")
 # A per-machine MSI: it needs administrator rights, so it goes through the broker.
 ADMIN: Final = RealPackage(
     "WinDirStat.WinDirStat", "2.8.0", "WinDirStat/WinDirStat*.exe", "PROGRAMFILES"
