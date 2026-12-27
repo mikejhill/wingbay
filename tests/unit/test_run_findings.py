@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import override
 
@@ -198,6 +199,20 @@ def test_installs_are_never_checked() -> None:
     install = builders.item(1, action=Action.INSTALL)
 
     assert RunningCheck(Running({"X": ["x.exe"]})).running(install) == []
+
+
+def test_the_note_names_three_programs_and_keeps_an_earlier_note() -> None:
+    step = replace(builders.item(pkg=PORTABLE), note="needs Contoso Base first")
+    names = ["a.exe", "b.exe", "c.exe", "d.exe"]
+
+    noted, warnings = RunningCheck(Running({PORTABLE.id: names})).noted(Plan((step,)))
+
+    assert noted.items[0].note == (
+        "needs Contoso Base first; a.exe, b.exe, c.exe are running from its folder; close it first"
+    )
+    assert warnings[0].startswith(
+        "Close a.exe, b.exe, c.exe before the run: it runs from Contoso Relay's folder"
+    )
 
 
 def test_portable_processes_match_only_the_packages_own_folder(
