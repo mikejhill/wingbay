@@ -1,12 +1,12 @@
 ---
 type: decision
-status: proposed
+status: accepted
 authority: informative
 criticality: high
 review:
   status: unreviewed
 extensions:
-  decision_makers: []
+  decision_makers: [mikejhill]
   consulted: []
   informed: []
   supersedes: []
@@ -16,7 +16,7 @@ extensions:
 
 ## Context and Problem Statement
 
-A bulk run often includes installers that need administrator rights. Run unelevated, each one shows its own UAC prompt, so a run of many machine-scope upgrades keeps the user at the PC. This decision covers how Wingbay gets administrator rights for the admin-route items of a run: `src/wingbay/elevation/`, `src/wingbay/resources/broker.ps1`, and the executor's broker path in `src/wingbay/core/executor.py`.
+A bulk run often includes installers that need administrator rights. Run unelevated, each one shows its own UAC prompt, so a run of many machine-scope upgrades keeps the user at the PC. This decision covers how Wingbay gets administrator rights for the admin-route items of a run: `src/wingbay/broker/`, `src/wingbay/resources/broker.ps1`, and the executor's broker path in `src/wingbay/runs/core/executor.py`.
 
 ## Decision Drivers
 
@@ -43,7 +43,7 @@ Chosen option: "Optional broker over a per-run pipe", with per-item prompts as t
 - **Good**: One UAC prompt per run with the broker ready; Review shows the expected count (UX-04).
 - **Good**: The elevated capability is narrow and auditable: fixed argument shapes, allowlisted sources, each seq at most once, and an audit log in `%ProgramData%\Wingbay\audit.log`.
 - **Bad**: A security-sensitive component to maintain: pipe creation, mutual process verification, hash pinning, and a PowerShell script that must match `broker.sha256` (`uv run poe broker-hash`).
-- **Bad**: Parent-process verification of an elevated child under real UAC (spike S3) is not yet confirmed; if it fails on some systems, the broker refuses and runs fall back to per-item prompts.
+- **Bad**: Parent-process verification of an elevated child under real UAC (spike S3) has passed in one real run and still needs a full manual test before 1.0; if it fails on some systems, the broker refuses and runs fall back to per-item prompts.
 - **Neutral**: Users opt in with `wingbay broker install`; without it, behavior equals option 2.
 
 ### Confirmation

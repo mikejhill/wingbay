@@ -48,16 +48,16 @@ Run any task with `uv run poe <task>`. `uv run poe --help` lists them all.
 | `psscriptanalyzer` | Lint the PowerShell resources (Windows, needs PowerShell 7 for the analyzer host). |
 | `broker-hash` | Rewrite `src/wingbay/resources/broker.sha256` after editing `broker.ps1`. |
 | `brand` | Regenerate brand rasters from `docs/brand/icon.svg`. |
-| `mutate` | Run mutation testing on `core/` and `elevation/protocol.py`. Linux or WSL only: run `uv run --group mutation poe mutate`. |
+| `mutate` | Run mutation testing on every feature's rules. Linux or WSL only: run `uv run --group mutation poe mutate`. |
 | `lint-workflows` | Lint GitHub Actions workflows with actionlint and zizmor. |
 
 See [docs/testing.md](docs/testing.md) for what each test layer covers.
 
 ## Rules
 
-- **Never touch real packages in tests.** No test installs, upgrades, or uninstalls a real package. Unit and UX tests use `wingbay.backend.fake`. Integration tests are read-only. The Windows pipe tests run the broker in dry-run mode through `tests/harness/broker-harness.ps1`.
+- **Never touch real packages in tests.** No test installs, upgrades, or uninstalls a real package. Unit and UX tests use `wingbay.demo`. Integration tests are read-only. The Windows pipe tests run the broker in dry-run mode through `tests/harness/broker-harness.ps1`.
 - **Editing `broker.ps1` requires a new hash.** The app pins the broker's SHA-256 in `src/wingbay/resources/broker.sha256` and refuses a broker that does not match. After any change to `src/wingbay/resources/broker.ps1`, run `uv run poe broker-hash` and commit both files together. `tests/windows/test_broker_pipe.py` fails when they disagree.
-- **Keep the layers.** `uv run poe imports` enforces the dependency rules in [docs/architecture.md](docs/architecture.md). Fix the design rather than the contract.
+- **Keep the layout.** `uv run poe imports` enforces the dependency rules in [docs/architecture.md](docs/architecture.md). Fix the design rather than the contract.
 - **Keep the UX contract.** A change to user-facing behavior updates [docs/design/ux-contract.md](docs/design/ux-contract.md) and its test in the same pull request.
 - **Record decisions.** A change that reverses or extends a decision in [docs/decisions/](docs/decisions/README.md) adds a new ADR.
 - **Use synthetic examples.** Fixtures, docs, and screenshots use fictitious names such as Contoso and Fabrikam, never real people, machines, or user paths.

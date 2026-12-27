@@ -12,7 +12,7 @@ review:
 `uv run poe check` is the gate for every change: format check, lint, strict type check, import contracts, and the default test suite with a 90% branch-coverage floor. The other layers run with their own tasks.
 
 > [!WARNING]
-> **Tests never install, upgrade, or uninstall a real package.** Unit, property, contract, and UX tests use `wingbay.backend.fake`. Integration tests only read from WinGet. The Windows pipe tests run the broker in dry-run mode. A test that could change the PC is a bug.
+> **Tests never install, upgrade, or uninstall a real package.** Unit, property, contract, and UX tests use `wingbay.demo`. Integration tests only read from WinGet. The Windows pipe tests run the broker in dry-run mode. A test that could change the PC is a bug.
 
 ## Layers
 
@@ -20,7 +20,8 @@ review:
 | --- | --- | --- | --- |
 | Unit | `tests/unit/` | `uv run poe test` | Router, planner, selection, executor, service, settings, CLI, and protocol behavior, one behavior per test. |
 | Property | Alongside the unit tests | `uv run poe test` | Hypothesis properties: plan ordering and seq invariants, routing totality over every fact combination, `DisplayText.clean` never passing a control character, and protocol parsing never accepting a malformed message. |
-| Contract vectors | Shared vector files, read by pytest and by Pester | `uv run poe test`, `uv run poe pester` | `wingbay.elevation.protocol` and `broker.ps1` accept and reject exactly the same plans and messages. |
+| Boundaries | `tests/contract/test_boundaries.py` | `uv run poe test` | The CLI and the TUI use no adapter, which the import contracts cannot see ([ADR-0029](decisions/0029-divide-code-by-feature.md)). |
+| Contract vectors | Shared vector files, read by pytest and by Pester | `uv run poe test`, `uv run poe pester` | `wingbay.broker.core.protocol` and `broker.ps1` accept and reject exactly the same plans and messages. |
 | Pester | PowerShell tests for `bridge.ps1` and `broker.ps1` | `uv run poe pester` | Broker classes (validator, argument builder, environment guard) and bridge request handling, dot-sourced without running `Main`. |
 | Windows pipe security | `tests/windows/test_broker_pipe.py` (markers `windows`, `security`) | `uv run poe test` on Windows | The real launcher and a real named pipe against the broker run without elevation through `tests/harness/broker-harness.ps1`: hash mismatch refused, wrong client pid refused, a server that is not the parent refused, sources outside the allowlist refused, runs outside the frozen plan refused, each seq runs at most once, and a second pipe instance with the same name fails. |
 | UX (Pilot) | `tests/ux/test_ux_contract.py` (marker `ux`) | `uv run poe test` | Each promise in the [UX contract](design/ux-contract.md), driven through Textual's Pilot against the fake backend. |
@@ -29,7 +30,7 @@ review:
 | Integration | `tests/integration/` (marker `integration`) | `uv run poe integration` | Read-only calls against the real WinGet and module on a Windows machine: bridge hello, list, search, and facts. Excluded from the default run. |
 | End to end | `tests/e2e/` (marker `e2e`) | `uv run poe e2e` | CPU and time budgets against the real WinGet: bridge idle CPU and listing. With `WINGBAY_E2E_INSTALL=1` it also installs and removes `jqlang.jq` 1.8.1 ([ADR-0013](decisions/0013-use-jq-as-the-end-to-end-test-package.md)); the `e2e` CI job does so on every pull request and publishes `reports/perf.json`. Excluded from the default run. |
 | Self-upgrade | `tests/e2e/test_self_upgrade.py` (marker `e2e`) | `uv run poe e2e` on Windows | `wgb self-upgrade` replaces its own running launcher with the real uv, waits for another open Wingbay, and returns when done ([ADR-0027](decisions/0027-upgrade-wingbay-in-the-same-terminal.md)). Two builds of the checkout go through temporary uv folders; an installed Wingbay is not touched. |
-| Mutation | `src/wingbay/core/`, `src/wingbay/elevation/protocol.py` | `uv run --group mutation poe mutate` (Linux or WSL) | The core and protocol tests catch injected faults. Floor 80%; see [ADR-0007](decisions/0007-run-mutation-testing-on-linux-with-80-percent-floor.md). |
+| Mutation | `source_paths` in `[tool.mutmut]`: the rules of every feature | `uv run --group mutation poe mutate` (Linux or WSL) | The tests of the rules catch injected faults. Floor 80%; see [ADR-0007](decisions/0007-run-mutation-testing-on-linux-with-80-percent-floor.md). |
 
 Benchmarks, integration, and end-to-end tests are excluded from the default run; run them with their own tasks before a release.
 
@@ -43,7 +44,7 @@ Benchmarks, integration, and end-to-end tests are excluded from the default run;
 ## Writing Tests
 
 - Name each test for the behavior it proves. UX tests use `test_ux_NN_<behavior>` so the contract row and the test match.
-- Use synthetic packages (Contoso, Fabrikam, and similar fictitious publishers) from `wingbay.backend.fake` or local builders. Never use real people, machines, or user paths in fixtures.
+- Use synthetic packages (Contoso, Fabrikam, and similar fictitious publishers) from `wingbay.demo` or local builders. Never use real people, machines, or user paths in fixtures.
 - Drive the core through its ports. Do not mock what the test is meant to prove.
 - A change to `broker.ps1` needs `uv run poe broker-hash`; `test_packaged_hash_matches_broker_script` fails until the pinned hash matches.
 
