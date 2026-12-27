@@ -23,8 +23,10 @@ from wingbay.elevation.launcher import BrokerLauncher, LaunchSettings
 from wingbay.elevation.protocol import Failure, MessageParser, PlanRules
 from wingbay.elevation.win32 import StartedProcess, Win32
 from wingbay.exceptions import BrokerError
-from wingbay.models import ItemStatus, PlanItem, Route, RouteDecision, RouteReason
+from wingbay.models import ItemStatus
 from wingbay.packages import Action, Package
+from wingbay.planning import PlanItem, Route
+from wingbay.planning.models import RouteDecision, RouteReason
 
 pytestmark = [
     pytest.mark.windows,

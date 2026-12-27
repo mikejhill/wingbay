@@ -8,7 +8,8 @@ from pathlib import Path
 
 from tests.support.builders import item
 from wingbay.backend.journal import FileJournal
-from wingbay.models import ItemResult, ItemStatus, Plan, RunSummary
+from wingbay.models import ItemResult, ItemStatus, RunSummary
+from wingbay.planning import Plan
 
 NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 

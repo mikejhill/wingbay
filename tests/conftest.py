@@ -9,8 +9,8 @@ from hypothesis import HealthCheck, settings
 
 from tests.support.builders import ProgressLog
 from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakeRunner, FakeWorld
-from wingbay.core.router import ElevationRouter
 from wingbay.core.service import PackageService
+from wingbay.planning import ElevationRouter
 
 # Coverage tracing and busy CI runners slow generation; the properties still run in full.
 settings.register_profile("wingbay", deadline=None, suppress_health_check=[HealthCheck.too_slow])

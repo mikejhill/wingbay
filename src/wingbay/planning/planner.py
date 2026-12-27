@@ -6,10 +6,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Final
 
-from wingbay.core.router import ElevationRouter
-from wingbay.exceptions import PlanError
-from wingbay.models import RUN_ORDER, Plan, PlanItem, Route, RouteDecision
 from wingbay.packages import Action, InstallerFacts, InstallerScope, Package
+from wingbay.planning.errors import PlanError
+from wingbay.planning.models import RUN_ORDER, Plan, PlanItem, Route, RouteDecision
+from wingbay.planning.router import ElevationRouter
 
 # Execution and review order: one group per action, as the run order puts them
 # (ADR-0016): uninstalls, then installs, then upgrades.

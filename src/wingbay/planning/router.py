@@ -5,7 +5,6 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
-from wingbay.models import Route, RouteDecision, RouteReason
 from wingbay.packages import (
     Action,
     ElevationRequirement,
@@ -13,6 +12,7 @@ from wingbay.packages import (
     InstallerScope,
     InstallerType,
 )
+from wingbay.planning.models import Route, RouteDecision, RouteReason
 
 # Installers that never need admin rights on their own.
 USER_ONLY_TYPES: Final = frozenset(

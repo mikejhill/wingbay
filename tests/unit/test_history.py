@@ -20,12 +20,12 @@ from wingbay.backend.fake import (
 from wingbay.backend.history import HistoryFile
 from wingbay.config import SettingsLoader
 from wingbay.core.history import HistoryEntry
-from wingbay.core.planner import Request
 from wingbay.core.ports import CancelToken
 from wingbay.core.service import PackageService
 from wingbay.exceptions import ConfigurationError
 from wingbay.packages import Action
 from wingbay.paths import AppPaths
+from wingbay.planning import Request
 
 NOON = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 

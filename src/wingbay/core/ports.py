@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
-from wingbay.models import ItemResult, ItemStatus, Plan, PlanItem, RunSummary
+from wingbay.models import ItemResult, ItemStatus, RunSummary
+from wingbay.planning import Plan, PlanItem
 
 
 class Echo(StrEnum):

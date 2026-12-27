@@ -18,9 +18,9 @@ from textual.widgets import Input
 from wingbay import messages
 from wingbay.config import DEFAULT_TYPE
 from wingbay.core.ports import BrokerAdmin
-from wingbay.core.router import ElevationRouter, UnknownRoutePolicy
 from wingbay.core.service import PackageService
 from wingbay.exceptions import ConfigurationError
+from wingbay.planning import ElevationRouter, UnknownRoutePolicy
 from wingbay.tui.desktop import Desktop
 from wingbay.tui.model import TypeFilter
 from wingbay.tui.preferences import Preferences

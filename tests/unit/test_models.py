@@ -5,16 +5,7 @@ from __future__ import annotations
 import pytest
 
 from tests.support.builders import ADMIN, item, package
-from wingbay.models import (
-    ItemResult,
-    ItemStatus,
-    Plan,
-    Privilege,
-    Route,
-    RouteDecision,
-    RouteReason,
-    RunSummary,
-)
+from wingbay.models import ItemResult, ItemStatus, RunSummary
 from wingbay.packages import (
     Action,
     ElevationRequirement,
@@ -23,6 +14,8 @@ from wingbay.packages import (
     InstallerType,
     Package,
 )
+from wingbay.planning import Plan, Privilege, Route
+from wingbay.planning.models import RouteDecision, RouteReason
 from wingbay.shared import DisplayText, ExitCodes
 
 

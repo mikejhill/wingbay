@@ -15,8 +15,8 @@ from wingbay.config import (
     SettingsWriter,
     UiWriter,
 )
-from wingbay.core.router import UnknownRoutePolicy
 from wingbay.exceptions import ConfigurationError
+from wingbay.planning import UnknownRoutePolicy
 from wingbay.tui.model import TypeFilter
 
 

@@ -9,10 +9,6 @@ class ConfigurationError(AppError):
     """The configuration file or a setting is invalid."""
 
 
-class PlanError(AppError):
-    """The selection cannot become a valid plan."""
-
-
 class BrokerError(AppError):
     """The elevated broker could not be installed, launched, or trusted."""
 

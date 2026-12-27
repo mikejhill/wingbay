@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from wingbay.core.ports import Progress
-from wingbay.models import PlanItem, Route, RouteDecision, RouteReason
 from wingbay.packages import Action, Package
+from wingbay.planning import PlanItem, Route
+from wingbay.planning.models import RouteDecision, RouteReason
 
 ADMIN: RouteDecision = RouteDecision(Route.ADMIN, RouteReason.ELEVATION_REQUIRED)
 USER: RouteDecision = RouteDecision(Route.USER, RouteReason.USER_SCOPE)

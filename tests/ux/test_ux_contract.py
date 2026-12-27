@@ -51,10 +51,9 @@ from wingbay.core.ports import (
     ProgressSink,
     RiskySetting,
 )
-from wingbay.core.router import UnknownRoutePolicy
 from wingbay.core.service import INSTALLER_NOTICE, PackageService
 from wingbay.exceptions import BrokerError, ConfigurationError
-from wingbay.models import ItemResult, ItemStatus, PlanItem, Route, RunSummary, Step
+from wingbay.models import ItemResult, ItemStatus, RunSummary
 from wingbay.packages import (
     Action,
     CatalogEntry,
@@ -64,6 +63,7 @@ from wingbay.packages import (
     PackageDetails,
 )
 from wingbay.pins import Pin, PinKind
+from wingbay.planning import PlanItem, Route, Step, UnknownRoutePolicy
 from wingbay.shared import AppError, DisplayText
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import GridState, TypeFilter

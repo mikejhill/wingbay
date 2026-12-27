@@ -7,10 +7,9 @@ from dataclasses import replace
 import pytest
 
 from tests.support.builders import package
-from wingbay.core.queue import PinRequest
-from wingbay.models import Privilege, Step
 from wingbay.packages import Action, Package
 from wingbay.pins import Pin, PinKind
+from wingbay.planning import PinRequest, Privilege, Step
 from wingbay.tui.model import (
     MARK_NONE,
     MARK_SELECTED,

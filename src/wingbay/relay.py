@@ -23,7 +23,8 @@ from pathlib import Path
 from typing import Final
 
 from wingbay.core.ports import Echo, Progress, ProgressSink
-from wingbay.models import ItemResult, ItemStatus, PlanItem
+from wingbay.models import ItemResult, ItemStatus
+from wingbay.planning import PlanItem
 from wingbay.shared import DisplayText, ExitCodes, OutputDecoder
 
 HEARTBEAT_SECONDS: Final = 15.0

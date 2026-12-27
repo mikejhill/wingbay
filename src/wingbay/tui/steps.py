@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from wingbay.core.commands import WingetCommand
 from wingbay.core.service import Proposal
-from wingbay.models import PlanItem, Step
 from wingbay.packages import Package
 from wingbay.pins import PinCommand
+from wingbay.planning import PlanItem, Step, WingetCommand
 from wingbay.shared import CommandLine
 
 

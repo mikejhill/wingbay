@@ -5,11 +5,9 @@ from __future__ import annotations
 import pytest
 
 from tests.support.builders import package
-from wingbay.core.planner import Planner, Request
-from wingbay.core.router import ElevationRouter, UnknownRoutePolicy
-from wingbay.exceptions import PlanError
-from wingbay.models import Route, RouteReason
 from wingbay.packages import Action, ElevationRequirement, InstallerFacts, InstallerScope
+from wingbay.planning import ElevationRouter, PlanError, Planner, Request, Route, UnknownRoutePolicy
+from wingbay.planning.models import RouteReason
 
 ADMIN_FACTS = InstallerFacts(ElevationRequirement.ELEVATION_REQUIRED, source="winget")
 

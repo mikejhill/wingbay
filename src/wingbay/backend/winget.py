@@ -18,9 +18,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import IO, Final
 
-from wingbay.core.commands import WingetCommand
 from wingbay.core.ports import CancelToken, Progress, ProgressSink
-from wingbay.models import ItemResult, ItemStatus, PlanItem
+from wingbay.models import ItemResult, ItemStatus
+from wingbay.planning import PlanItem, WingetCommand
 from wingbay.relay import (
     HEARTBEAT_SECONDS,
     STARTING,

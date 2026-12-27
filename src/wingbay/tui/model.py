@@ -13,11 +13,9 @@ from enum import StrEnum
 from typing import Final
 
 from wingbay import labels
-from wingbay.core.queue import ActionQueue, PinRequest
-from wingbay.core.selection import Selection
-from wingbay.models import Privilege, Step
 from wingbay.packages import Action, Package, PackageDetails
 from wingbay.pins import Pin, PinKind
+from wingbay.planning import ActionQueue, PinRequest, Privilege, Selection, Step
 from wingbay.shared import DisplayText
 
 MARK_SELECTED: Final = "■"

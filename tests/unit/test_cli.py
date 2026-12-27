@@ -22,11 +22,11 @@ from wingbay.backend.fake import (
 )
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Parser, TableWriter
 from wingbay.config import Settings, SettingsLoader
-from wingbay.core.planner import Request
 from wingbay.core.ports import BrokerProblem, BrokerRecovery, BrokerState, RiskySetting
 from wingbay.core.service import INSTALLER_NOTICE, PackageService
 from wingbay.packages import Action
 from wingbay.paths import AppPaths
+from wingbay.planning import Request
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.themes import DARK
 

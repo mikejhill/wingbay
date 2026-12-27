@@ -11,10 +11,10 @@ import pytest
 from tests.support import fake_winget
 from tests.support.builders import item, package
 from wingbay.backend.winget import WingetRunner
-from wingbay.core.commands import WingetCommand
 from wingbay.core.ports import CancelToken, Progress
 from wingbay.models import ItemStatus
 from wingbay.packages import Action
+from wingbay.planning import WingetCommand
 from wingbay.relay import (
     ConsoleLines,
     DiagnosticTail,

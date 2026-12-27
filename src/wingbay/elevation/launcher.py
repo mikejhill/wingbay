@@ -34,7 +34,8 @@ from wingbay.elevation.protocol import (
 )
 from wingbay.elevation.win32 import StartedProcess, Win32
 from wingbay.exceptions import BrokerError, BrokerLostError, ProtocolError
-from wingbay.models import ItemResult, ItemStatus, PlanItem
+from wingbay.models import ItemResult, ItemStatus
+from wingbay.planning import PlanItem
 from wingbay.relay import (
     HEARTBEAT_SECONDS,
     DiagnosticTail,

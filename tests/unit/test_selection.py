@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from tests.support.builders import package
-from wingbay.core.selection import Selection
+from wingbay.planning import Selection
 
 PLAIN = package("Contoso.Plain")
 PINNED = package("Contoso.Pinned", pinned=True)

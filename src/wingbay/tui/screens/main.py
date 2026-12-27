@@ -18,14 +18,12 @@ from textual.widgets import DataTable, Footer, Input, Static
 from textual.worker import get_current_worker
 
 from wingbay import labels, messages
-from wingbay.core.commands import WingetCommand
 from wingbay.core.history import HistoryEntry
-from wingbay.core.planner import Request
-from wingbay.core.queue import PinRequest
 from wingbay.core.service import Proposal
-from wingbay.models import Privilege, RunSummary, Step
+from wingbay.models import RunSummary
 from wingbay.packages import Action, CatalogError, Package, PackageDetails
 from wingbay.pins import Pin, PinCommand, PinError, PinKind
+from wingbay.planning import PinRequest, Privilege, Request, Step, WingetCommand
 from wingbay.shared import AppError, CommandLine, DisplayText
 from wingbay.tui.host import AppHost
 from wingbay.tui.model import (

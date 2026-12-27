@@ -5,9 +5,8 @@ from __future__ import annotations
 import pytest
 
 from tests.support.builders import item, package
-from wingbay.core.commands import WingetCommand
-from wingbay.models import PlanItem
 from wingbay.packages import Action, InstallerScope
+from wingbay.planning import PlanItem, WingetCommand
 from wingbay.shared import CommandLine
 
 

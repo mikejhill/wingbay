@@ -15,7 +15,7 @@ from typing import Final
 from wingbay.core.history import HistoryEntry
 from wingbay.core.ports import BrokerState, CancelToken, Progress, ProgressSink, RiskySetting
 from wingbay.exceptions import BrokerError, BrokerLostError
-from wingbay.models import ItemResult, ItemStatus, PlanItem
+from wingbay.models import ItemResult, ItemStatus
 from wingbay.packages import (
     Action,
     CatalogEntry,
@@ -28,6 +28,7 @@ from wingbay.packages import (
     PackageDetails,
 )
 from wingbay.pins import Pin, PinError, PinKind, PinOutcome
+from wingbay.planning import PlanItem
 
 PUBLISHERS: Final = (
     "Contoso",

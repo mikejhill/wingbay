@@ -7,7 +7,6 @@ from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Final
 
-from wingbay.core.planner import Request, Resolution
 from wingbay.packages import (
     Action,
     CatalogEntry,
@@ -16,6 +15,7 @@ from wingbay.packages import (
     Package,
     WinGetVersion,
 )
+from wingbay.planning.planner import Request, Resolution
 
 logger = logging.getLogger(__name__)
 

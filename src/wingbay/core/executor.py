@@ -8,7 +8,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import ClassVar, Final
 
-from wingbay.core.commands import WingetCommand
 from wingbay.core.ports import (
     BrokerGateway,
     BrokerProblem,
@@ -26,8 +25,9 @@ from wingbay.core.ports import (
     RunJournal,
 )
 from wingbay.exceptions import BrokerError, BrokerLostError, RunDeclinedError
-from wingbay.models import ItemResult, ItemStatus, Plan, PlanItem, RunSummary
+from wingbay.models import ItemResult, ItemStatus, RunSummary
 from wingbay.packages import Action
+from wingbay.planning import Plan, PlanItem, WingetCommand
 from wingbay.shared import AppError, DisplayText
 
 logger = logging.getLogger(__name__)

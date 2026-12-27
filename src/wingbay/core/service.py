@@ -9,7 +9,6 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Final
 
-from wingbay.core.dependencies import DependencyResolver
 from wingbay.core.executor import (
     BrokerFallback,
     BrokerLost,
@@ -18,7 +17,6 @@ from wingbay.core.executor import (
     RunningCheck,
 )
 from wingbay.core.history import HistoryEntry, HistoryStore
-from wingbay.core.planner import Planner, Request, Resolution
 from wingbay.core.ports import (
     Acknowledgements,
     BrokerGateway,
@@ -34,20 +32,7 @@ from wingbay.core.ports import (
     RunJournal,
     SettingsProbe,
 )
-from wingbay.core.queue import PinRequest, QueueCheck
-from wingbay.core.router import ElevationRouter
-from wingbay.exceptions import PlanError
-from wingbay.models import (
-    ItemResult,
-    ItemStatus,
-    PinStepResult,
-    Plan,
-    PlanItem,
-    Privilege,
-    Route,
-    RunSummary,
-    Step,
-)
+from wingbay.models import ItemResult, ItemStatus, PinStepResult, RunSummary
 from wingbay.packages import (
     Action,
     CatalogError,
@@ -58,6 +43,21 @@ from wingbay.packages import (
     PackageDetails,
 )
 from wingbay.pins import Pin, PinCommand, PinError, PinKind, PinOutcome, PinRules, PinStore
+from wingbay.planning import (
+    DependencyResolver,
+    ElevationRouter,
+    PinRequest,
+    Plan,
+    PlanError,
+    PlanItem,
+    Planner,
+    Privilege,
+    QueueCheck,
+    Request,
+    Resolution,
+    Route,
+    Step,
+)
 from wingbay.shared import CommandLine, DisplayText
 
 # The acknowledgement name of the notice shown before the first run (UX-41).

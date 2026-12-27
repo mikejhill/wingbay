@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from wingbay.models import PlanItem
 from wingbay.packages import Action, InstallerScope, Package
+from wingbay.planning.models import PlanItem
 from wingbay.shared import CommandLine
 
 
