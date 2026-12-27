@@ -44,7 +44,6 @@ from wingbay.backend.fake import (
 )
 from wingbay.backend.journal import FileJournal
 from wingbay.cli import Cli, ExitCode, Parser
-from wingbay.core.pins import Pin, PinKind
 from wingbay.core.ports import (
     BrokerAdmin,
     BrokerState,
@@ -64,6 +63,7 @@ from wingbay.packages import (
     Package,
     PackageDetails,
 )
+from wingbay.pins import Pin, PinKind
 from wingbay.shared import AppError, DisplayText
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import GridState, TypeFilter

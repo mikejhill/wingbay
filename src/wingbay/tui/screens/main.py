@@ -20,14 +20,12 @@ from textual.worker import get_current_worker
 from wingbay import labels, messages
 from wingbay.core.commands import WingetCommand
 from wingbay.core.history import HistoryEntry
-from wingbay.core.pin_commands import PinCommand
-from wingbay.core.pins import Pin, PinKind
 from wingbay.core.planner import Request
 from wingbay.core.queue import PinRequest
 from wingbay.core.service import Proposal
-from wingbay.exceptions import PinError
 from wingbay.models import Privilege, RunSummary, Step
 from wingbay.packages import Action, CatalogError, Package, PackageDetails
+from wingbay.pins import Pin, PinCommand, PinError, PinKind
 from wingbay.shared import AppError, CommandLine, DisplayText
 from wingbay.tui.host import AppHost
 from wingbay.tui.model import (

@@ -18,8 +18,6 @@ from wingbay.core.executor import (
     RunningCheck,
 )
 from wingbay.core.history import HistoryEntry, HistoryStore
-from wingbay.core.pin_commands import PinCommand
-from wingbay.core.pins import Pin, PinKind, PinOutcome, PinRules
 from wingbay.core.planner import Planner, Request, Resolution
 from wingbay.core.ports import (
     Acknowledgements,
@@ -30,7 +28,6 @@ from wingbay.core.ports import (
     InstallerGate,
     PackageProcesses,
     PackageRunner,
-    PinStore,
     Progress,
     ProgressSink,
     RiskySetting,
@@ -39,7 +36,7 @@ from wingbay.core.ports import (
 )
 from wingbay.core.queue import PinRequest, QueueCheck
 from wingbay.core.router import ElevationRouter
-from wingbay.exceptions import PinError, PlanError
+from wingbay.exceptions import PlanError
 from wingbay.models import (
     ItemResult,
     ItemStatus,
@@ -60,6 +57,7 @@ from wingbay.packages import (
     PackageCatalog,
     PackageDetails,
 )
+from wingbay.pins import Pin, PinCommand, PinError, PinKind, PinOutcome, PinRules, PinStore
 from wingbay.shared import CommandLine, DisplayText
 
 # The acknowledgement name of the notice shown before the first run (UX-41).

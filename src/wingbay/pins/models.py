@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
-from wingbay.exceptions import PinError
 from wingbay.packages import Package
+from wingbay.pins.errors import PinError
 
 ID_PATTERN: Final = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}\Z")
 # A version range for a gating pin: a version whose last part may be ``*``.

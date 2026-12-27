@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from wingbay.core.pins import PinKind, PinRules
 from wingbay.packages import Package
+from wingbay.pins.models import PinKind, PinRules
 
 
 class PinCommand:

@@ -96,7 +96,6 @@ class Backends:
             raise AppError(msg)
         from wingbay.backend.history import HistoryFile  # noqa: PLC0415 - keep startup lean
         from wingbay.backend.journal import FileJournal  # noqa: PLC0415 - keep startup lean
-        from wingbay.backend.pins import WingetPins  # noqa: PLC0415 - keep startup lean
         from wingbay.backend.winget import WingetRunner  # noqa: PLC0415 - keep startup lean
         from wingbay.backend.winget_settings import WingetSettingsProbe  # noqa: PLC0415 - keep startup lean
         from wingbay.elevation.installation import BrokerInstallation  # noqa: PLC0415 - keep startup lean
@@ -104,6 +103,7 @@ class Backends:
         from wingbay.elevation.protocol import PlanRules  # noqa: PLC0415 - keep startup lean
         from wingbay.elevation.win32 import Win32  # noqa: PLC0415 - keep startup lean
         from wingbay.packages import HELLO_TIMEOUT, BridgeCommand, BridgeProcess, PowerShellCatalog  # noqa: PLC0415 - keep startup lean
+        from wingbay.pins import WingetPins  # noqa: PLC0415 - keep startup lean
 
         bridge = BridgeProcess(BridgeCommand.build(settings.module_path))
         win32 = Win32()

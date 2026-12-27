@@ -13,7 +13,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Input, RadioButton, RadioSet, Static
 
 from wingbay import labels
-from wingbay.core.pins import RANGE_PATTERN, PinKind
+from wingbay.pins import RANGE_PATTERN, PinKind
 from wingbay.shared import DisplayText
 
 SHOWN_NAMES: Final = 8

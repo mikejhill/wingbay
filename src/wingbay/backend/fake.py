@@ -13,9 +13,8 @@ from pathlib import Path
 from typing import Final
 
 from wingbay.core.history import HistoryEntry
-from wingbay.core.pins import Pin, PinKind, PinOutcome
 from wingbay.core.ports import BrokerState, CancelToken, Progress, ProgressSink, RiskySetting
-from wingbay.exceptions import BrokerError, BrokerLostError, PinError
+from wingbay.exceptions import BrokerError, BrokerLostError
 from wingbay.models import ItemResult, ItemStatus, PlanItem
 from wingbay.packages import (
     Action,
@@ -28,6 +27,7 @@ from wingbay.packages import (
     Package,
     PackageDetails,
 )
+from wingbay.pins import Pin, PinError, PinKind, PinOutcome
 
 PUBLISHERS: Final = (
     "Contoso",

@@ -23,9 +23,7 @@ from pathlib import Path
 import pytest
 
 from tests.support.process_cpu import ProcessCpu
-from wingbay.backend.pins import WingetPins
 from wingbay.backend.winget import WingetRunner
-from wingbay.core.pins import Pin, PinKind
 from wingbay.core.ports import Progress
 from wingbay.models import ItemStatus, PlanItem, Route, RouteDecision, RouteReason
 from wingbay.packages import (
@@ -36,6 +34,7 @@ from wingbay.packages import (
     Package,
     PowerShellCatalog,
 )
+from wingbay.pins import Pin, PinKind, WingetPins
 
 pytestmark = [
     pytest.mark.e2e,

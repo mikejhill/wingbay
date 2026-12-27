@@ -13,11 +13,11 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Final
 
-from wingbay.core.pins import Pin, PinKind, PinRules
 from wingbay.core.planner import Request
-from wingbay.exceptions import PinError, PlanError
+from wingbay.exceptions import PlanError
 from wingbay.models import RUN_ORDER, Step
 from wingbay.packages import Action, Package
+from wingbay.pins import Pin, PinError, PinKind, PinRules
 
 # Why a step does not apply to a package; notes show them in parentheses.
 NOT_INSTALLED: Final = "not installed"
