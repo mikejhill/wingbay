@@ -279,6 +279,14 @@ jobs:
           Install-Module Microsoft.WinGet.Client -RequiredVersion 1.28.240 -Repository PSGallery `
             -Scope CurrentUser -Force -AllowClobber
           winget --version
+      # WinGet's COM server watches this key for changes, but only if it exists
+      # when the server starts. A new account has none, so without it the server
+      # never reports a package installed later.
+      - name: Create the per-user uninstall key
+        shell: pwsh
+        run: |
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+          if (-not (Test-Path $key)) { New-Item $key -Force | Out-Null }
       - name: Budgets and real packages
         run: uv run poe e2e
       - name: Upload measurements
