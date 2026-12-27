@@ -318,8 +318,10 @@ jobs:
     name: Interface budgets
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    # First frame, rendering, and filter latency (UX-01, UX-10). Its own job, on
-    # the platform users run, because coverage tracing distorts timings.
+    # First frame, rendering, and filter latency (UX-01, UX-10), in their own job
+    # because coverage tracing distorts timings. Advisory: the budgets are promises
+    # for a user's PC, and hosted runners are slower and vary, so this records the
+    # numbers for comparison between runs. `uv run poe bench` enforces them locally.
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -331,8 +333,15 @@ jobs:
           enable-cache: true
           save-cache: ${{ github.ref_name == github.event.repository.default_branch }}
       - run: uv sync
-      - name: Budgets
-        run: uv run poe bench -s
+      - name: Measure
+        shell: bash
+        run: |
+          uv run poe bench -s > bench.log 2>&1 && over=false || over=true
+          cat bench.log
+          # No measurements means the suite broke, which is a failure on any runner.
+          grep -oE '[a-z0-9 ]+: median .*' bench.log > measured.txt || { echo "::error::No measurements"; exit 1; }
+          { echo "### Interface budgets"; echo; sed 's/^ */- /' measured.txt; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$over" = false ] || echo "::notice::Slower than a budget on this runner; compare with earlier runs"
 
   e2e:
     name: End to end budgets (real WinGet)
