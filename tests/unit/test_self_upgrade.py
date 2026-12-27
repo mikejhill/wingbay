@@ -15,15 +15,16 @@ import pytest
 
 from tests.support.tool_dir import LAUNCHER, ToolDir
 from wingbay.backend.fake import FakeCatalog, FakeRunner, FakeWorld
-from wingbay.backend.install import REPAIR, Install
-from wingbay.backend.self_upgrade import BROKER_ASK, Commands, OtherWindows, SelfUpgrade
 from wingbay.cli import Cli, ExitCode, Parser, StreamTerminal
 from wingbay.runs import PackageService, PortableProcesses, ProcessTree
+from wingbay.self_upgrade import Install, SelfUpgrade
+from wingbay.self_upgrade.install import REPAIR
+from wingbay.self_upgrade.upgrade import BROKER_ASK, Commands, OtherWindows
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from wingbay.core.ports import Terminal
+    from wingbay.self_upgrade import Terminal
 
 NEW_LAUNCHER = b"MZ synthetic launcher, next version"
 UV = "C:/uv/uv.exe"

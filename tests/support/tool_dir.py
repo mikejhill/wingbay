@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from wingbay.backend.install import Install
+from wingbay.self_upgrade import Install
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

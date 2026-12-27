@@ -13,13 +13,12 @@ from pathlib import Path
 from typing import Final, override
 
 from wingbay import VERSION
-from wingbay.backend.install import Install, InstallKind
-from wingbay.backend.self_upgrade import SelfUpgrade
 from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Location, Parser
 from wingbay.packages import WingetShow
 from wingbay.planning import ElevationRouter
 from wingbay.risks import AcknowledgementFile
 from wingbay.runs import BrokerState, PackageService, PortableProcesses, WindowsInstallerGate
+from wingbay.self_upgrade import Install, InstallKind, SelfUpgrade
 from wingbay.settings import AppPaths, ConfigurationError, Settings, SettingsLoader, SettingsWriter
 from wingbay.shared import AppError
 

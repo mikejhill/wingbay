@@ -18,13 +18,13 @@ import subprocess
 import time
 from typing import TYPE_CHECKING, Final
 
-from wingbay.backend.install import REPAIR, Install, InstallKind, PyPI
 from wingbay.runs import BrokerState, PortableProcesses, ProcessTree
+from wingbay.self_upgrade.install import REPAIR, Install, InstallKind, PyPI
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from wingbay.core.ports import Terminal
+    from wingbay.self_upgrade.ports import Terminal
 
 logger = logging.getLogger(__name__)
 

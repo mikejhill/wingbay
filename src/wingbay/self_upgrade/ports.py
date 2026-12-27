@@ -1,4 +1,4 @@
-"""Ports the core needs from the outside world: catalog, runner, broker, clock."""
+"""The terminal the self-upgrade talks through."""
 
 from __future__ import annotations
 

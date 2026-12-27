@@ -14,7 +14,6 @@ from typing import TextIO, override
 
 from wingbay import VERSION, labels, messages
 from wingbay.broker import BrokerAdmin
-from wingbay.core.ports import Terminal
 from wingbay.exceptions import ConfirmationRequiredError
 from wingbay.history import COLUMNS as HISTORY_COLUMNS
 from wingbay.packages import Action, Package
@@ -30,6 +29,7 @@ from wingbay.runs import (
     Proposal,
     RunSummary,
 )
+from wingbay.self_upgrade import Terminal
 from wingbay.shared import AppError, DisplayText, ExitCodes
 
 logger = logging.getLogger(__name__)
