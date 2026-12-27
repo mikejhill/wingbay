@@ -44,7 +44,7 @@ HYPERFINE: Final = RealPackage(
     "1.19.0",
     "Microsoft/WinGet/Packages/sharkdp.hyperfine_*/**/hyperfine.exe",
 )
-# A setup program for one user or all users. It asks for administrator rights either way.
+# A setup program with a per-user installer. It could still ask for administrator rights.
 SETUP: Final = RealPackage("WinMerge.WinMerge", "2.16.60", "Programs/WinMerge/WinMergeU.exe")
 # A per-machine MSI: it needs administrator rights, so it goes through the broker.
 ADMIN: Final = RealPackage(
