@@ -68,6 +68,7 @@ The diagram shows the import direction: interfaces and adapters depend on the co
 | Broker protocol is pure | forbidden | `wingbay.elevation.protocol` may not import `wingbay.backend`, `wingbay.tui`, `wingbay.elevation.launcher`, `wingbay.elevation.win32`, `wingbay.elevation.installation`, `subprocess`, or `ctypes`. |
 | Adapters never import each other or an interface | independence | `wingbay.backend`, `wingbay.tui`, and `wingbay.elevation.launcher` do not import one another. |
 | The TUI never imports adapters | forbidden | `wingbay.tui` may not import `wingbay.backend.bridge`, `wingbay.elevation.launcher`, `wingbay.elevation.win32`, or `wingbay.elevation.installation`. |
+| No module or package is part of an import cycle | acyclic siblings | Holds for `wingbay` and every package in it, type-checking imports included. TUI screens reach the app through the `AppHost` protocol in `wingbay.tui.host`. |
 
 The rationale is in [ADR-0005](decisions/0005-define-ports-in-core-enforced-by-import-linter.md).
 

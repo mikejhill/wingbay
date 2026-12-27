@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Final, cast, override
+from typing import ClassVar, Final, cast, override
 
 from textual import on, work
 from textual.app import ComposeResult
@@ -20,12 +20,10 @@ from wingbay.core.service import INSTALLER_NOTICE
 from wingbay.exceptions import AppError
 from wingbay.models import DisplayText
 from wingbay.tui.desktop import desktop_of
+from wingbay.tui.host import AppHost
 from wingbay.tui.model import TypeFilter
 from wingbay.tui.preferences import Preferences
 from wingbay.tui.widgets import FitTable, TitleBar, say
-
-if TYPE_CHECKING:
-    from wingbay.tui.app import WingbayApp
 
 # The choices of each setting: its saved value and what the page shows.
 THEMES: Final = (("dark", "Dark"), ("light", "Light"), ("black", "Black"))
@@ -129,9 +127,9 @@ class SettingsScreen(Screen[None]):
         self.rows: list[Row] = []
 
     @property
-    def wingbay(self) -> WingbayApp:
+    def wingbay(self) -> AppHost:
         """The app, typed."""
-        return cast("WingbayApp", self.app)
+        return cast("AppHost", self.app)
 
     @override
     def compose(self) -> ComposeResult:
@@ -313,7 +311,7 @@ class SettingsScreen(Screen[None]):
                 lambda yes: self._confirmed(yes, install=install),
             )
 
-    def _confirmed(self, yes: bool | None, *, install: bool) -> None:  # noqa: FBT001
+    def _confirmed(self, yes: bool | None, *, install: bool) -> None:  # noqa: FBT001 - the dialog passes its answer by position
         if yes is True:
             say(self.app, messages.BROKER_ASKING)
             self._change_broker(install=install)

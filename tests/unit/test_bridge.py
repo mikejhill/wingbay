@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-import wingbay.backend.bridge as bridge_module
 from tests.support.builders import package
+from wingbay.backend import bridge as bridge_module
 from wingbay.backend.bridge import (
     BridgeCommand,
     BridgeContract,

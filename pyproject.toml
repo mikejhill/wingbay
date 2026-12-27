@@ -201,26 +201,40 @@ forbidden_modules = [
     "wingbay.elevation.installation",
 ]
 
+[[tool.importlinter.contracts]]
+name = "No module or package is part of an import cycle"
+type = "acyclic_siblings"
+ancestors = ["wingbay"]
+
 [tool.mutmut]
 # POSIX only (it forks); run it on Linux or WSL with `uv run --group mutation poe mutate`.
 source_paths = ["src/wingbay/core/", "src/wingbay/elevation/protocol.py"]
 # The rest of the package, unmutated, so the copied tests import one consistent wingbay.
 also_copy = [
     "src/wingbay/__init__.py",
+    "src/wingbay/config.py",
     "src/wingbay/exceptions.py",
     "src/wingbay/models.py",
+    "src/wingbay/paths.py",
     "src/wingbay/relay.py",
     "src/wingbay/backend/",
     "src/wingbay/elevation/__init__.py",
 ]
 pytest_add_cli_args_test_selection = [
-    "tests/unit/test_router.py",
-    "tests/unit/test_planner.py",
-    "tests/unit/test_queue.py",
-    "tests/unit/test_selection.py",
+    "tests/unit/test_acknowledgements.py",
+    "tests/unit/test_commands.py",
+    "tests/unit/test_dependencies.py",
     "tests/unit/test_executor.py",
-    "tests/unit/test_service.py",
+    "tests/unit/test_history.py",
+    "tests/unit/test_no_installer.py",
+    "tests/unit/test_pins.py",
+    "tests/unit/test_planner.py",
     "tests/unit/test_protocol.py",
+    "tests/unit/test_queue.py",
+    "tests/unit/test_router.py",
+    "tests/unit/test_run_findings.py",
+    "tests/unit/test_selection.py",
+    "tests/unit/test_service.py",
 ]
 pytest_add_cli_args = ["-p", "no:randomly", "-p", "no:cacheprovider"]
 mutate_only_covered_lines = true

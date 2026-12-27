@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 authority: informative
-criticality: medium
+criticality: normal
 review:
   status: unreviewed
 extensions:

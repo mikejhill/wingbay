@@ -60,7 +60,6 @@ class BrokerStarter(Protocol):
 
     def start(self, pipe_name: str) -> StartedProcess:
         """Start the broker and return its process handle and id."""
-        ...
 
 
 class ElevatedStarter:

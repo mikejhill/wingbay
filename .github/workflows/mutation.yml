@@ -47,7 +47,11 @@ jobs:
           save-cache: ${{ github.ref_name == github.event.repository.default_branch }}
       - run: uv sync --group mutation
       - name: Baseline suite passes
-        run: uv run --no-sync pytest tests/unit/test_router.py tests/unit/test_planner.py tests/unit/test_selection.py tests/unit/test_executor.py tests/unit/test_service.py tests/unit/test_protocol.py --no-cov -p no:randomly -q
+        # The same tests mutmut runs, read from [tool.mutmut] so the two never drift.
+        run: |
+          mapfile -t tests < <(python3 -c 'import tomllib; print(*tomllib.load(open("pyproject.toml", "rb"))["tool"]["mutmut"]["pytest_add_cli_args_test_selection"], sep="\n")')
+          [ "${#tests[@]}" -gt 0 ] || { echo "::error::[tool.mutmut] selects no tests"; exit 1; }
+          uv run --no-sync pytest "${tests[@]}" --no-cov -p no:randomly -q
       - name: Mutate
         id: run
         continue-on-error: true # the score step classifies the outcome

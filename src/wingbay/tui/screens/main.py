@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from typing import TYPE_CHECKING, ClassVar, Final, cast, override
+from typing import ClassVar, Final, cast, override
 
 from rich.cells import cell_len
 from textual import events, on
@@ -34,6 +34,7 @@ from wingbay.models import (
     RunSummary,
     Step,
 )
+from wingbay.tui.host import AppHost
 from wingbay.tui.model import (
     LOCAL_SOURCE,
     GridState,
@@ -51,9 +52,6 @@ from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.summary import SummaryScreen
 from wingbay.tui.widgets import FilterInput, PackageTable, TitleBar, say
-
-if TYPE_CHECKING:
-    from wingbay.tui.app import WingbayApp
 
 logger = logging.getLogger(__name__)
 
@@ -184,9 +182,9 @@ class MainScreen(Screen[None]):
         self._cursor_fresh = True
 
     @property
-    def wingbay(self) -> WingbayApp:
+    def wingbay(self) -> AppHost:
         """The application, typed."""
-        return cast("WingbayApp", self.app)
+        return cast("AppHost", self.app)
 
     @override
     def compose(self) -> ComposeResult:
@@ -537,7 +535,7 @@ class MainScreen(Screen[None]):
             names = ", ".join(
                 f"{step.label} {DisplayText.cell(p.name, limit=40)}" for p, step in dropped[:3]
             )
-            more = f" and {len(dropped) - 3} more" if len(dropped) > 3 else ""  # noqa: PLR2004
+            more = f" and {len(dropped) - 3} more" if len(dropped) > 3 else ""  # noqa: PLR2004 - the three names shown just before
             self.notify(
                 f"Dequeued what no longer applies: {names}{more}.", severity="warning", timeout=8
             )

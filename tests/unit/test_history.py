@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -107,6 +108,39 @@ def test_cells_show_versions_route_result_and_duration() -> None:
     assert cells[6] == "2m05s"
     assert entry(seconds=4).cells()[6] == "4s"
     assert entry(route="pins", time="later").cells()[4] == "Pin Store"
+
+
+@pytest.mark.parametrize(
+    ("status", "exit_code", "result"),
+    [
+        ("succeeded", None, "Succeeded"),
+        ("succeeded", 1, "Succeeded"),
+        ("failed", None, "Failed"),
+        ("failed", 0, "Failed"),
+    ],
+)
+def test_the_result_names_a_code_only_for_a_failure_that_has_one(
+    status: str, exit_code: int | None, result: str
+) -> None:
+    assert entry(status=status, exit_code=exit_code).cells()[5] == result
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "shown"),
+    [(None, "1.1", "1.1"), ("1.0", None, "1.0"), ("", "1.1", "1.1"), (None, None, "")],
+)
+def test_unknown_versions_are_left_out(before: str | None, after: str | None, shown: str) -> None:
+    changed = replace(entry(), from_version=before, to_version=after)
+
+    assert changed.cells()[3] == shown
+
+
+def test_a_step_that_never_ran_has_no_duration() -> None:
+    assert entry(status="skipped", seconds=None).cells()[6] == ""
+
+
+def test_a_route_from_a_newer_version_still_shows() -> None:
+    assert entry(route="remote").cells()[4] == "Remote"
 
 
 def test_matching_needs_every_word() -> None:

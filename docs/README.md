@@ -17,7 +17,7 @@ Start with the [design philosophy](design/philosophy.md). Every other decision t
 
 | Document | Purpose |
 | --- | --- |
-| [design/](design/README.md) | Philosophy (principles P1 to P6) and the UX contract (promises UX-01 to UX-15 and their tests). |
+| [design/](design/README.md) | Philosophy (principles P1 to P6) and the UX contract (numbered promises and their tests). |
 | [architecture.md](architecture.md) | Layers, import contracts, the bridge and broker child processes, and the main flow. |
 | [security.md](security.md) | Threat model, the broker's checks, and residual risks. |
 | [testing.md](testing.md) | Test layers, commands, the coverage floor, and the rule that tests never touch real packages. |

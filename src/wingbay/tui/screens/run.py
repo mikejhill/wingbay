@@ -5,7 +5,7 @@ from __future__ import annotations
 import queue
 from collections.abc import Callable
 from datetime import datetime
-from typing import TYPE_CHECKING, ClassVar, Final, cast, override
+from typing import ClassVar, Final, cast, override
 
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
@@ -18,12 +18,10 @@ from wingbay.core.ports import BrokerProblem, BrokerRecovery, CancelToken, Progr
 from wingbay.core.service import Proposal
 from wingbay.exceptions import AppError, RunDeclinedError
 from wingbay.models import DisplayText, ItemStatus, PinStepResult, RunSummary, Step
+from wingbay.tui.host import AppHost
 from wingbay.tui.screens.broker import BrokerDialog, BrokerLostDialog
 from wingbay.tui.steps import ReviewRow
 from wingbay.tui.widgets import FitTable, LiveLog, TitleBar, say
-
-if TYPE_CHECKING:
-    from wingbay.tui.app import WingbayApp
 
 COLUMNS: Final = (("#", "seq"), ("Action", "action"), ("Package", "package"),
                   ("Route", "route"), ("Status", "status"), ("Detail", "detail"))  # fmt: skip
@@ -60,9 +58,9 @@ class RunScreen(Screen[RunSummary | None]):
         self._transcript: list[str] = []
 
     @property
-    def wingbay(self) -> WingbayApp:
+    def wingbay(self) -> AppHost:
         """The application, typed."""
-        return cast("WingbayApp", self.app)
+        return cast("AppHost", self.app)
 
     @override
     def compose(self) -> ComposeResult:

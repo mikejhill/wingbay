@@ -95,6 +95,26 @@ def test_steps_that_do_not_fit_the_row_are_refused(
     assert QueueRules.reason(step, subject, None) == reason
 
 
+def test_a_refused_step_is_not_queued() -> None:
+    queue = ActionQueue()
+
+    reason = queue.add(Step.UPGRADE, CURRENT, None)
+
+    assert reason is not None
+    assert "up to date" in reason
+    assert queue.steps(CURRENT.id) == ()
+
+
+def test_queueing_again_uses_the_refreshed_package() -> None:
+    queue = ActionQueue()
+    queue.add(Step.UPGRADE, OLD, None)
+    refreshed = package(OLD.id, available="3.0.0")
+
+    queue.add(Step.UPGRADE, refreshed, None)
+
+    assert [entry.package for entry in queue.entries()] == [refreshed]
+
+
 def test_a_pin_may_follow_a_queued_install() -> None:
     queue = ActionQueue()
     queue.add(Step.INSTALL, NEW, None)

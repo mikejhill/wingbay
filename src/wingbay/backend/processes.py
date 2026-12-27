@@ -83,7 +83,7 @@ class PortableProcesses:
         """``(pid, image path)`` of every process this user may query; empty off Windows."""
         if sys.platform != "win32":
             return []
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]  # only on Windows
         kernel32.OpenProcess.restype = ctypes.c_void_p
         found: list[tuple[int, str]] = []
         buffer = ctypes.create_unicode_buffer(PATH_CHARACTERS)

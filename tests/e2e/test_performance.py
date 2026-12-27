@@ -205,7 +205,7 @@ def test_baseline_module_cmdlets_for_comparison() -> None:
     script = CMDLET_SCRIPT.format(version=TEST_VERSION)
     command = [str(BridgeCommand.powershell()), "-NoProfile", "-NonInteractive", "-Command", script]
     start = time.monotonic()
-    process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)  # noqa: S603
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)  # noqa: S603 - a fixed command with no user input
     cpu = 0.0
     while process.poll() is None:
         try:
@@ -217,4 +217,4 @@ def test_baseline_module_cmdlets_for_comparison() -> None:
     wall = time.monotonic() - start
 
     Report.add("module cmdlets install+uninstall jq", wall=round(wall, 2), cpu=round(cpu, 2))
-    print(output)  # noqa: T201
+    print(output)  # noqa: T201 - the measurements are for the test log

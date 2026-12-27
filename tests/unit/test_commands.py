@@ -70,3 +70,27 @@ def test_list_rows_use_the_available_version_for_upgrades() -> None:
 
     assert "--version 3.1.0" in WingetCommand.for_row(Action.UPGRADE, pkg)
     assert "--version" not in WingetCommand.for_row(Action.UNINSTALL, pkg)
+
+
+def test_a_run_adds_silent_and_agreement_flags_to_the_shown_command() -> None:
+    upgrade = item(pkg=package("Contoso.Widget"), target="2.0.0")
+
+    assert WingetCommand.run_arguments(upgrade, log="run.log") == [
+        *WingetCommand.arguments(upgrade),
+        "--silent",
+        "--disable-interactivity",
+        "--accept-source-agreements",
+        "--accept-package-agreements",
+        "--log",
+        "run.log",
+    ]
+
+
+def test_an_uninstall_run_accepts_no_agreements() -> None:
+    uninstall = item(action=Action.UNINSTALL, pkg=package("Contoso.Widget"), target=None)
+
+    assert WingetCommand.run_arguments(uninstall) == [
+        *WingetCommand.arguments(uninstall),
+        "--silent",
+        "--disable-interactivity",
+    ]

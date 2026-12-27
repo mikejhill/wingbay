@@ -22,7 +22,7 @@ T = InstallerType
 
 INSTALL_ROWS = [
     # (elevation, scope, type, nested, expected route, expected reason)
-    (E.ELEVATION_PROHIBITED, S.SYSTEM, T.MSI, T.UNKNOWN, Route.USER, RouteReason.ELEVATION_PROHIBITED),  # noqa: E501
+    (E.ELEVATION_PROHIBITED, S.SYSTEM, T.MSI, T.UNKNOWN, Route.USER, RouteReason.ELEVATION_PROHIBITED),  # noqa: E501 - one table row per line
     (E.ELEVATION_REQUIRED, S.USER, T.EXE, T.UNKNOWN, Route.ADMIN, RouteReason.ELEVATION_REQUIRED),
     (E.ELEVATES_SELF, S.UNKNOWN, T.INNO, T.UNKNOWN, Route.ADMIN, RouteReason.ELEVATES_SELF),
     (E.UNKNOWN, S.SYSTEM, T.MSIX, T.UNKNOWN, Route.USER, RouteReason.USER_SCOPE),
