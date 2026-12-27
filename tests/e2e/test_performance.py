@@ -23,20 +23,18 @@ from pathlib import Path
 import pytest
 
 from tests.support.process_cpu import ProcessCpu
-from wingbay.backend.bridge import BridgeCommand, BridgeProcess, PowerShellCatalog
 from wingbay.backend.pins import WingetPins
 from wingbay.backend.winget import WingetRunner
 from wingbay.core.pins import Pin, PinKind
 from wingbay.core.ports import Progress
-from wingbay.models import (
+from wingbay.models import ItemStatus, PlanItem, Route, RouteDecision, RouteReason
+from wingbay.packages import (
     Action,
+    BridgeCommand,
+    BridgeProcess,
     InstallerScope,
-    ItemStatus,
     Package,
-    PlanItem,
-    Route,
-    RouteDecision,
-    RouteReason,
+    PowerShellCatalog,
 )
 
 pytestmark = [

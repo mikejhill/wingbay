@@ -6,7 +6,8 @@ import pytest
 
 from tests.support.builders import item, package
 from wingbay.core.commands import WingetCommand
-from wingbay.models import Action, InstallerScope, PlanItem
+from wingbay.models import PlanItem
+from wingbay.packages import Action, InstallerScope
 from wingbay.shared import CommandLine
 
 

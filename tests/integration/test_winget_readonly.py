@@ -12,8 +12,13 @@ from collections.abc import Iterator
 
 import pytest
 
-from wingbay.backend.bridge import BridgeCommand, BridgeProcess, PowerShellCatalog
-from wingbay.models import Action, ElevationRequirement
+from wingbay.packages import (
+    Action,
+    BridgeCommand,
+    BridgeProcess,
+    ElevationRequirement,
+    PowerShellCatalog,
+)
 
 pytestmark = [
     pytest.mark.integration,

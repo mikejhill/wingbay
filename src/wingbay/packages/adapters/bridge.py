@@ -16,8 +16,8 @@ from importlib import resources
 from pathlib import Path
 from typing import Final, cast
 
-from wingbay.exceptions import BridgeError
-from wingbay.models import (
+from wingbay.packages.core.errors import BridgeError
+from wingbay.packages.core.models import (
     Action,
     ElevationRequirement,
     InstallerFacts,

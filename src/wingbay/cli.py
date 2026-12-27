@@ -27,7 +27,8 @@ from wingbay.core.ports import (
 from wingbay.core.selection import Selection
 from wingbay.core.service import PackageService, Proposal
 from wingbay.exceptions import ConfirmationRequiredError, PlanError
-from wingbay.models import Action, ItemResult, ItemStatus, Package, PlanItem, Route, RunSummary
+from wingbay.models import ItemResult, ItemStatus, PlanItem, Route, RunSummary
+from wingbay.packages import Action, Package
 from wingbay.shared import AppError, DisplayText, ExitCodes
 
 logger = logging.getLogger(__name__)

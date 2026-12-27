@@ -5,15 +5,13 @@ from __future__ import annotations
 import pytest
 
 from wingbay.core.router import ElevationRouter, UnknownRoutePolicy
-from wingbay.models import (
+from wingbay.models import Route, RouteDecision, RouteReason
+from wingbay.packages import (
     Action,
     ElevationRequirement,
     InstallerFacts,
     InstallerScope,
     InstallerType,
-    Route,
-    RouteDecision,
-    RouteReason,
 )
 
 E = ElevationRequirement

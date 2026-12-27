@@ -55,19 +55,14 @@ from wingbay.core.ports import (
 from wingbay.core.router import UnknownRoutePolicy
 from wingbay.core.service import INSTALLER_NOTICE, PackageService
 from wingbay.exceptions import BrokerError, ConfigurationError
-from wingbay.models import (
+from wingbay.models import ItemResult, ItemStatus, PlanItem, Route, RunSummary, Step
+from wingbay.packages import (
     Action,
     CatalogEntry,
     Dependency,
     InstallerFacts,
-    ItemResult,
-    ItemStatus,
     Package,
     PackageDetails,
-    PlanItem,
-    Route,
-    RunSummary,
-    Step,
 )
 from wingbay.shared import AppError, DisplayText
 from wingbay.tui.app import WingbayApp

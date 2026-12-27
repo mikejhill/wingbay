@@ -9,7 +9,6 @@ import pytest
 
 from tests.support.builders import ProgressLog, item, package
 from wingbay.backend.fake import FakeManifests
-from wingbay.backend.manifest import ShowParser, WingetShow
 from wingbay.core.commands import WingetCommand
 from wingbay.core.dependencies import DependencyResolver
 from wingbay.core.executor import Executor
@@ -17,21 +16,19 @@ from wingbay.core.planner import Planner, Request, Resolution
 from wingbay.core.ports import CancelToken, ProgressSink
 from wingbay.core.router import ElevationRouter
 from wingbay.elevation.protocol import ENTRY_KEYS, PlanRules
-from wingbay.models import (
+from wingbay.models import ItemResult, ItemStatus, Plan, PlanItem, Route
+from wingbay.packages import (
     Action,
     CatalogEntry,
     Dependency,
     ElevationRequirement,
     InstallerFacts,
     InstallerScope,
-    ItemResult,
-    ItemStatus,
     Package,
-    Plan,
-    PlanItem,
-    Route,
+    WingetShow,
     WinGetVersion,
 )
+from wingbay.packages.adapters.manifest import ShowParser
 
 SHOW = """\
 Found Contoso Viewer [Contoso.Viewer]

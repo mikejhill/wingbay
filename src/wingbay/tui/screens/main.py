@@ -25,8 +25,9 @@ from wingbay.core.pins import Pin, PinKind
 from wingbay.core.planner import Request
 from wingbay.core.queue import PinRequest
 from wingbay.core.service import Proposal
-from wingbay.exceptions import CatalogError, PinError
-from wingbay.models import Action, Package, PackageDetails, Privilege, RunSummary, Step
+from wingbay.exceptions import PinError
+from wingbay.models import Privilege, RunSummary, Step
+from wingbay.packages import Action, CatalogError, Package, PackageDetails
 from wingbay.shared import AppError, CommandLine, DisplayText
 from wingbay.tui.host import AppHost
 from wingbay.tui.model import (

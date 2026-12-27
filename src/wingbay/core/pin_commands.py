@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from wingbay.core.pins import PinKind, PinRules
-from wingbay.models import Package
+from wingbay.packages import Package
 
 
 class PinCommand:

@@ -23,7 +23,7 @@ from typing import Final
 from wingbay.core.pin_commands import PinCommand
 from wingbay.core.pins import Pin, PinKind, PinOutcome
 from wingbay.exceptions import PinError
-from wingbay.models import Package
+from wingbay.packages import Package
 from wingbay.shared import DisplayText, ExitCodes, OutputDecoder
 
 logger = logging.getLogger(__name__)

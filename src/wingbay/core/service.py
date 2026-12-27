@@ -27,9 +27,7 @@ from wingbay.core.ports import (
     BrokerProblem,
     BrokerState,
     CancelToken,
-    DependencyReader,
     InstallerGate,
-    PackageCatalog,
     PackageProcesses,
     PackageRunner,
     PinStore,
@@ -41,14 +39,10 @@ from wingbay.core.ports import (
 )
 from wingbay.core.queue import PinRequest, QueueCheck
 from wingbay.core.router import ElevationRouter
-from wingbay.exceptions import CatalogError, PinError, PlanError
+from wingbay.exceptions import PinError, PlanError
 from wingbay.models import (
-    Action,
-    InstallerFacts,
     ItemResult,
     ItemStatus,
-    Package,
-    PackageDetails,
     PinStepResult,
     Plan,
     PlanItem,
@@ -56,6 +50,15 @@ from wingbay.models import (
     Route,
     RunSummary,
     Step,
+)
+from wingbay.packages import (
+    Action,
+    CatalogError,
+    DependencyReader,
+    InstallerFacts,
+    Package,
+    PackageCatalog,
+    PackageDetails,
 )
 from wingbay.shared import CommandLine, DisplayText
 

@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from wingbay.core.commands import WingetCommand
 from wingbay.core.pin_commands import PinCommand
 from wingbay.core.service import Proposal
-from wingbay.models import Package, PlanItem, Step
+from wingbay.models import PlanItem, Step
+from wingbay.packages import Package
 from wingbay.shared import CommandLine
 
 

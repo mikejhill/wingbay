@@ -14,7 +14,6 @@ from typing import Final, override
 
 from wingbay import VERSION
 from wingbay.backend.install import Install, InstallKind
-from wingbay.backend.manifest import WingetShow
 from wingbay.backend.msi import WindowsInstallerGate
 from wingbay.backend.processes import PortableProcesses
 from wingbay.backend.self_upgrade import SelfUpgrade
@@ -24,6 +23,7 @@ from wingbay.core.ports import BrokerState
 from wingbay.core.router import ElevationRouter
 from wingbay.core.service import PackageService
 from wingbay.exceptions import ConfigurationError
+from wingbay.packages import WingetShow
 from wingbay.paths import AppPaths
 from wingbay.shared import AppError
 
@@ -94,12 +94,6 @@ class Backends:
         if sys.platform != "win32":
             msg = "Wingbay manages WinGet and needs Windows; try --demo to look around"
             raise AppError(msg)
-        from wingbay.backend.bridge import (  # noqa: PLC0415 - keep startup lean
-            HELLO_TIMEOUT,
-            BridgeCommand,
-            BridgeProcess,
-            PowerShellCatalog,
-        )
         from wingbay.backend.history import HistoryFile  # noqa: PLC0415 - keep startup lean
         from wingbay.backend.journal import FileJournal  # noqa: PLC0415 - keep startup lean
         from wingbay.backend.pins import WingetPins  # noqa: PLC0415 - keep startup lean
@@ -109,6 +103,7 @@ class Backends:
         from wingbay.elevation.launcher import BrokerLauncher, ElevatedStarter  # noqa: PLC0415 - keep startup lean
         from wingbay.elevation.protocol import PlanRules  # noqa: PLC0415 - keep startup lean
         from wingbay.elevation.win32 import Win32  # noqa: PLC0415 - keep startup lean
+        from wingbay.packages import HELLO_TIMEOUT, BridgeCommand, BridgeProcess, PowerShellCatalog  # noqa: PLC0415 - keep startup lean
 
         bridge = BridgeProcess(BridgeCommand.build(settings.module_path))
         win32 = Win32()

@@ -6,20 +6,22 @@ import pytest
 
 from tests.support.builders import ADMIN, item, package
 from wingbay.models import (
-    Action,
-    ElevationRequirement,
-    InstallerFacts,
-    InstallerScope,
-    InstallerType,
     ItemResult,
     ItemStatus,
-    Package,
     Plan,
     Privilege,
     Route,
     RouteDecision,
     RouteReason,
     RunSummary,
+)
+from wingbay.packages import (
+    Action,
+    ElevationRequirement,
+    InstallerFacts,
+    InstallerScope,
+    InstallerType,
+    Package,
 )
 from wingbay.shared import DisplayText, ExitCodes
 

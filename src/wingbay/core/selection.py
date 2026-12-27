@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
-from wingbay.models import Package
+from wingbay.packages import Package
 
 
 class Selection:

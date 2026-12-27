@@ -8,17 +8,8 @@ from typing import Final
 
 from wingbay.core.router import ElevationRouter
 from wingbay.exceptions import PlanError
-from wingbay.models import (
-    RUN_ORDER,
-    Action,
-    InstallerFacts,
-    InstallerScope,
-    Package,
-    Plan,
-    PlanItem,
-    Route,
-    RouteDecision,
-)
+from wingbay.models import RUN_ORDER, Plan, PlanItem, Route, RouteDecision
+from wingbay.packages import Action, InstallerFacts, InstallerScope, Package
 
 # Execution and review order: one group per action, as the run order puts them
 # (ADR-0016): uninstalls, then installs, then upgrades.

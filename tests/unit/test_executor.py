@@ -15,8 +15,9 @@ from wingbay.core.ports import (
     NullJournal,
     ProgressSink,
 )
-from wingbay.exceptions import BrokerError, BrokerLostError, CatalogError
+from wingbay.exceptions import BrokerError, BrokerLostError
 from wingbay.models import ItemResult, ItemStatus, Plan, PlanItem
+from wingbay.packages import CatalogError
 
 
 class RecordingRunner:

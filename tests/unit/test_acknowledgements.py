@@ -18,7 +18,7 @@ from wingbay.config import AcknowledgementFile
 from wingbay.core.planner import Request
 from wingbay.core.ports import RiskySetting
 from wingbay.core.service import PackageService
-from wingbay.models import Action
+from wingbay.packages import Action
 from wingbay.paths import AppPaths
 
 MANIFESTS = RiskySetting("LocalManifestFiles", "--manifest", "do X", "Fix it.")

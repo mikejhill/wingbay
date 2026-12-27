@@ -8,8 +8,14 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Final
 
 from wingbay.core.planner import Request, Resolution
-from wingbay.core.ports import DependencyReader
-from wingbay.models import Action, CatalogEntry, Dependency, Package, WinGetVersion
+from wingbay.packages import (
+    Action,
+    CatalogEntry,
+    Dependency,
+    DependencyReader,
+    Package,
+    WinGetVersion,
+)
 
 logger = logging.getLogger(__name__)
 

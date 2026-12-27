@@ -11,7 +11,8 @@ from tests.support.sentence_case import SentenceCase
 from tests.support.title_case import TitleCase
 from wingbay import labels, messages
 from wingbay.core.pins import Pin, PinKind
-from wingbay.models import Action, ItemStatus, Package, Privilege, Step
+from wingbay.models import ItemStatus, Privilege, Step
+from wingbay.packages import Action, Package
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import LOCAL_SOURCE, GridState, RowState, TypeFilter
 from wingbay.tui.screens import main, review, run, summary

@@ -9,16 +9,14 @@ from wingbay.backend.fake import FakeBrokerGateway, FakeCatalog, FakePins, FakeR
 from wingbay.core.planner import Request
 from wingbay.core.ports import BrokerState, CancelToken
 from wingbay.core.service import PackageService
-from wingbay.exceptions import CatalogError
-from wingbay.models import (
+from wingbay.models import Privilege, Route, RouteReason
+from wingbay.packages import (
     Action,
+    CatalogError,
     ElevationRequirement,
     InstallerFacts,
     Package,
     PackageDetails,
-    Privilege,
-    Route,
-    RouteReason,
 )
 
 

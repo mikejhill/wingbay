@@ -28,7 +28,8 @@ from wingbay.elevation.protocol import (
     Rejected,
 )
 from wingbay.exceptions import ProtocolError
-from wingbay.models import Action, InstallerScope, PlanItem
+from wingbay.models import PlanItem
+from wingbay.packages import Action, InstallerScope
 
 VECTORS = json.loads(
     (Path(__file__).resolve().parents[1] / "fixtures" / "protocol_vectors.json").read_text(

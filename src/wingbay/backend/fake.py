@@ -15,19 +15,18 @@ from typing import Final
 from wingbay.core.history import HistoryEntry
 from wingbay.core.pins import Pin, PinKind, PinOutcome
 from wingbay.core.ports import BrokerState, CancelToken, Progress, ProgressSink, RiskySetting
-from wingbay.exceptions import BrokerError, BrokerLostError, CatalogError, PinError
-from wingbay.models import (
+from wingbay.exceptions import BrokerError, BrokerLostError, PinError
+from wingbay.models import ItemResult, ItemStatus, PlanItem
+from wingbay.packages import (
     Action,
     CatalogEntry,
+    CatalogError,
     ElevationRequirement,
     InstallerFacts,
     InstallerScope,
     InstallerType,
-    ItemResult,
-    ItemStatus,
     Package,
     PackageDetails,
-    PlanItem,
 )
 
 PUBLISHERS: Final = (

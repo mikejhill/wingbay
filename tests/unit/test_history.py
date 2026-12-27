@@ -24,7 +24,7 @@ from wingbay.core.planner import Request
 from wingbay.core.ports import CancelToken
 from wingbay.core.service import PackageService
 from wingbay.exceptions import ConfigurationError
-from wingbay.models import Action
+from wingbay.packages import Action
 from wingbay.paths import AppPaths
 
 NOON = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)

@@ -14,7 +14,8 @@ from wingbay.backend.journal import FileJournal
 from wingbay.backend.processes import PortableProcesses
 from wingbay.core.executor import Executor, RunningCheck
 from wingbay.core.ports import CancelToken, Echo, NullJournal, Progress, ProgressSink
-from wingbay.models import Action, ItemResult, ItemStatus, Package, Plan, PlanItem
+from wingbay.models import ItemResult, ItemStatus, Plan, PlanItem
+from wingbay.packages import Action, Package
 from wingbay.relay import FailureHints, ItemRelay, RunOutcome, RunWatch
 from wingbay.shared import ExitCodes
 

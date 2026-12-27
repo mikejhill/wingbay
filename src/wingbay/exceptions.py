@@ -13,14 +13,6 @@ class PlanError(AppError):
     """The selection cannot become a valid plan."""
 
 
-class CatalogError(AppError):
-    """The WinGet catalog could not be read."""
-
-
-class BridgeError(CatalogError):
-    """The PowerShell catalog bridge failed, timed out, or broke its protocol."""
-
-
 class BrokerError(AppError):
     """The elevated broker could not be installed, launched, or trusted."""
 

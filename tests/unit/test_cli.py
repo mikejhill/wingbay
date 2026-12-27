@@ -25,7 +25,7 @@ from wingbay.config import Settings, SettingsLoader
 from wingbay.core.planner import Request
 from wingbay.core.ports import BrokerProblem, BrokerRecovery, BrokerState, RiskySetting
 from wingbay.core.service import INSTALLER_NOTICE, PackageService
-from wingbay.models import Action
+from wingbay.packages import Action
 from wingbay.paths import AppPaths
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.themes import DARK

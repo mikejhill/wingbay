@@ -26,7 +26,8 @@ from wingbay.core.ports import (
     RunJournal,
 )
 from wingbay.exceptions import BrokerError, BrokerLostError, RunDeclinedError
-from wingbay.models import Action, ItemResult, ItemStatus, Plan, PlanItem, RunSummary
+from wingbay.models import ItemResult, ItemStatus, Plan, PlanItem, RunSummary
+from wingbay.packages import Action
 from wingbay.shared import AppError, DisplayText
 
 logger = logging.getLogger(__name__)

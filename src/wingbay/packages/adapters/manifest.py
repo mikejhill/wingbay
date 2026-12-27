@@ -14,7 +14,7 @@ import subprocess
 import threading
 from typing import Final
 
-from wingbay.models import CatalogEntry, Dependency
+from wingbay.packages.core.models import CatalogEntry, Dependency
 from wingbay.shared import DisplayText, OutputDecoder
 
 logger = logging.getLogger(__name__)

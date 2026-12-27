@@ -11,8 +11,9 @@ from wingbay.backend.fake import (
     FakeRunner,
     FakeWorld,
 )
-from wingbay.exceptions import BrokerError, CatalogError
-from wingbay.models import Action, ItemStatus
+from wingbay.exceptions import BrokerError
+from wingbay.models import ItemStatus
+from wingbay.packages import Action, CatalogError
 
 
 def test_generation_is_deterministic() -> None:
