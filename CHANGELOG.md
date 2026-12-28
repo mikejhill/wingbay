@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.1](https://github.com/mikejhill/wingbay/compare/v0.19.0...v0.19.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* confirm a package is gone after uninstall ([#94](https://github.com/mikejhill/wingbay/issues/94)) ([9731c60](https://github.com/mikejhill/wingbay/commit/9731c605be5f7eb111c170ab1bf446e7706596d5))
+
 ## [0.19.0](https://github.com/mikejhill/wingbay/compare/v0.18.0...v0.19.0) (2026-12-26)
 
 
