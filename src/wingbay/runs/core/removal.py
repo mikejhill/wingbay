@@ -59,7 +59,7 @@ class RemovalCheck:
         name = DisplayText.cell(item.package.name, limit=60)
         started = self.clock()
         next_note = started
-        while installed := self.state.is_installed(item.package.id):
+        while (installed := self.state.is_installed(item.package.id)) is True:
             now = self.clock()
             if cancel.is_interrupted or now - started >= WAIT_SECONDS:
                 message = STILL_INSTALLED.format(name=name)
