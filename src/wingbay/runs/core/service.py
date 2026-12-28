@@ -56,11 +56,13 @@ from wingbay.runs.core.ports import (
     BrokerGateway,
     BrokerProblem,
     BrokerState,
+    InstalledState,
     InstallerGate,
     PackageProcesses,
     PackageRunner,
     RunJournal,
 )
+from wingbay.runs.core.removal import RemovalCheck
 from wingbay.shared import CommandLine, DisplayText
 
 # The acknowledgement name of the notice shown before the first run (UX-41).
@@ -180,6 +182,8 @@ class PackageService:
     dependency_reader: DependencyReader | None = None
     # Programs running from portable packages' folders; None checks nothing.
     processes: PackageProcesses | None = None
+    # Confirms that an uninstalled package is gone; None takes WinGet's word.
+    installed_state: InstalledState | None = None
     _installed_now: dict[str, Package] | None = field(default=None, init=False, repr=False)
     # The local time, for history entries.
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(tz=UTC).astimezone())
@@ -458,12 +462,20 @@ class PackageService:
             raise PinError(msg)
         return self.pin_store
 
+    def _executor(self, broker: BrokerGateway | None) -> Executor:
+        """An executor with this service's runner and checks, and ``broker`` if any."""
+        return Executor(
+            self.runner,
+            broker,
+            gate=self.installer_gate,
+            processes=self.processes,
+            removal=RemovalCheck(self.installed_state),
+        )
+
     def run(self, plan: Plan, progress: ProgressSink, cancel: CancelToken) -> RunSummary:
         """Run ``plan`` and return its summary, keeping logs when a journal is set."""
         journal = self.journal() if self.journal is not None else None
-        executor = Executor(
-            self.runner, self.broker, gate=self.installer_gate, processes=self.processes
-        )
+        executor = self._executor(self.broker)
         return executor.run(plan, progress, cancel, journal)
 
     def run_queue(  # noqa: PLR0913 - the run's callbacks
@@ -493,7 +505,7 @@ class PackageService:
         """
         problem = proposal.broker_problem
         broker = self.broker if problem is None else None
-        executor = Executor(self.runner, broker, gate=self.installer_gate, processes=self.processes)
+        executor = self._executor(broker)
         opened = executor.open_broker(proposal.plan, fallback)
         if problem is not None and proposal.plan.admin_items:
             opened = OpenedBroker(warning=BROKER_NOT_USED.format(reason=problem.reason))

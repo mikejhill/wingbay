@@ -1,5 +1,6 @@
 """Runs: propose a plan, run it step by step, and report what happened."""
 
+from wingbay.runs.adapters.installed import WingetInstalled
 from wingbay.runs.adapters.journal import FileJournal
 from wingbay.runs.adapters.msi import WindowsInstallerGate
 from wingbay.runs.adapters.process_tree import ProcessTree
@@ -52,6 +53,7 @@ __all__ = [
     "RunOutcome",
     "RunSummary",
     "WindowsInstallerGate",
+    "WingetInstalled",
     "WingetLogs",
     "WingetRunner",
 ]

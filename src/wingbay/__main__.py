@@ -39,6 +39,7 @@ from wingbay.runs import (
     PackageService,
     PortableProcesses,
     WindowsInstallerGate,
+    WingetInstalled,
     WingetRunner,
 )
 from wingbay.self_upgrade import Install, InstallKind, SelfUpgrade
@@ -133,6 +134,7 @@ class Backends:
             installer_gate=WindowsInstallerGate(),
             dependency_reader=WingetShow(),
             processes=PortableProcesses(),
+            installed_state=WingetInstalled(),
         )
         admin = BrokerAdmin(installation.state, installation.install, installation.uninstall)
 

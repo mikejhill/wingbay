@@ -20,7 +20,7 @@ Wingbay is a Python app divided by feature, with two interfaces (CLI and TUI) an
 | `planning` | Queue changes, apply the bulk-selection rules, add missing dependencies, route each item to user or admin, and freeze an ordered `Plan`. `WingetCommand` builds the plain command for an item. No adapters. |
 | `history` | One entry per step Wingbay ran, and the file that keeps them. |
 | `risks` | WinGet settings that weaken its checks (`WingetSettingsProbe`), and the file of the ones the user accepted. |
-| `runs` | Propose a plan and run it: `PackageService` is the one API for both interfaces, `Executor` runs the items. It declares the ports a run needs, the broker's included. Adapters: `winget.exe` and its output relay, the run journal, Windows Installer, and running processes. |
+| `runs` | Propose a plan and run it: `PackageService` is the one API for both interfaces, `Executor` runs the items. It declares the ports a run needs, the broker's included. Adapters: `winget.exe` and its output relay, the run journal, the check that an uninstalled package is gone, Windows Installer, and running processes. |
 | `broker` | The elevated broker: plan rules and message parsing (`core/protocol.py`, pure), and the launcher, the installation, and the Win32 calls. Implements the broker ports of `runs`. |
 | `settings` | The settings file and the folders Wingbay uses. |
 | `self_upgrade` | Check and upgrade Wingbay's own install. |
