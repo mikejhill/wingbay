@@ -172,6 +172,13 @@ class InstallerGate(Protocol):
         """What keeps it busy, in a few words, or None when it is free."""
 
 
+class InstalledState(Protocol):
+    """Whether one package is installed right now, read afresh on every call."""
+
+    def is_installed(self, package_id: str) -> bool | None:
+        """Whether ``package_id`` is installed, or None when that cannot be read."""
+
+
 class PackageProcesses(Protocol):
     """Programs running from a package's own WinGet folder, as portable packages have."""
 

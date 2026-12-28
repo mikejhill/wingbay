@@ -32,6 +32,7 @@ from wingbay.runs.core.ports import (
     PackageRunner,
     RunJournal,
 )
+from wingbay.runs.core.removal import RemovalCheck
 from wingbay.shared import AppError, DisplayText
 
 logger = logging.getLogger(__name__)
@@ -142,7 +143,7 @@ class Executor:
     installer shows its own prompt.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - each is one injectable part of the run
         self,
         runner: PackageRunner,
         broker: BrokerGateway | None = None,
@@ -150,7 +151,9 @@ class Executor:
         gate: InstallerGate | None = None,
         sleep: Callable[[float], None] = time.sleep,
         processes: PackageProcesses | None = None,
+        removal: RemovalCheck | None = None,
     ) -> None:
+        self._removal = removal or RemovalCheck()
         self._running = RunningCheck(processes)
         self._runner = runner
         self._broker = broker
@@ -213,6 +216,7 @@ class Executor:
                 result = self._run_item(item, state, summary=summary, report=report, log=log,
                                         cancel=cancel, lost=lost)  # fmt: skip
                 state.waiting.discard(item.seq)
+                result = self._removal.confirm(item, result, report, cancel)
                 self._finish(summary, report, log, item, result)
         finally:
             for opened_session in state.sessions:
