@@ -68,5 +68,5 @@ See [docs/testing.md](docs/testing.md) for what each test layer covers.
 
 - Commit messages and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, `ci:`, `style:`. Release Please builds the changelog and the next version from them; see [docs/releasing.md](docs/releasing.md).
 - `main` accepts changes only through pull requests, merged with squash merge, so the pull request title becomes the commit on `main`.
-- Required checks (`CI passed`, `PR title`, and `mutation-floor`) must pass before merge. Do not bypass the [rulesets](.github/rulesets/README.md).
+- Required checks (`CI passed`, `security / pass`, `PR title`, and `mutation-floor`) must pass before merge. Do not bypass the [rulesets](.github/rulesets/README.md).
 - Report security issues privately; see [SECURITY.md](SECURITY.md).
