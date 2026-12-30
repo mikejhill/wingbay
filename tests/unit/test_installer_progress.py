@@ -90,6 +90,39 @@ def test_a_step_under_fifteen_seconds_leaves_no_line(
     assert tail.read() == []
 
 
+@pytest.mark.parametrize(
+    ("removal_ends", "lines"),
+    [
+        (379.0, []),
+        (400.0, ["Installer step took 6m40s: removing the old version (RemoveExistingProducts)"]),
+    ],
+)
+def test_a_step_leaves_no_line_when_one_inside_it_explains_its_time(
+    log: Log, tail: InstallerTail, clock: Clock, removal_ends: float, lines: list[str]
+) -> None:
+    log.add(REMOVAL, WHOLE, SCAN)
+    tail.read()
+    clock.now = 376.0
+    log.add(SCANNED, "Action ended 10:06:18: INSTALL. Return value 1.")
+    inner = tail.read()
+    clock.now = removal_ends
+    log.add("Action ended 10:06:20: RemoveExistingProducts. Return value 1.")
+
+    assert len(inner) == 1
+    assert tail.read() == lines
+
+
+def test_a_long_step_of_the_package_is_named_once(
+    log: Log, tail: InstallerTail, clock: Clock
+) -> None:
+    log.add("Action start 10:00:01: ContosoSetup.")
+    tail.read()
+    clock.now = 20.0
+    log.add("Action ended 10:00:21: ContosoSetup. Return value 1.")
+
+    assert tail.read() == ["Installer step took 20s: running a step of its own (ContosoSetup)"]
+
+
 def test_steps_inside_the_old_versions_removal_say_so(log: Log, tail: InstallerTail) -> None:
     log.add(WHOLE, REMOVAL, WHOLE, SCAN)
     tail.read()
@@ -105,7 +138,7 @@ def test_an_action_of_the_package_goes_by_its_name(log: Log, tail: InstallerTail
     log.add("Action start 10:00:01: ContosoSetup.")
     tail.read()
 
-    assert tail.words == "running its own step ContosoSetup"
+    assert tail.words == "running a step of its own (ContosoSetup)"
 
 
 def test_an_ending_closes_actions_left_open_inside_it(log: Log, tail: InstallerTail) -> None:
@@ -149,11 +182,12 @@ def test_a_log_without_actions_tells_when_it_last_changed(tmp_path: Path, clock:
     tail = InstallerTail(lambda: str(log.path), clock)
     log.add("2026-01-01 10:00:00.000   Dest filename: C:\\fake\\contoso.exe")
     tail.read()
-    clock.now = 4.0
-    tail.read()
 
     assert tail.words is None
-    assert tail.status() == "its log last changed 4s ago"
+    clock.now = 4.9
+    assert tail.status() == "its log is still growing"
+    clock.now = 5.0
+    assert tail.status() == "its log last changed 5s ago"
 
 
 def test_without_a_log_there_is_nothing_to_say(tmp_path: Path) -> None:

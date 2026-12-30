@@ -22,6 +22,8 @@ from wingbay.shared import DisplayText, Duration
 READ_BYTES: Final = 1024 * 1024
 # A step that took at least this long is worth a line of its own when it ends.
 LONG_STEP_SECONDS: Final = 15.0
+# A log that changed this recently is still growing.
+RECENT_SECONDS: Final = 5.0
 UTF16_BOMS: Final = (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
 ACTION_STARTED: Final = re.compile(r"^Action start \d{1,2}:\d{2}:\d{2}: (?P<name>.+?)\.\s*$")
 ACTION_ENDED: Final = re.compile(r"^Action ended \d{1,2}:\d{2}:\d{2}: (?P<name>.+?)\. Return value")
@@ -34,39 +36,79 @@ REMOVE_OLD: Final = "RemoveExistingProducts"
 # Windows Installer's standard actions, in plain words. Any other action is the package's own.
 STEPS: Final[Mapping[str, str]] = {
     "AppSearch": "looking for earlier versions",
+    "BindImage": "copying files",
+    "CCPSearch": "checking that it can run here",
     "CostFinalize": "working out the disk space it needs",
     "CostInitialize": "working out the disk space it needs",
+    "CreateFolders": "creating folders",
     "CreateShortcuts": "creating shortcuts",
     "DeleteServices": "removing services",
+    "DuplicateFiles": "copying files",
     "FileCost": "working out the disk space it needs",
     "FindRelatedProducts": "looking for earlier versions",
     "InstallExecute": "applying the changes",
+    "InstallExecuteAgain": "applying the changes",
     "InstallFiles": "copying files",
     "InstallFinalize": "applying the changes",
     "InstallInitialize": "preparing the changes",
     "InstallServices": "installing services",
     "InstallValidate": "checking which files are in use",
+    "LaunchConditions": "checking that it can run here",
+    "MigrateFeatureStates": "looking for earlier versions",
+    "MoveFiles": "copying files",
     "MsiPublishAssemblies": "registering components",
+    "MsiUnpublishAssemblies": "registering components",
+    "PatchFiles": "copying files",
+    "ProcessComponents": "preparing the changes",
+    "PublishComponents": "registering the program",
     "PublishFeatures": "registering the program",
     "PublishProduct": "registering the program",
+    "RMCCPSearch": "checking that it can run here",
+    "RegisterClassInfo": "registering components",
+    "RegisterComPlus": "registering components",
+    "RegisterExtensionInfo": "registering components",
+    "RegisterFonts": "registering components",
+    "RegisterMIMEInfo": "registering components",
     "RegisterProduct": "registering the program",
+    "RegisterProgIdInfo": "registering components",
+    "RegisterTypeLibraries": "registering components",
+    "RegisterUser": "registering the program",
+    "RemoveDuplicateFiles": "removing files",
+    "RemoveEnvironmentStrings": "updating environment variables",
     REMOVE_OLD: "removing the old version",
     "RemoveFiles": "removing files",
+    "RemoveFolders": "removing files",
+    "RemoveIniValues": "updating the registry",
     "RemoveRegistryValues": "updating the registry",
     "RemoveShortcuts": "removing shortcuts",
     "SelfRegModules": "registering components",
+    "SelfUnregModules": "registering components",
     "StartServices": "starting services",
     "StopServices": "stopping services",
+    "UnpublishComponents": "registering the program",
+    "UnpublishFeatures": "registering the program",
+    "UnregisterClassInfo": "registering components",
+    "UnregisterComPlus": "registering components",
+    "UnregisterExtensionInfo": "registering components",
+    "UnregisterFonts": "registering components",
+    "UnregisterMIMEInfo": "registering components",
+    "UnregisterProgIdInfo": "registering components",
+    "UnregisterTypeLibraries": "registering components",
+    "ValidateProductID": "checking that it can run here",
+    "WriteEnvironmentStrings": "updating environment variables",
+    "WriteIniValues": "updating the registry",
     "WriteRegistryValues": "updating the registry",
 }
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class OpenAction:
     """A Windows Installer action that has started and not ended."""
 
     name: str
     since: float
+    # How much of its time lines about steps inside it already told.
+    told: float = 0.0
 
 
 @dataclass(slots=True)
@@ -114,17 +156,29 @@ class MsiActions:
     @staticmethod
     def describe(name: str) -> str:
         """An action in plain words; a package's own action goes by its name."""
-        return STEPS.get(name, f"running its own step {name}")
+        return STEPS.get(name, f"running a step of its own ({name})")
+
+    @classmethod
+    def _took(cls, name: str, seconds: float) -> str:
+        """The line a long step leaves, with its name in the log."""
+        words = cls.describe(name)
+        text = f"Installer step took {Duration.text(seconds)}: {words}"
+        return f"{text} ({name})" if name in STEPS else text
 
     def _ended(self, name: str) -> str | None:
-        """Close ``name`` and anything left open inside it; say so when it took long."""
+        """Close ``name`` and anything open inside it; say so when it took long.
+
+        A step whose time a step inside it explains leaves no line of its own.
+        """
         for index in range(len(self._open) - 1, -1, -1):
             if self._open[index].name == name:
-                took = self.clock() - self._open[index].since
+                action = self._open[index]
                 del self._open[index:]
-                if name == WHOLE or took < LONG_STEP_SECONDS:
-                    return None
-                return f"Installer step took {Duration.text(took)}: {self.describe(name)} ({name})"
+                took = self.clock() - action.since
+                tell = name != WHOLE and took - action.told >= LONG_STEP_SECONDS
+                if self._open:
+                    self._open[-1].told += took if tell else action.told
+                return self._took(name, took) if tell else None
         return None
 
 
@@ -167,6 +221,8 @@ class InstallerTail:
             return f"{words} for {Duration.text(now - action.since)}"
         if self._offset == 0:
             return None
+        if now - self._changed < RECENT_SECONDS:
+            return "its log is still growing"
         return f"its log last changed {Duration.text(now - self._changed)} ago"
 
     def _new_bytes(self) -> bytes:

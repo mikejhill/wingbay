@@ -79,10 +79,12 @@ LOG_KEYWORDS: Final = re.compile(
     r"archive|portable|elevat|arp |shortcut|symlink|dependenc",
     re.IGNORECASE,
 )
-# Routine log lines that repeat what the console lines already say.
+# Routine log lines: WinGet's own source refresh, and what the console lines already say.
 LOG_ROUTINE: Final = re.compile(
     r"Reading MSI UpgradeCodes|\bmotw\b|renamed downloaded installer|Opening database|"
-    r"Installer hash verified|Download completed|changes to ARP|Removing installer",
+    r"Installer hash verified|Download completed|changes to ARP|Removing installer|"
+    r"trust validation of|trust info validation|Downloading to path|downloading from url|"
+    r"Download hash:|temp download path|download headers:",
     re.IGNORECASE,
 )
 # The component that wrote a log line, such as ``[CLI ]``.
