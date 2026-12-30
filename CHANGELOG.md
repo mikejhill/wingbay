@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/mikejhill/wingbay/compare/v0.19.1...v0.20.0) (2026-12-30)
+
+
+### Features
+
+* say what an installer is doing while it runs ([#98](https://github.com/mikejhill/wingbay/issues/98)) ([cc9c580](https://github.com/mikejhill/wingbay/commit/cc9c580bf67b0ca86203faac325d5435df259ec6))
+
 ## [0.19.1](https://github.com/mikejhill/wingbay/compare/v0.19.0...v0.19.1) (2026-12-28)
 
 
