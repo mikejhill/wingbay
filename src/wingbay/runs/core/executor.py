@@ -425,7 +425,7 @@ class Executor:
                     log.line(event.seq, event.output, run=event.echo is Echo.ALL)
                 if event.echo is Echo.ITEM:
                     return
-            elif event.detail and not event.status.is_final:
+            elif event.detail and not event.status.is_final and event.echo is not Echo.SCREEN:
                 log.line(event.seq, f"{event.status}: {event.detail}")
             progress(event)
 

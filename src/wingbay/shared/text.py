@@ -31,3 +31,20 @@ class DisplayText:
         if text is None:
             return ""
         return cls.clean(WHITESPACE_RUNS.sub(" ", text).strip(), limit=limit)
+
+
+class Duration:
+    """Write lengths of time the short way."""
+
+    MINUTE: Final = 60
+    HOUR: Final = 3600
+
+    @classmethod
+    def text(cls, seconds: float) -> str:
+        """``42s`` or ``2m10s`` or ``1h03m``."""
+        whole = int(seconds)
+        if whole < cls.MINUTE:
+            return f"{whole}s"
+        if whole < cls.HOUR:
+            return f"{whole // cls.MINUTE}m{whole % cls.MINUTE:02d}s"
+        return f"{whole // cls.HOUR}h{whole % cls.HOUR // cls.MINUTE:02d}m"

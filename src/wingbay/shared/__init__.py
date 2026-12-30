@@ -5,6 +5,14 @@ from wingbay.shared.console import OutputDecoder
 from wingbay.shared.errors import AppError
 from wingbay.shared.exit_codes import ExitCodes
 from wingbay.shared.files import AtomicFile
-from wingbay.shared.text import DisplayText
+from wingbay.shared.text import DisplayText, Duration
 
-__all__ = ["AppError", "AtomicFile", "CommandLine", "DisplayText", "ExitCodes", "OutputDecoder"]
+__all__ = [
+    "AppError",
+    "AtomicFile",
+    "CommandLine",
+    "DisplayText",
+    "Duration",
+    "ExitCodes",
+    "OutputDecoder",
+]

@@ -24,7 +24,7 @@ from wingbay.runs import (
     WingetRunner,
 )
 from wingbay.runs.adapters.relay import ConsoleLines, LogTail, RunWatch
-from wingbay.shared import CommandLine, OutputDecoder
+from wingbay.shared import CommandLine, Duration, OutputDecoder
 
 
 class Clock:
@@ -88,8 +88,19 @@ def test_output_decoder_falls_back_when_bytes_are_not_utf8() -> None:
             "WinGet log: Installer args: /quiet",
         ),
         (
-            "2026-01-01 00:00:00.000 [CORE] Downloading to path: C:\\Temp\\a.exe",
-            "WinGet log: Downloading to path: C:\\Temp\\a.exe",
+            "2026-01-01 00:00:00.000 [CORE] Installer exit code: 0",
+            "WinGet log: Installer exit code: 0",
+        ),
+        ("2026-01-01 00:00:00.000 [CORE] Downloading to path: C:\\Temp\\a.exe", None),
+        ("2026-01-01 00:00:00.000 [CORE] WinINet downloading from url: https://x.invalid/a", None),
+        ("2026-01-01 00:00:00.000 [CORE] Download hash: c478cf8e", None),
+        ("2026-01-01 00:00:00.000 [CLI ] Generated temp download path: C:\\Temp\\a", None),
+        ("2026-01-01 00:00:00.000 [CORE] Installer download headers:", None),
+        ("2026-01-01 00:00:00.000 [CORE] Started trust validation of msix at: C:\\a.msix", None),
+        ("2026-01-01 00:00:00.000 [CORE] Result for trust info validation of the msix: 0", None),
+        (
+            "2026-01-01 00:00:00.000 <E> [CORE] Download hash: mismatch",
+            "WinGet error: Download hash: mismatch",
         ),
         ("2026-01-01 00:00:00.000 [CORE] Default proxy is not set", None),
         ("2026-01-01 00:00:00.000 <I> [CORE] Package: Microsoft.DesktopAppInstaller v1", None),
@@ -121,8 +132,8 @@ def test_log_tail_reads_only_new_complete_lines(tmp_path: Path) -> None:
     ("seconds", "text"),
     [(0, "0s"), (42.9, "42s"), (130, "2m10s"), (3780, "1h03m")],
 )
-def test_run_watch_formats_durations(seconds: float, text: str) -> None:
-    assert RunWatch.format(seconds) == text
+def test_durations_are_written_the_short_way(seconds: float, text: str) -> None:
+    assert Duration.text(seconds) == text
 
 
 def test_run_watch_reports_how_long_each_phase_took() -> None:
@@ -303,6 +314,18 @@ def test_logs_find_the_item_log_by_its_command_line(tmp_path: Path) -> None:
 
     assert logs.find(WingetLogs.marker(upgrade), since=0.0) == wanted
     assert logs.find(WingetLogs.marker_for("uninstall", "Contoso.Widget"), since=0.0) is None
+
+
+def test_logs_find_an_elevated_run_in_the_temporary_folder(tmp_path: Path) -> None:
+    diag, elevated = tmp_path / "diag", tmp_path / "elevated"
+    diag.mkdir()
+    elevated.mkdir()
+    write_log(diag, "WinGet-1.log", "list")
+    wanted = write_log(elevated, "WinGet-2.log", "upgrade --exact --id Contoso.Widget")
+
+    found = WingetLogs(diag, elevated).find(WingetLogs.marker_for("upgrade", "Contoso.Widget"), 0.0)
+
+    assert found == wanted
 
 
 def test_logs_ignore_files_older_than_the_item(tmp_path: Path) -> None:

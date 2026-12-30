@@ -19,6 +19,7 @@ from dataclasses import replace
 from typing import IO, Final
 
 from wingbay.planning import PlanItem, WingetCommand
+from wingbay.runs.adapters.installer_progress import InstallerTail
 from wingbay.runs.adapters.process_tree import ProcessTree
 from wingbay.runs.adapters.relay import (
     HEARTBEAT_SECONDS,
@@ -108,6 +109,7 @@ class WingetRunner:
             item.seq,
             progress,
             tail=DiagnosticTail(self._logs, WingetLogs.marker(item), since),
+            installer=InstallerTail(lambda: installer_log, self._clock),
             heartbeat=self._heartbeat,
             clock=self._clock,
             processes=lambda: self._processes(process.pid),

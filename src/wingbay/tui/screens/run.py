@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import queue
+import time
 from collections.abc import Callable
 from datetime import datetime
 from typing import ClassVar, Final, cast, override
@@ -25,7 +26,7 @@ from wingbay.runs import (
     RunDeclinedError,
     RunSummary,
 )
-from wingbay.shared import AppError, DisplayText
+from wingbay.shared import AppError, DisplayText, Duration
 from wingbay.tui.host import AppHost
 from wingbay.tui.screens.broker import BrokerDialog, BrokerLostDialog
 from wingbay.tui.steps import ReviewRow
@@ -35,6 +36,9 @@ COLUMNS: Final = (("#", "seq"), ("Action", "action"), ("Package", "package"),
                   ("Route", "route"), ("Status", "status"), ("Detail", "detail"))  # fmt: skip
 # How often a waiting question checks whether the run was interrupted.
 ANSWER_SECONDS: Final = 0.2
+# How often a running step's time is redrawn, and how long it runs before it shows one.
+TICK_SECONDS: Final = 1.0
+SHOW_TIME_AFTER: Final = 5.0
 # Title Case status values with a mark, so success and failure never rely on color.
 MARKS: Final = {ItemStatus.SUCCEEDED: " ✓", ItemStatus.FAILED: " ✗"}
 STATUS_TEXT: Final = {
@@ -64,6 +68,8 @@ class RunScreen(Screen[RunSummary | None]):
         self._started: set[int] = set()
         self._items = {item.seq: item for item in proposal.plan.items}
         self._transcript: list[str] = []
+        # The running item's row, what it is doing, and since when.
+        self._doing: tuple[str, str, float] | None = None
 
     @property
     def wingbay(self) -> AppHost:
@@ -115,6 +121,7 @@ class RunScreen(Screen[RunSummary | None]):
             expect = labels.counted(prompts, "UAC prompt")
             heading += "  ·  " + messages.RUN_PROMPTS.format(prompts=expect)
         self._status(heading)
+        self.set_interval(TICK_SECONDS, self._tick)
         self.run_worker(self._run, thread=True, exclusive=True, group="run")
 
     # Actions
@@ -240,23 +247,33 @@ class RunScreen(Screen[RunSummary | None]):
         table.update_cell(key, "status", STATUS_TEXT[progress.status])
         detail = DisplayText.cell(progress.detail, limit=80)
         table.update_cell(key, "detail", detail)
+        running = progress.status is ItemStatus.RUNNING and detail
+        self._doing = (key, detail, time.monotonic()) if running else None
         item = self._items.get(progress.seq)
         if progress.status is ItemStatus.RUNNING and progress.seq not in self._started:
             self._started.add(progress.seq)
+            table.move_cursor(row=table.get_row_index(key))
             if item is not None:
                 self._log(f"[{progress.seq}] $ {WingetCommand.text(item)}")
         if progress.status.is_final:
             text = labels.ITEM_STATUS[progress.status.value]
             self._log(f"[{progress.seq}] {text}{': ' + detail if detail else ''}")
-        if progress.status is ItemStatus.RUNNING:
-            table.move_cursor(row=table.get_row_index(key))
-        if progress.status.is_final:
             self._finished += 1
             self.query_one("#run-progress", ProgressBar).advance(1)
             if not self.cancel.is_cancelled:
                 self._status(
                     messages.RUN_FINISHED.format(done=self._finished, total=self.proposal.steps)
                 )
+
+    def _tick(self) -> None:
+        """Show how long the running item has been at what it is doing."""
+        if self._doing is None:
+            return
+        key, detail, since = self._doing
+        elapsed = time.monotonic() - since
+        if elapsed >= SHOW_TIME_AFTER:
+            text = f"{detail} · {Duration.text(elapsed)}"
+            self.query_one("#run-items", DataTable).update_cell(key, "detail", text)
 
     @staticmethod
     def pin_key(step: Step, package_id: str) -> str:
