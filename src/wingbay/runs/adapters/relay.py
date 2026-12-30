@@ -4,11 +4,13 @@ Both routes use this: the user route reads ``winget.exe`` directly and the
 admin route receives the same bytes from the broker over its pipe. Output is
 relayed as it arrives: winget's console lines, the highlights of the
 diagnostic log WinGet writes for the operation, phase timings, and a
-heartbeat naming the installer processes while a phase is silent.
+heartbeat while a phase is silent, which names the installer's current step
+or, without one, the processes WinGet is waiting for.
 """
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import os
 import re
@@ -21,8 +23,9 @@ from pathlib import Path
 from typing import Final
 
 from wingbay.planning import PlanItem
+from wingbay.runs.adapters.installer_progress import InstallerTail
 from wingbay.runs.core.models import Echo, ItemResult, ItemStatus, Progress, ProgressSink
-from wingbay.shared import DisplayText, ExitCodes, OutputDecoder
+from wingbay.shared import DisplayText, Duration, ExitCodes, OutputDecoder
 
 HEARTBEAT_SECONDS: Final = 15.0
 TICK_SECONDS: Final = 1.0
@@ -43,7 +46,7 @@ NOISE: Final = re.compile(
     re.IGNORECASE,
 )
 # The heartbeat shows on screen every interval but reaches the logs at these
-# growing gaps, and whenever the processes it names change.
+# growing gaps, and whenever the processes or the installer step it names change.
 LOGGED_HEARTBEATS: Final = (15.0, 30.0, 60.0, 120.0, 300.0)
 STARTING: Final = "Starting"
 INSTALLING: Final = "Installer running"
@@ -198,6 +201,7 @@ class RunWatch:
     logged_at: float = 0.0
     logged_count: int = 0
     logged_names: tuple[str, ...] = ()
+    logged_step: str | None = None
 
     def begin(self) -> None:
         """Start the clocks."""
@@ -210,7 +214,7 @@ class RunWatch:
         for pattern, phase in PHASES:
             if pattern.search(line) and phase != self.phase:
                 name = TOOK.get(self.phase)
-                took = self.format(now - self.phase_started)
+                took = Duration.text(now - self.phase_started)
                 self.phase, self.phase_started = phase, now
                 self.logged_at, self.logged_count = now, 0
                 return [] if name is None else [f"{name} took {took}"]
@@ -224,26 +228,37 @@ class RunWatch:
         """A line saying what is still going on."""
         return self.beat(processes)[0]
 
-    def beat(self, processes: Sequence[tuple[str, int]]) -> tuple[str, bool]:
+    def beat(
+        self,
+        processes: Sequence[tuple[str, int]],
+        *,
+        step: str | None = None,
+        status: str | None = None,
+    ) -> tuple[str, bool]:
         """A heartbeat line, and whether the logs keep it.
 
-        The logs keep one at growing gaps (``LOGGED_HEARTBEATS``) and whenever the
-        named processes change; the screen shows every one.
+        ``status`` is what the installer's log says of its progress, and ``step``
+        the current step in it. The logs keep a line at growing gaps
+        (``LOGGED_HEARTBEATS``) and whenever the named processes or the step
+        change; the screen shows every one.
         """
         now = self.clock()
         names = tuple(
             sorted({n.casefold() for n, _ in processes if n.casefold() not in HOST_PROCESSES})
         )
         gap = LOGGED_HEARTBEATS[min(self.logged_count, len(LOGGED_HEARTBEATS) - 1)]
-        logged = names != self.logged_names or now - self.logged_at >= gap
+        changed = names != self.logged_names or step != self.logged_step
+        logged = changed or now - self.logged_at >= gap
         if logged:
-            self.logged_at, self.logged_names = now, names
+            self.logged_at, self.logged_names, self.logged_step = now, names, step
             self.logged_count += 1
-        return self._beat_text(now, processes), logged
+        # A known step says more than the process WinGet waits for.
+        text = self._beat_text(now, () if step is not None else processes)
+        return text + (f": {status}" if status is not None else ""), logged
 
     def _beat_text(self, now: float, processes: Sequence[tuple[str, int]]) -> str:
         self.last_output = now
-        step, total = self.format(now - self.phase_started), self.format(now - self.started)
+        step, total = Duration.text(now - self.phase_started), Duration.text(now - self.started)
         text = f"{STILL.get(self.phase, 'Still working')} after {step}"
         if step != total:
             text += f" ({total} in total)"
@@ -255,17 +270,7 @@ class RunWatch:
 
     def total(self) -> str:
         """The elapsed time since the start."""
-        return self.format(self.clock() - self.started)
-
-    @staticmethod
-    def format(seconds: float) -> str:
-        """``42s`` or ``2m10s`` or ``1h03m``."""
-        whole = int(seconds)
-        if whole < 60:  # noqa: PLR2004 - one minute
-            return f"{whole}s"
-        if whole < 3600:  # noqa: PLR2004 - one hour
-            return f"{whole // 60}m{whole % 60:02d}s"
-        return f"{whole // 3600}h{whole % 3600 // 60:02d}m"
+        return Duration.text(self.clock() - self.started)
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,15 +281,21 @@ class WingetLogs:
     installers that take a log path) and always writes
     ``WinGet-<time>.log`` to its DiagOutputDir. The log names its command
     line in the header, which identifies the item's log among the others.
+    An elevated winget.exe writes it to ``elevated`` instead, in the
+    temporary folder.
     """
 
     folder: Path
+    elevated: Path | None = None
 
     @classmethod
     def default(cls) -> WingetLogs:
         """The DiagOutputDir of the packaged WinGet for the current user."""
         local = os.environ.get("LOCALAPPDATA", "")
-        return cls(Path(local) / "Packages" / WINGET_PACKAGE / "LocalState" / "DiagOutputDir")
+        return cls(
+            Path(local) / "Packages" / WINGET_PACKAGE / "LocalState" / "DiagOutputDir",
+            elevated=InstallerLog.folder(),
+        )
 
     @staticmethod
     def marker(item: PlanItem) -> re.Pattern[str]:
@@ -299,14 +310,16 @@ class WingetLogs:
 
     def find(self, marker: re.Pattern[str], since: float) -> Path | None:
         """Return the newest log written since ``since`` whose command line matches."""
-        try:
-            candidates = [
-                (stat.st_mtime, path)
-                for path in self.folder.glob(LOG_GLOB)
-                if (stat := path.stat()).st_mtime >= since - LOG_CLOCK_SLACK
-            ]
-        except OSError:
-            return None
+        candidates: list[tuple[float, Path]] = []
+        for folder in (self.folder, self.elevated):
+            if folder is None:
+                continue
+            with contextlib.suppress(OSError):
+                candidates += [
+                    (stat.st_mtime, path)
+                    for path in folder.glob(LOG_GLOB)
+                    if (stat := path.stat()).st_mtime >= since - LOG_CLOCK_SLACK
+                ]
         for _, path in sorted(candidates, reverse=True):
             try:
                 with path.open("rb") as handle:
@@ -352,6 +365,7 @@ class ItemRelay:
         progress: ProgressSink,
         *,
         tail: DiagnosticTail | None = None,
+        installer: InstallerTail | None = None,
         heartbeat: float = HEARTBEAT_SECONDS,
         clock: Callable[[], float] = time.monotonic,
         processes: Callable[[], list[tuple[str, int]]] = list,
@@ -359,6 +373,8 @@ class ItemRelay:
         self._seq = seq
         self._progress = progress
         self._tail = tail
+        self._installer = installer
+        self._detail = ""
         self._heartbeat = heartbeat
         self._processes = processes
         self._console = ConsoleLines(clock=clock)
@@ -399,14 +415,21 @@ class ItemRelay:
 
     def feed(self, chunk: bytes) -> None:
         """Relay the console lines ``chunk`` completes, with phase changes."""
+        self._follow()
         self._lines(self._console.feed(chunk))
 
     def poll(self) -> None:
         """Relay new log highlights, and a heartbeat after a long silence."""
         for line in self._tail.read() if self._tail is not None else []:
             self.emit(line)
+        self._follow()
         if self._watch.silent_for() >= self._heartbeat:
-            line, logged = self._watch.beat(self._processes())
+            follows = self._watch.phase == INSTALLING and self._installer is not None
+            line, logged = self._watch.beat(
+                self._processes(),
+                step=self._installer.words if follows else None,
+                status=self._installer.status() if follows else None,
+            )
             self.emit(line, Echo.ALL if logged else Echo.SCREEN)
 
     def finish(self) -> list[str]:
@@ -417,13 +440,27 @@ class ItemRelay:
         self.emit(f"WinGet finished in {self._watch.total()}")
         return list(self._recent)
 
+    def _follow(self) -> None:
+        """While the installer runs, relay what its log says and show its current step."""
+        if self._installer is None or self._watch.phase != INSTALLING:
+            return
+        for line in self._installer.read():
+            self.emit(line)
+        words = self._installer.words
+        detail = f"Installer {words}" if words is not None else INSTALLING
+        if detail != self._detail:
+            self._detail = detail
+            # The heartbeat and the slow steps reach the logs; every step would flood them.
+            self._progress(Progress(self._seq, ItemStatus.RUNNING, detail, echo=Echo.SCREEN))
+
     def _lines(self, lines: Sequence[str]) -> None:
         for line in lines:
             before = self._watch.phase
             for note in self._watch.saw(line):
                 self.emit(note)
             if self._watch.phase != before:
-                self._progress(Progress(self._seq, ItemStatus.RUNNING, self._watch.phase))
+                self._detail = self._watch.phase
+                self._progress(Progress(self._seq, ItemStatus.RUNNING, self._detail))
             self.emit(line)
 
 
@@ -441,13 +478,18 @@ class InstallerLog:
     )
 
     @staticmethod
+    def folder() -> Path:
+        """Where WinGet has installers log by default, and logs itself when elevated."""
+        return Path(tempfile.gettempdir()) / "WinGet" / "defaultState"
+
+    @staticmethod
     def find(package_id: str, since: float, folder: Path | None = None) -> str | None:
         """The installer log WinGet wrote for ``package_id`` since ``since``, newest first.
 
         Without a log path of its own, WinGet has the installer write to
         ``WinGet/defaultState/<id>.<version>-<time>.log`` in the temporary folder.
         """
-        root = folder or Path(tempfile.gettempdir()) / "WinGet" / "defaultState"
+        root = folder or InstallerLog.folder()
         try:
             logs = [
                 (entry.stat().st_mtime, entry)

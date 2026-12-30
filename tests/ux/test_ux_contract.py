@@ -63,6 +63,7 @@ from wingbay.runs import (
     ItemResult,
     ItemStatus,
     PackageService,
+    Progress,
     ProgressSink,
     RunSummary,
 )
@@ -71,6 +72,7 @@ from wingbay.shared import AppError, DisplayText
 from wingbay.tui.app import WingbayApp
 from wingbay.tui.model import GridState, TypeFilter
 from wingbay.tui.preferences import Preferences
+from wingbay.tui.screens import run as run_screen
 from wingbay.tui.screens.broker import BrokerDialog, BrokerLostDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.details import DetailsDialog
@@ -1606,6 +1608,34 @@ async def test_ux_21_run_columns_fit_status_and_detail(width: int) -> None:
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         summary = rig.app.screen.query_one("#summary-items", FitTable)
         assert_columns_fit(summary, ["package", "action", "result"])
+
+
+async def test_ux_43_a_long_step_says_what_it_is_doing_and_for_how_long(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(run_screen, "SHOW_TIME_AFTER", 0.0)
+    monkeypatch.setattr(run_screen, "TICK_SECONDS", 0.02)
+    world = FakeWorld.generate(40)
+    runner = GatedRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner)
+
+    async with rig.app.run_test(size=(120, 36)) as pilot:
+        await open_review(pilot, "a", "u")
+        await pilot.press("enter")
+        await wait_for(pilot, runner.started.is_set, then_settle=False)
+        screen = rig.app.screen
+        assert isinstance(screen, RunScreen)
+        seq = screen.proposal.plan.items[0].seq
+        words = "Installer checking which files are in use"
+        screen._progress(Progress(seq, ItemStatus.RUNNING, words))
+        table = screen.query_one("#run-items", FitTable)
+        await wait_for(
+            pilot,
+            lambda: f"{words} · 0s" in [str(v) for v in table.get_column("detail")],
+            then_settle=False,
+        )
+        runner.release.set()
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
 
 
 async def test_ux_21_list_columns_fit_and_refit_on_resize() -> None:

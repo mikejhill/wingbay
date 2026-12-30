@@ -42,12 +42,16 @@ class FixedStarter:
 
 
 def launcher(
-    win32: FakeWin32, starter: FixedStarter | None = None, logs: Path | None = None
+    win32: FakeWin32,
+    starter: FixedStarter | None = None,
+    logs: Path | None = None,
+    installer_logs: Path | None = None,
 ) -> BrokerLauncher:
     native = cast(Win32, win32)
     settings = LaunchSettings(
         heartbeat=1e9,
         logs=WingetLogs(logs or Path("no-such-diag-folder")),
+        installer_logs=installer_logs or Path("no-such-installer-folder"),
         processes=lambda _pid: [],
     )
     return BrokerLauncher(
@@ -134,9 +138,15 @@ def test_connect_failure_closes_the_pipe() -> None:
     assert 11 in win32.closed
 
 
-def open_session(win32: FakeWin32, seqs: list[int], logs: Path | None = None) -> BrokerPipeSession:
+def open_session(
+    win32: FakeWin32,
+    seqs: list[int],
+    logs: Path | None = None,
+    installer_logs: Path | None = None,
+) -> BrokerPipeSession:
     win32.reply(hello(), {"type": "accepted", "seqs": seqs})
-    return launcher(win32, logs=logs).open([item(s, decision=ADMIN) for s in seqs])
+    opened = launcher(win32, logs=logs, installer_logs=installer_logs)
+    return opened.open([item(s, decision=ADMIN) for s in seqs])
 
 
 def chunk(text: bytes) -> dict[str, object]:
@@ -175,6 +185,25 @@ def test_run_relays_the_broker_output_and_the_outcome(tmp_path: Path) -> None:
     assert "Successfully installed" in result.output
     assert win32.written[-1] == {"type": "run", "seq": 1}
     assert not session.accepts(1)
+
+
+def test_run_shows_the_step_an_elevated_installer_logs(tmp_path: Path) -> None:
+    win32 = FakeWin32()
+    session = open_session(win32, [1], installer_logs=tmp_path)
+    log = tmp_path / "Contoso.Item1.2.0.0-26-01-01-10-00-00.log"
+    log.write_text("Action start 10:00:01: InstallFiles.\r\n", encoding="utf-16", newline="")
+    win32.reply(
+        chunk(b"Starting package install...\r\n"),
+        {"type": "progress", "seq": 1, "status": "running"},
+        {"type": "result", "seq": 1, "exitCode": 0, "hresult": 0, "rebootRequired": False},
+        chunked=True,
+    )
+    seen: list[Progress] = []
+
+    result = session.run(1, seen.append)
+
+    assert "Installer copying files" in [event.detail for event in seen]
+    assert result.installer_log == str(log)
 
 
 def test_run_output_for_another_seq_is_a_protocol_error() -> None:

@@ -8,6 +8,7 @@ import secrets
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Final, Protocol
 
 from wingbay.broker.adapters.installation import BrokerInstallation
@@ -37,6 +38,7 @@ from wingbay.runs import (
     CancelToken,
     DiagnosticTail,
     InstallerLog,
+    InstallerTail,
     ItemRelay,
     ItemResult,
     ItemStatus,
@@ -89,6 +91,8 @@ class LaunchSettings:
     reply_ms: int = REPLY_TIMEOUT_MS
     heartbeat: float = HEARTBEAT_SECONDS
     logs: WingetLogs | None = None
+    # Where WinGet has installers write their logs; its default folder when None.
+    installer_logs: Path | None = None
     processes: Callable[[int], list[tuple[str, int]]] = ProcessTree.descendants
 
 
@@ -263,10 +267,15 @@ class BrokerPipeSession:
             Progress(seq, ItemStatus.RUNNING, output="Running as administrator through the broker")
         )
         began = time.time()
+
+        def installer_log() -> str | None:
+            return InstallerLog.find(entry.id, began, self._settings.installer_logs)
+
         relay = ItemRelay(
             seq,
             progress,
-            tail=DiagnosticTail(self._logs, WingetLogs.marker_for(entry.op, entry.id), time.time()),
+            tail=DiagnosticTail(self._logs, WingetLogs.marker_for(entry.op, entry.id), began),
+            installer=InstallerTail(installer_log),
             heartbeat=self._settings.heartbeat,
             processes=self._broker_processes,
         )
@@ -293,7 +302,7 @@ class BrokerPipeSession:
                         message.exit_code,
                         lines,
                         winget_log=relay.log_path,
-                        installer_log=InstallerLog.find(entry.id, began),
+                        installer_log=installer_log(),
                         reboot=message.reboot_required,
                     )
                 case Failure(reason=reason):
