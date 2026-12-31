@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.2](https://github.com/mikejhill/wingbay/compare/v0.21.1...v0.21.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* confirm installs, upgrades, and pins ([#104](https://github.com/mikejhill/wingbay/issues/104)) ([f1c668b](https://github.com/mikejhill/wingbay/commit/f1c668bb6f91e305aa18a95c32d535880c6b843e))
+
 ## [0.21.1](https://github.com/mikejhill/wingbay/compare/v0.21.0...v0.21.1) (2026-12-31)
 
 
