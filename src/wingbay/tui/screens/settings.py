@@ -11,7 +11,7 @@ from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
-from textual.screen import ModalScreen, Screen
+from textual.screen import Screen
 from textual.widgets import Button, Footer, Static
 
 from wingbay import labels, messages
@@ -22,6 +22,7 @@ from wingbay.tui.desktop import desktop_of
 from wingbay.tui.host import AppHost
 from wingbay.tui.model import TypeFilter
 from wingbay.tui.preferences import Preferences
+from wingbay.tui.screens.dialog import ButtonDialog
 from wingbay.tui.widgets import FitTable, TitleBar, say
 
 # The choices of each setting: its saved value and what the page shows.
@@ -338,7 +339,7 @@ class SettingsScreen(Screen[None]):
         self.dismiss(None)
 
 
-class BrokerSetupDialog(ModalScreen[bool]):
+class BrokerSetupDialog(ButtonDialog[bool]):
     """Explain installing or removing the broker, and ask first. Focus starts on Go Back."""
 
     BINDINGS: ClassVar[list[BindingType]] = [

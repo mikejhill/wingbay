@@ -8,21 +8,20 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
-from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
 from wingbay import labels
 from wingbay.shared import DisplayText
+from wingbay.tui.screens.dialog import ButtonDialog
 
 SHOWN_NAMES: Final = 8
 
 
-class ConfirmUninstall(ModalScreen[bool]):
+class ConfirmUninstall(ButtonDialog[bool]):
     """Ask before removing packages.
 
-    Focus starts on "No"; Enter and Escape answer No. Only Y or a click on
-    "Yes, uninstall" proceeds, and the Yes button cannot take focus, so no
-    stray Enter or Tab sequence can confirm.
+    Focus starts on "No"; Enter and Escape answer No. Only Y, a click on
+    "Yes, Uninstall", or moving to it and pressing Enter proceeds.
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -51,9 +50,7 @@ class ConfirmUninstall(ModalScreen[bool]):
             yield Static("This removes the programs from this PC.", id="confirm-detail")
             with Horizontal(id="confirm-buttons"):
                 yield Button(labels.KEEP_PACKAGES, id="no", variant="primary")
-                yes = Button(labels.CONFIRM_UNINSTALL, id="yes", variant="error")
-                yes.can_focus = False
-                yield yes
+                yield Button(labels.CONFIRM_UNINSTALL, id="yes", variant="error")
 
     def on_mount(self) -> None:
         """Start on the safe answer."""
