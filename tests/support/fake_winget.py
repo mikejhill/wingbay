@@ -3,7 +3,7 @@
 The mode comes from ``FAKE_WINGET_MODE``: ``ok`` installs, ``fail`` reports an
 installer failure, ``slow`` stays silent long enough for a heartbeat,
 and ``hang`` does not end by itself.
-``winget pin`` succeeds, or reports no matching package in ``fail`` mode.
+``winget pin`` succeeds without changing a pin, or reports no matching package in ``fail`` mode.
 
 Like winget, it writes its diagnostic log as ``WinGet-<time>.log`` with its
 command line in the header, into ``FAKE_WINGET_DIAG`` when that is set, and

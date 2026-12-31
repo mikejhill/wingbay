@@ -98,6 +98,10 @@ def test_versions_map_by_id(bridge: BridgeProcess) -> None:
     assert PowerShellCatalog(bridge).versions([package()]) == {"Contoso.Widget": "2.0"}
 
 
+def test_installed_versions_of_one_package(bridge: BridgeProcess) -> None:
+    assert PowerShellCatalog(bridge).installed_versions("Contoso.Widget") == ("1.0", "Unknown")
+
+
 def test_versions_for_nothing_skip_the_bridge() -> None:
     assert PowerShellCatalog(BridgeProcess(["does-not-exist-anywhere"])).versions([]) == {}
 

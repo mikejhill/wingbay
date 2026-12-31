@@ -39,6 +39,13 @@ class PackageCatalog(Protocol):
         Packages the catalog cannot resolve are left out.
         """
 
+    def installed_versions(self, package_id: str) -> tuple[str, ...]:
+        """Return the versions of one package installed right now; empty when it is not.
+
+        Raises:
+            CatalogError: If the catalog cannot be read.
+        """
+
     def details(self, package: Package) -> PackageDetails:
         """Return what ``package`` is, from its catalog manifest.
 

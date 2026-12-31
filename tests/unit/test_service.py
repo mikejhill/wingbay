@@ -65,6 +65,9 @@ class AdminFactsCatalog:
     def versions(self, packages: Sequence[Package]) -> dict[str, str]:  # noqa: ARG002 - protocol signature
         return {}
 
+    def installed_versions(self, package_id: str) -> tuple[str, ...]:  # noqa: ARG002 - protocol signature
+        return ()
+
     def details(self, package: Package) -> PackageDetails:  # noqa: ARG002 - protocol signature
         return PackageDetails()
 
@@ -124,6 +127,9 @@ class BrokenFactsCatalog:
 
     def versions(self, packages: Sequence[Package]) -> dict[str, str]:  # noqa: ARG002 - protocol signature
         return {}
+
+    def installed_versions(self, package_id: str) -> tuple[str, ...]:  # noqa: ARG002 - protocol signature
+        return ()
 
     def details(self, package: Package) -> PackageDetails:  # noqa: ARG002 - protocol signature
         return PackageDetails()

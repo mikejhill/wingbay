@@ -263,6 +263,20 @@ class WinGetSession {
 
     <#
     .SYNOPSIS
+    Read the installed versions of the package with exactly this id, afresh.
+    #>
+    [object[]] InstalledVersions([string]$id) {
+        $rows = [System.Collections.Generic.List[object]]::new()
+        foreach ($wrapper in @(Get-WinGetPackage -Id $id -MatchOption EqualsCaseInsensitive)) {
+            $com = $this.Com($wrapper)
+            if ($null -eq $com.InstalledVersion) { continue }
+            $rows.Add([ordered]@{ version = ConvertTo-BridgeText $com.InstalledVersion.Version })
+        }
+        return $rows.ToArray()
+    }
+
+    <#
+    .SYNOPSIS
     Search the configured catalogs.
 
     .DESCRIPTION
@@ -489,6 +503,8 @@ function Invoke-Bridge {
                 throw $startError
             } elseif ($op -eq 'list') {
                 $result = $session.Installed()
+            } elseif ($op -eq 'installed') {
+                $result = $session.InstalledVersions([string]$request.packageId)
             } elseif ($op -eq 'search') {
                 $result = $session.Search([string]$request.query, [bool]$request.remote)
             } elseif ($op -eq 'versions') {
