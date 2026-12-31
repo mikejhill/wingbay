@@ -3,7 +3,16 @@
 from wingbay.planning.commands import WingetCommand
 from wingbay.planning.dependencies import DependencyResolver
 from wingbay.planning.errors import PlanError
-from wingbay.planning.models import RUN_ORDER, Plan, PlanItem, Privilege, Route, Step
+from wingbay.planning.models import (
+    RUN_ORDER,
+    Plan,
+    PlanItem,
+    Privilege,
+    Route,
+    RouteDecision,
+    RouteReason,
+    Step,
+)
 from wingbay.planning.planner import Planner, Request, Resolution
 from wingbay.planning.queue import ActionQueue, PinRequest, QueueCheck
 from wingbay.planning.router import ElevationRouter, UnknownRoutePolicy
@@ -24,6 +33,8 @@ __all__ = [
     "Request",
     "Resolution",
     "Route",
+    "RouteDecision",
+    "RouteReason",
     "Selection",
     "Step",
     "UnknownRoutePolicy",

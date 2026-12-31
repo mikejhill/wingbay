@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from typing import ClassVar, Final
 
 from wingbay.packages import Action
-from wingbay.planning import Plan, PlanItem, WingetCommand
+from wingbay.planning import Plan, PlanItem, RouteReason, WingetCommand
 from wingbay.runs.core.errors import BrokerError, BrokerLostError, RunDeclinedError
 from wingbay.runs.core.models import (
     CancelToken,
@@ -46,6 +46,11 @@ type BrokerLost = Callable[[BrokerProblem, int], BrokerRecovery]
 STOPPED: Final = "not run: the broker stopped and the run was stopped"
 WAITING: Final = "Waiting for another installation to finish ({holder}); s skips this step"
 WAIT_SKIPPED: Final = "skipped while another installation was running; nothing ran"
+NO_INSTALLER: Final = "no installer applies to this PC (scope, architecture, or type); nothing ran"
+UPGRADE_DENIED: Final = (
+    "the publisher does not let WinGet upgrade this version; nothing ran. Use the publisher's "
+    "own updater, or pin the package (p)"
+)
 RETRYING: Final = "Another installation was running, so nothing changed; trying again"
 BUSY_BROKERED: Final = "; another installation was running, so nothing changed: run it again"
 # Windows Installer's "another installation is already in progress": nothing ran.
@@ -217,6 +222,7 @@ class Executor:
                                         cancel=cancel, lost=lost)  # fmt: skip
                 state.waiting.discard(item.seq)
                 result = self._removal.confirm(item, result, report, cancel)
+                result = self._removal.after_failure(item, result)
                 self._finish(summary, report, log, item, result)
         finally:
             for opened_session in state.sessions:
@@ -474,11 +480,10 @@ class Executor:
 
     @staticmethod
     def _unrunnable(item: PlanItem) -> ItemResult:
-        """Result for an item WinGet has no installer for on this PC."""
+        """Result for an item Review already said would be skipped."""
+        denied = item.decision.reason is RouteReason.UPGRADE_DENIED
         return ItemResult(
-            item.seq,
-            ItemStatus.SKIPPED,
-            message="no installer applies to this PC (scope, architecture, or type); nothing ran",
+            item.seq, ItemStatus.SKIPPED, message=UPGRADE_DENIED if denied else NO_INSTALLER
         )
 
     @staticmethod

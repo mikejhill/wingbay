@@ -11,6 +11,8 @@ class ExitCodes:
     # The change applied but takes effect after a restart.
     REBOOT_SUCCESS: Final = frozenset({0x8A150109, 0x8A15010B, 3010, 1641})
     REBOOT_FAILED: Final = 0x8A15010A
+    # The manifest says WinGet may not upgrade the package.
+    UPGRADE_DENIED: Final = 0x8A150114
     # Installer exit codes are small; larger values read better as HRESULTs.
     HEX_ABOVE: Final = 0xFFFF
     # Unsigned values from here up are small negative exit codes, not HRESULTs.
@@ -26,11 +28,12 @@ class ExitCodes:
         0x8A150061: "already installed",
         0x8A150101: "package in use",
         0x8A150109: "restart required to finish",
-        0x8A15010A: "failed; restart required",
+        0x8A15010A: "Windows must restart first",
         0x8A15010B: "restart required to finish",
         0x8A15010C: "cancelled by the user",
         0x8A15010F: "installer blocked by policy",
         0x8A150030: "uninstall failed",
+        0x800704C7: "Windows did not start the installer",
         1602: "cancelled by the user",
         1618: "another installation is in progress",
         1730: "needs administrator rights",
@@ -55,10 +58,13 @@ class ExitCodes:
         0x8A150061: "The package is already installed.",
         0x8A150101: "The application is running; close it and try again.",
         0x8A150109: "The change succeeded and finishes after a restart.",
-        0x8A15010A: "The installer failed and Windows needs a restart before it can retry.",
+        0x8A15010A: "Windows must restart before this can install. Restart, then run it again.",
         0x8A15010B: "The change succeeded and finishes after a restart.",
         0x8A15010C: "The installer was cancelled.",
         0x8A15010F: "A policy blocks this installer.",
+        0x800704C7: "Windows did not start the installer. Its permission prompt may have been "
+        "declined, or its file may have been missing: a cleanup or security tool can remove "
+        "it from the temporary folder. Run it again.",
         1602: "The installer was cancelled.",
         1603: "The installer hit a fatal error; WinGet's log has the installer's own messages.",
         1618: "Another installation was running, so this one did not start; nothing changed.",
@@ -76,6 +82,11 @@ class ExitCodes:
     def needs_reboot(cls, code: int) -> bool:
         """True when ``code`` reports success pending a restart."""
         return cls.unsigned(code) in cls.REBOOT_SUCCESS
+
+    @classmethod
+    def is_denied(cls, code: int | None) -> bool:
+        """True when the manifest does not let WinGet upgrade the package."""
+        return code is not None and cls.unsigned(code) == cls.UPGRADE_DENIED
 
     @classmethod
     def is_success(cls, code: int) -> bool:

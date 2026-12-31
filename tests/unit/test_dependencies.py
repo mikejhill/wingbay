@@ -285,7 +285,7 @@ def test_windows_features_mean_a_user_parent_may_prompt() -> None:
         [upgrade()], {"Contoso.Viewer": USER_FACTS}, None, resolution
     )
 
-    assert plan.items[0].note == "needs windows features; may prompt"
+    assert plan.items[0].note == "needs Windows features; may prompt"
 
 
 # Running

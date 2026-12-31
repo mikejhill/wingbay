@@ -22,7 +22,7 @@ from wingbay.history import HistoryEntry
 from wingbay.packages import Action, CatalogError, Package, PackageDetails
 from wingbay.pins import Pin, PinCommand, PinError, PinKind
 from wingbay.planning import PinRequest, Privilege, Request, Step, WingetCommand
-from wingbay.runs import Proposal, RunSummary
+from wingbay.runs import Proposal, Retry, RunSummary
 from wingbay.shared import AppError, CommandLine, DisplayText
 from wingbay.tui.host import AppHost
 from wingbay.tui.model import (
@@ -497,13 +497,19 @@ class MainScreen(Screen[None]):
                     found = {}
                 self._hand(self._privileges_loaded, action, batch, found)
 
-    def _plan(self, requests: list[Request], unpins: list[Pin], pins: list[PinRequest]) -> None:
+    def _plan(
+        self,
+        requests: list[Request],
+        unpins: list[Pin],
+        pins: list[PinRequest],
+        skipped: str,
+    ) -> None:
         try:
             proposal = self.wingbay.service.propose(requests, unpins=unpins, pins=pins)
         except AppError as err:
             self._hand(self._error, str(err))
             return
-        self._hand(self._open_review, proposal)
+        self._hand(self._open_review, proposal, skipped)
 
     # UI-thread callbacks
 
@@ -645,18 +651,19 @@ class MainScreen(Screen[None]):
         *,
         unpins: list[Pin] | None = None,
         pins: list[PinRequest] | None = None,
+        skipped: str = "",
     ) -> None:
         self._show_status("Reading installer details…")
         self.run_worker(
-            lambda: self._plan(requests, unpins or [], pins or []),
+            lambda: self._plan(requests, unpins or [], pins or [], skipped),
             thread=True,
             exclusive=True,
             group="plan",
         )
 
-    def _open_review(self, proposal: Proposal) -> None:
+    def _open_review(self, proposal: Proposal, skipped: str = "") -> None:
         self._show_status()
-        self.app.push_screen(ReviewScreen(proposal), self._reviewed)
+        self.app.push_screen(ReviewScreen(proposal, skipped=skipped), self._reviewed)
 
     def _reviewed(self, proposal: Proposal | None) -> None:
         """Escape from Review keeps the queue; confirming runs it."""
@@ -676,9 +683,9 @@ class MainScreen(Screen[None]):
         self.action_refresh()
         self.app.push_screen(SummaryScreen(summary), self._summarized)
 
-    def _summarized(self, retry: list[Request] | None) -> None:
-        if retry is not None and len(retry) > 0:
-            self._propose(retry)
+    def _summarized(self, retry: Retry | None) -> None:
+        if retry is not None:
+            self._propose(list(retry.requests), skipped=retry.left_out)
 
     # Search
 

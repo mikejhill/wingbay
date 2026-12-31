@@ -808,6 +808,70 @@ async def test_ux_07_failure_continues_and_retry() -> None:
         assert [i.package.id for i in review.proposal.plan.items] == [broken]
 
 
+class FailingRunner(FakeRunner):
+    """Fails each package in ``codes`` with its exit code."""
+
+    def __init__(self, world: FakeWorld, codes: dict[str, int]) -> None:
+        super().__init__(world)
+        self.codes = codes
+
+    @override
+    def run(
+        self,
+        item: PlanItem,
+        progress: ProgressSink,
+        installer_log: str | None = None,
+        cancel: CancelToken | None = None,
+    ) -> ItemResult:
+        code = self.codes.get(item.package.id)
+        if code is None:
+            return super().run(item, progress, installer_log, cancel)
+        return ItemResult(item.seq, ItemStatus.FAILED, exit_code=code, message="it failed")
+
+
+async def test_ux_07_retry_leaves_out_what_cannot_succeed() -> None:
+    world = FakeWorld.generate(40)
+    denied, other = upgradable_ids(world)[:2]
+    runner = FailingRunner(world, {denied: 0x8A150114, other: 1603})
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        for package_id in (denied, other):
+            grid_state(rig.app).selection.toggle(package_id)
+        await pilot.press("u", "enter")
+        await settle(pilot)
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+
+        await pilot.press("r")
+        await settle(pilot)
+        review = rig.app.screen
+        assert isinstance(review, ReviewScreen)
+        assert [i.package.id for i in review.proposal.plan.items] == [other]
+        notes = str(review.query_one("#review-notes", Static).render())
+        assert "Not retried:" in notes
+
+
+async def test_ux_07_retry_stays_when_nothing_can_succeed() -> None:
+    world = FakeWorld.generate(40)
+    denied = upgradable_ids(world)[0]
+    runner = FailingRunner(world, {denied: 0x8A150114})
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        grid_state(rig.app).selection.toggle(denied)
+        await pilot.press("u", "enter")
+        await settle(pilot)
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        await pilot.press("r")
+        await settle(pilot)
+
+        assert isinstance(rig.app.screen, SummaryScreen)
+
+
 # UX-08
 
 

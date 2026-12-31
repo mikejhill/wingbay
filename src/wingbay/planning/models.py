@@ -67,6 +67,7 @@ class RouteReason(StrEnum):
     DEMOTED = "you chose user; may prompt"
     CHOSEN_ADMIN = "you chose admin"
     NO_INSTALLER = "no installer applies to this PC; will be skipped"
+    UPGRADE_DENIED = "the publisher does not let WinGet upgrade it; will be skipped"
 
 
 @dataclass(frozen=True, slots=True)

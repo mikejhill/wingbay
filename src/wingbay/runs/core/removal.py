@@ -1,4 +1,4 @@
-"""Confirm that an uninstall WinGet called successful really removed the package."""
+"""Confirm what a step left installed: after an uninstall, and after a failed upgrade."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ STILL_INSTALLED: Final = (
     "WinGet reported success, but {name} is still installed; "
     "its uninstaller may still be running or was cancelled"
 )
+OLD_REMOVED: Final = "the old version was removed and the new one is not installed"
 POLL_SECONDS: Final = 2.0
 # Long enough to click through an uninstaller's own window.
 WAIT_SECONDS: Final = 120.0
@@ -72,3 +73,19 @@ class RemovalCheck:
         if installed is None:
             logger.info("Cannot confirm that %s was removed", item.package.id)
         return result
+
+    def after_failure(self, item: PlanItem, result: ItemResult) -> ItemResult:
+        """``result``, marked when a failed upgrade left the package uninstalled.
+
+        Some upgrades uninstall the old version first. A result without an exit
+        code is not checked: its installer may still be working.
+        """
+        if (
+            self.state is None
+            or item.action is not Action.UPGRADE
+            or result.status is not ItemStatus.FAILED
+            or result.exit_code is None
+            or self.state.is_installed(item.package.id) is not False
+        ):
+            return result
+        return replace(result, old_removed=True, message=f"{OLD_REMOVED}; {result.message}")
