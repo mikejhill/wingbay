@@ -14,9 +14,10 @@ from textual.widgets import Button, Static
 from wingbay import labels, messages
 from wingbay.runs import BrokerProblem, BrokerRecovery
 from wingbay.shared import DisplayText
+from wingbay.tui.screens.dialog import ButtonDialog
 
 
-class BrokerDialog(ModalScreen[bool]):
+class BrokerDialog(ModalScreen[bool], ButtonDialog):
     """Ask whether to go back or to run with one UAC prompt per admin step.
 
     Focus starts on "Go Back"; Enter and Escape answer it.
@@ -60,7 +61,7 @@ class BrokerDialog(ModalScreen[bool]):
         self.dismiss(event.button.id == "yes")
 
 
-class BrokerLostDialog(ModalScreen[BrokerRecovery]):
+class BrokerLostDialog(ModalScreen[BrokerRecovery], ButtonDialog):
     """Ask what to do when the broker stopped before the next administrator step.
 
     Focus starts on "Restart Broker"; Escape stops the run, so nothing else changes.
