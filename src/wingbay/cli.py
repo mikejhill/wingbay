@@ -26,6 +26,7 @@ from wingbay.runs import (
     PackageService,
     Progress,
     Proposal,
+    Retry,
     RunSummary,
 )
 from wingbay.self_upgrade import Terminal
@@ -566,9 +567,8 @@ class Cli:
         TableWriter.write(out, labels.PLAN_COLUMNS, rows_text)
         for warning in proposal.warnings:
             self._say(f"Warning: {warning}", error=to_err)
-        for note in (proposal.blocked_note, proposal.broker_note):
-            if note is not None:
-                self._say(f"Note: {note}", error=to_err)
+        for note in proposal.notes:
+            self._say(f"Note: {note}", error=to_err)
         if proposal.needs_fallback and (problem := proposal.broker_problem) is not None:
             why = messages.BROKER_PROBLEM.format(reason=problem.reason)
             self._say(f"Warning: {why} {problem.fix}".rstrip(), error=to_err)
@@ -607,6 +607,7 @@ class Cli:
                     "message": r.message,
                     "output": r.output,
                     "rebootRequired": r.reboot_required,
+                    "oldVersionRemoved": r.old_removed,
                     "wingetCommand": WingetCommand.text(items[r.seq]),
                     "log": summary.item_logs.get(r.seq),
                     "wingetLog": r.winget_log,
@@ -640,7 +641,8 @@ class Cli:
             self._say(f"  {labels.CLI_MEANING}: {meaning}")
         if log is not None:
             self._say(f"  {labels.CLI_LOG}: {log}")
-        self._say(f"  {labels.CLI_RUN_IT}: {WingetCommand.text(item)}")
+        command = WingetCommand.text(Retry.item(item, result))
+        self._say(f"  {labels.CLI_RUN_IT}: {command}")
 
     def _say(self, text: str, *, error: bool = False) -> None:
         """Write one line to stdout or stderr."""

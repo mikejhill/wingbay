@@ -194,10 +194,14 @@ class DependencyLinks:
         if key in self._resolution.unknown or unordered:
             doubt = "dependencies unknown"
         elif key in self._resolution.others:
-            doubt = f"needs {', '.join(self._resolution.others[key]).lower()}"
+            others = ", ".join(self._resolution.others[key]).lower()
+            doubt = f"needs {others.replace('windows', 'Windows')}"
         if doubt is not None and user and item.action is not Action.UNINSTALL:
             notes.append(f"{doubt}; may prompt")
             decision = replace(decision, may_prompt=True)
+        elif doubt is not None and key in self._resolution.others and not decision.blocked:
+            # As administrator WinGet turns the feature on itself, without a prompt.
+            notes.append(doubt)
         return replace(
             item,
             decision=decision,

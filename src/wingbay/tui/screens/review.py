@@ -247,11 +247,7 @@ class ReviewScreen(Screen[Proposal | None]):
             warning.update(messages.BROKER_PROBLEM.format(reason=problem.reason))
         notes = [self.skipped] if self.skipped else []
         notes.extend(self.proposal.warnings)
-        notes.extend(
-            note
-            for note in (self.proposal.blocked_note, self.proposal.broker_note)
-            if note is not None
-        )
+        notes.extend(self.proposal.notes)
         if plan.needs_choice:
             notes.append(
                 f"{len(plan.needs_choice)} item(s) have no elevation data: "

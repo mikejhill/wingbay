@@ -335,6 +335,7 @@ pytest_add_cli_args_test_selection = [
     "tests/unit/test_protocol.py",
     "tests/unit/test_queue.py",
     "tests/unit/test_router.py",
+    "tests/unit/test_run_aftermath.py",
     "tests/unit/test_run_findings.py",
     "tests/unit/test_selection.py",
     "tests/unit/test_service.py",

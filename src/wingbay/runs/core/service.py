@@ -33,9 +33,11 @@ from wingbay.planning import (
     Request,
     Resolution,
     Route,
+    RouteReason,
     Step,
 )
 from wingbay.risks import Acknowledgements, RiskySetting, SettingsProbe
+from wingbay.runs.core.denials import UpgradeDenials
 from wingbay.runs.core.executor import (
     BrokerFallback,
     BrokerLost,
@@ -52,6 +54,7 @@ from wingbay.runs.core.models import (
     ProgressSink,
     RunSummary,
 )
+from wingbay.runs.core.path_notes import PathNotes
 from wingbay.runs.core.ports import (
     BrokerGateway,
     BrokerProblem,
@@ -60,6 +63,7 @@ from wingbay.runs.core.ports import (
     InstallerGate,
     PackageProcesses,
     PackageRunner,
+    RestartState,
     RunJournal,
 )
 from wingbay.runs.core.removal import RemovalCheck
@@ -77,6 +81,10 @@ BROKER_NOT_USED: Final = "Broker not used ({reason}); admin items prompt one by 
 OUTDATED_BROKER: Final = BrokerProblem(
     "the installed broker does not match this version of Wingbay",
     "To fix it, replace it (one UAC prompt):\n  wingbay broker install",
+)
+RESTART_PENDING: Final = (
+    "Windows is waiting for a restart. Some installers refuse to run until then, so restart "
+    "before this run if you can."
 )
 PinSink = Callable[[PinStepResult], None]
 
@@ -144,7 +152,7 @@ class Proposal:
     @property
     def blocked_note(self) -> str | None:
         """Explain items WinGet has no installer for, if any."""
-        blocked = self.plan.blocked_items
+        blocked = self._blocked(denied=False)
         if not blocked:
             return None
         ids = ", ".join(i.package.id for i in blocked)
@@ -152,6 +160,32 @@ class Proposal:
             f"{len(blocked)} item(s) have no installer for this PC (scope, architecture, "
             f"or installer type) and will be skipped: {ids}."
         )
+
+    @property
+    def denied_note(self) -> str | None:
+        """Explain upgrades the publisher does not let WinGet run, if any (ADR-0030)."""
+        denied = self._blocked(denied=True)
+        if not denied:
+            return None
+        ids = ", ".join(i.package.id for i in denied)
+        return (
+            f"{len(denied)} upgrade(s) will be skipped because the publisher does not let "
+            f"WinGet run them: {ids}. Use the publisher's own updater, or pin them (p)."
+        )
+
+    @property
+    def notes(self) -> tuple[str, ...]:
+        """What Review and the CLI say about steps that will be skipped or prompt."""
+        found = (self.blocked_note, self.denied_note, self.broker_note)
+        return tuple(note for note in found if note is not None)
+
+    def _blocked(self, *, denied: bool) -> list[PlanItem]:
+        """The skipped items that the publisher denies, or the ones without an installer."""
+        return [
+            i
+            for i in self.plan.blocked_items
+            if (i.decision.reason is RouteReason.UPGRADE_DENIED) is denied
+        ]
 
     @property
     def expected_prompts(self) -> int:
@@ -184,6 +218,8 @@ class PackageService:
     processes: PackageProcesses | None = None
     # Confirms that an uninstalled package is gone; None takes WinGet's word.
     installed_state: InstalledState | None = None
+    # Whether Windows waits for a restart; None checks nothing.
+    restart_state: RestartState | None = None
     _installed_now: dict[str, Package] | None = field(default=None, init=False, repr=False)
     # The local time, for history entries.
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(tz=UTC).astimezone())
@@ -284,9 +320,12 @@ class PackageService:
                 logger.warning("Elevation facts unavailable for %s: %s", action, err)
                 warnings.append(f"No elevation data for {action} items ({err}).")
         chosen = dict(overrides or {})
-        plan = Planner(self.router).build(requests, facts, chosen, resolution)
-        plan, running = RunningCheck(self.processes).noted(plan)
+        plan, running = self._checked(
+            Planner(self.router).build(requests, facts, chosen, resolution)
+        )
         warnings.extend(running)
+        if plan.items and self.restart_state is not None and self.restart_state.pending():
+            warnings.insert(0, RESTART_PENDING)
         state = self.broker_state()
         asks = any(i.decision.is_admin or i.decision.is_unknown for i in plan.items)
         problem = self._broker_problem(state) if asks else None
@@ -305,6 +344,11 @@ class PackageService:
             resolution,
         )
 
+    def _checked(self, plan: Plan) -> tuple[Plan, list[str]]:
+        """``plan`` with what the history and the running programs say, and its warnings."""
+        entries = self.history_store.entries() if self.history_store is not None else []
+        return RunningCheck(self.processes).noted(UpgradeDenials.of(entries).applied(plan))
+
     def _dependencies(self, requests: Sequence[Request]) -> Resolution | None:
         """The dependency steps ``requests`` need, when manifests can be read."""
         if self.dependency_reader is None or all(r.action is Action.UNINSTALL for r in requests):
@@ -320,10 +364,11 @@ class PackageService:
     def revise(self, proposal: Proposal, overrides: Mapping[str, Route]) -> Proposal:
         """Rebuild ``proposal`` with new route choices, reusing its facts."""
         chosen = dict(overrides)
-        plan = Planner(self.router).build(
-            proposal.requests, proposal.facts, chosen, proposal.dependencies
+        plan, _running = self._checked(
+            Planner(self.router).build(
+                proposal.requests, proposal.facts, chosen, proposal.dependencies
+            )
         )
-        plan, _running = RunningCheck(self.processes).noted(plan)
         return Proposal(
             plan,
             proposal.warnings,
@@ -520,6 +565,8 @@ class PackageService:
                 opened=opened,
                 lost=lost,
             )
+            if (note := PathNotes.of(summary)) is not None:
+                summary.warnings.append(note)
             self._record(summary, timer)
             return summary
         finally:

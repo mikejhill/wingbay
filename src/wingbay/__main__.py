@@ -39,6 +39,7 @@ from wingbay.runs import (
     PackageService,
     PortableProcesses,
     WindowsInstallerGate,
+    WindowsRestart,
     WingetInstalled,
     WingetRunner,
 )
@@ -135,6 +136,7 @@ class Backends:
             dependency_reader=WingetShow(),
             processes=PortableProcesses(),
             installed_state=WingetInstalled(),
+            restart_state=WindowsRestart(),
         )
         admin = BrokerAdmin(installation.state, installation.install, installation.uninstall)
 

@@ -179,6 +179,13 @@ class InstalledState(Protocol):
         """Whether ``package_id`` is installed, or None when that cannot be read."""
 
 
+class RestartState(Protocol):
+    """Whether Windows waits for a restart to finish earlier changes."""
+
+    def pending(self) -> bool:
+        """True when a restart is pending; False when none is, or that cannot be read."""
+
+
 class PackageProcesses(Protocol):
     """Programs running from a package's own WinGet folder, as portable packages have."""
 

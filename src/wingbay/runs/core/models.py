@@ -40,6 +40,8 @@ class ItemResult:
     winget_log: str | None = None
     # The installer's own log, for installers that take a log path.
     installer_log: str | None = None
+    # A failed upgrade removed the old version, so nothing is installed now.
+    old_removed: bool = False
 
     def __post_init__(self) -> None:
         """Only final states are results."""

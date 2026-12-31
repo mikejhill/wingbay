@@ -14,6 +14,7 @@ from wingbay.runs.adapters.relay import (
     RunOutcome,
     WingetLogs,
 )
+from wingbay.runs.adapters.restart import WindowsRestart
 from wingbay.runs.adapters.winget import WingetRunner
 from wingbay.runs.core.errors import BrokerError, BrokerLostError, RunDeclinedError
 from wingbay.runs.core.models import (
@@ -26,6 +27,7 @@ from wingbay.runs.core.models import (
     RunSummary,
 )
 from wingbay.runs.core.ports import BrokerProblem, BrokerRecovery, BrokerState
+from wingbay.runs.core.retry import Retry
 from wingbay.runs.core.service import INSTALLER_NOTICE, PackageService, Proposal
 
 __all__ = [
@@ -51,10 +53,12 @@ __all__ = [
     "Progress",
     "ProgressSink",
     "Proposal",
+    "Retry",
     "RunDeclinedError",
     "RunOutcome",
     "RunSummary",
     "WindowsInstallerGate",
+    "WindowsRestart",
     "WingetInstalled",
     "WingetLogs",
     "WingetRunner",

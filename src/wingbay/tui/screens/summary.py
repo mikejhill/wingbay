@@ -11,8 +11,8 @@ from textual.screen import Screen
 from textual.widgets import DataTable, Footer, RichLog, Static
 
 from wingbay import labels, messages
-from wingbay.planning import PlanItem, Request, Step, WingetCommand
-from wingbay.runs import ItemStatus, PinStepResult, RunSummary
+from wingbay.planning import PlanItem, Step, WingetCommand
+from wingbay.runs import ItemStatus, PinStepResult, Retry, RunSummary
 from wingbay.shared import DisplayText
 from wingbay.tui.desktop import Desktop, desktop_of
 from wingbay.tui.screens.log import LogScreen
@@ -21,7 +21,7 @@ from wingbay.tui.widgets import FitTable, TitleBar, say
 COLUMNS: Final = (("Package", "package"), ("Action", "action"), ("Result", "result"))
 
 
-class SummaryScreen(Screen[list[Request] | None]):
+class SummaryScreen(Screen[Retry | None]):
     """Show the run result; Enter opens an item's log, R retries failed items."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -178,12 +178,12 @@ class SummaryScreen(Screen[list[Request] | None]):
             say(self.app, "This run kept no log folder.", warning=True)
 
     def action_retry(self) -> None:
-        """Plan the failed package actions again; failed pin changes can be queued again."""
-        failed = self.summary.failed
-        if not failed:
-            say(self.app, "Nothing failed.")
+        """Plan the failed package actions that can succeed; pin changes can be queued again."""
+        retry = Retry.of(self.summary)
+        if not retry.requests:
+            say(self.app, retry.left_out or "Nothing failed.", warning=bool(retry.left_out))
             return
-        self.dismiss([Request(item.package, item.action) for item in failed])
+        self.dismiss(retry)
 
     def action_done(self) -> None:
         """Back to the grid."""
