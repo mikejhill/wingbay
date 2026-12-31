@@ -74,7 +74,7 @@ def registry() -> dict[str, str]:
         "Broker Ready: One UAC Prompt per Run",
         "Run as User",
         "Copy Command",
-        "Yes, Uninstall (y)",
+        "Yes, Uninstall",
         "Broker Outdated: Run 'wingbay broker install'",
         "{pins}  ·  {selected} Selected  ·  p or Enter Changes the Pin",
         "What It Is For",

@@ -462,7 +462,7 @@ async def test_ux_03_uninstall_asks_first() -> None:
 
         await pilot.press("enter")
         await pilot.pause()
-        await pilot.press("y")
+        await pilot.press("right", "enter")
         await settle(pilot)
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen))
         assert len(rig.world.installed) == len(before) - 1
@@ -1118,7 +1118,7 @@ async def test_ux_14_broker_fallback_is_announced() -> None:
         assert rig.snapshot() == before, "going back runs nothing"
         await pilot.press("enter")
         await wait_for(pilot, lambda: showing(rig.app, BrokerDialog), then_settle=False)
-        await pilot.press("y")
+        await pilot.press("right", "enter")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         summary = summary_of(rig.app)
         assert summary.results, "the run continued without the broker"
@@ -1184,7 +1184,7 @@ async def test_ux_14_an_outdated_broker_is_never_called_ready() -> None:
         assert rig.snapshot() == before
         await pilot.press("enter")
         await pilot.pause()
-        await pilot.press("y")
+        await pilot.press("right", "enter")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         assert rig.gateway.prompts == 0, "an outdated broker is not started"
         assert "Broker not used" in static_text(rig.app, "#summary-warnings")
@@ -1814,7 +1814,7 @@ async def test_ux_22_labels_are_title_case_on_every_screen() -> None:
         await check("1", "space", "r", "2", "a", "u")
         await check("enter")
         await check("enter")
-        await pilot.press("y")
+        await pilot.press("right", "enter")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         await check()
         assert {"HelpScreen", "PinDialog", "ReviewScreen"} <= set(seen)
@@ -2394,7 +2394,7 @@ async def test_ux_32_a_risky_setting_is_explained_once_before_a_run() -> None:
         assert rig.acknowledgements.names == {INSTALLER_NOTICE}, "going back accepts nothing"
         await pilot.press("enter")
         await wait_for(pilot, lambda: showing(rig.app, RiskDialog), then_settle=False)
-        await pilot.press("y")
+        await pilot.press("right", "enter")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         assert summary_of(rig.app).results, "the run went ahead"
         assert rig.acknowledgements.names == {INSTALLER_NOTICE, "LocalManifestFiles"}
@@ -2427,7 +2427,7 @@ async def test_ux_32_an_answer_that_cannot_be_saved_still_runs_and_says_so() -> 
         await open_review(pilot, "a", "u")
         await pilot.press("enter")
         await wait_for(pilot, lambda: showing(rig.app, RiskDialog), then_settle=False)
-        await pilot.press("y")
+        await pilot.press("right", "enter")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         assert any("will ask again" in note for note in notes_of(rig.app))
 
@@ -2952,7 +2952,7 @@ async def test_ux_40_the_broker_installs_only_after_its_explanation_and_a_yes() 
         assert broker.calls == [], "Enter keeps the default: nothing installs"
         await pilot.press("enter")
         await pilot.pause()
-        await pilot.press("y")
+        await pilot.press("right", "enter")
         await settle(pilot)
         assert broker.calls == ["install"]
         rows = settings_rows(app)
@@ -2971,7 +2971,7 @@ async def test_ux_40_a_declined_broker_prompt_says_so() -> None:
         await pilot.press("comma")
         await pilot.pause()
         await highlight_setting(pilot, app, labels.INSTALL_BROKER)
-        await pilot.press("enter", "y")
+        await pilot.press("enter", "right", "enter")
         await settle(pilot)
         assert settings_rows(app)[labels.SETTING_BROKER] == "Not Installed"
         assert any("declined" in n for n in notes_of(app))
@@ -3003,7 +3003,7 @@ async def test_ux_41_the_first_run_shows_the_installer_notice_once() -> None:
         assert rig.runner.ran == []
         await pilot.press("enter")
         await pilot.pause()
-        await pilot.press("y")
+        await pilot.press("right", "enter")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         assert INSTALLER_NOTICE in rig.acknowledgements.names
         await pilot.press("escape")
@@ -3124,3 +3124,17 @@ async def test_ux_47_pin_dialog_arrows_move_buttons_but_edit_the_range() -> None
         await pilot.press("end", "left")
         assert app.focused is box
         assert box.cursor_position == 2
+
+
+@pytest.mark.parametrize("name", BUTTON_DIALOGS)
+async def test_ux_47_a_mistyped_y_answers_nothing(name: str) -> None:
+    app = Rig().app
+
+    async with app.run_test(size=SIZE) as pilot:
+        dialog = BUTTON_DIALOGS[name]()
+        buttons = await open_dialog(pilot, dialog)
+        await pilot.press("y", "Y")
+        await pilot.pause()
+        assert app.screen is dialog, "the dialog stays open"
+        assert app.focused is buttons[0]
+        assert not any("(y)" in str(button.label) for button in buttons)
