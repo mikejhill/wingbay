@@ -48,3 +48,4 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0028](0028-test-real-packages-on-a-pc-in-use.md) | Test real packages on a PC in use | accepted |
 | [0029](0029-divide-code-by-feature.md) | Divide code by feature | accepted |
 | [0030](0030-skip-an-upgrade-the-publisher-denied-before.md) | Skip an upgrade the publisher denied before | accepted |
+| [0031](0031-clear-an-exact-version-pin-on-self-upgrade.md) | Clear an exact version pin on self-upgrade | accepted |

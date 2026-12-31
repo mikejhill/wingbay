@@ -32,4 +32,13 @@ class ToolDir:
             ["[tool]", 'requirements = [{ name = "wingbay" }]', "entrypoints = [", *entries, "]"]
         )
         (self.prefix / "uv-receipt.toml").write_text(receipt + "\n", encoding="utf-8")
+        self.receipt = self.prefix / "uv-receipt.toml"
         self.install = Install(self.prefix, self.prefix / "Lib" / "site-packages" / "wingbay")
+
+    def require(self, specifier: str) -> None:
+        """Hold Wingbay to ``specifier``, as uv records it, beside another requirement."""
+        text = self.receipt.read_text(encoding="utf-8")
+        held = f'{{ name = "wingbay", specifier = "{specifier}" }}'
+        other = '{ name = "contoso", specifier = "==1.0" }'
+        text = text.replace('[{ name = "wingbay" }]', f"[\n    {held},\n    {other},\n]")
+        self.receipt.write_text(text, encoding="utf-8")

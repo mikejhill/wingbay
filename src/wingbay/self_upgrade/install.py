@@ -3,8 +3,11 @@
 A uv tool install keeps the real launchers (``wgb.exe``, ``wingbay.exe``) in
 the tool's environment and copies them to uv's bin folder. When a launcher is
 in use while uv upgrades, the copy fails and the command can go missing; uv
-then reports nothing to upgrade. ``uv tool install wingbay --force`` repairs it
-once Wingbay is closed.
+then reports nothing to upgrade. ``uv tool install wingbay@latest --force``
+repairs it once Wingbay is closed.
+
+uv also records the version of ``uv tool install wingbay==1.2.3`` in its receipt
+and holds every later upgrade to it (ADR-0031).
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ import importlib
 import json
 import logging
 import os
+import re
 import shutil
 import sys
 import tomllib
@@ -27,8 +31,12 @@ from typing import Final
 logger = logging.getLogger(__name__)
 
 RECEIPT: Final = "uv-receipt.toml"
-# Verified to restore missing or stale launchers once Wingbay is closed.
-REPAIR: Final = "uv tool install wingbay --force"
+# Wingbay's own requirement in the receipt, held to one exact version.
+PIN: Final = re.compile(
+    r'''(?P<kept>\{\s*name\s*=\s*"wingbay")\s*,\s*specifier\s*=\s*"==(?P<version>[^"*,]+)"'''
+)
+# Verified to restore missing or stale launchers, and to clear a pin, once Wingbay is closed.
+REPAIR: Final = "uv tool install wingbay@latest --force"
 PYPI_URL: Final = "https://pypi.org/pypi/wingbay/json"
 PYPI_TIMEOUT: Final = 10.0
 # A launcher moved aside by an upgrade ends in this; the running one goes at the next start.
@@ -85,8 +93,8 @@ class Install:
     def launchers(self) -> list[Launcher]:
         """The commands uv's receipt says it installed; empty for other installs."""
         try:
-            receipt = tomllib.loads((self.prefix / RECEIPT).read_text(encoding="utf-8"))
-        except (OSError, tomllib.TOMLDecodeError):
+            receipt = tomllib.loads(self._receipt())
+        except tomllib.TOMLDecodeError:
             return []
         found: list[Launcher] = []
         for entry in receipt.get("tool", {}).get("entrypoints", []):
@@ -95,6 +103,48 @@ class Install:
                 installed = Path(path)
                 found.append(Launcher(name, installed, self.prefix / "Scripts" / installed.name))
         return found
+
+    def pinned(self) -> str | None:
+        """The exact version uv holds this install to, or None."""
+        found = PIN.search(self._receipt())
+        return str(found["version"]) if found is not None else None
+
+    def unpin(self) -> str:
+        """Clear an exact version pin; return the receipt as it was, for ``repin``.
+
+        Raises:
+            OSError: If the receipt cannot be written.
+        """
+        before = self._receipt()
+        after = PIN.sub(r"\g<kept>", before, count=1)
+        if after != before:
+            self._write_receipt(after)
+        return before
+
+    def repin(self, before: str) -> None:
+        """Put the receipt back after an upgrade that changed nothing."""
+        try:
+            if self._receipt() == PIN.sub(r"\g<kept>", before, count=1) != before:
+                self._write_receipt(before)
+        except OSError as err:
+            logger.warning("Cannot restore uv's receipt: %s", err)
+
+    def _receipt(self) -> str:
+        """The text of uv's receipt; empty when it cannot be read."""
+        try:
+            return (self.prefix / RECEIPT).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return ""
+
+    def _write_receipt(self, text: str) -> None:
+        """Replace uv's receipt in one step, so a crash never leaves half of it."""
+        path = self.prefix / RECEIPT
+        draft = path.with_name(f"{RECEIPT}.{os.getpid()}.tmp")
+        try:
+            draft.write_text(text, encoding="utf-8", newline="\n")
+            draft.replace(path)
+        finally:
+            draft.unlink(missing_ok=True)
 
     def problems(self) -> list[str]:
         """What is wrong with the commands, each with the repair; empty when all is well."""
@@ -155,7 +205,7 @@ class Install:
     def upgrade_hint(self) -> str:
         """How to upgrade this kind of install by hand."""
         commands = {
-            InstallKind.UV: "uv tool upgrade wingbay",
+            InstallKind.UV: REPAIR,
             InstallKind.PIPX: "pipx upgrade wingbay",
             InstallKind.PIP: f'"{sys.executable}" -m pip install --upgrade wingbay',
         }

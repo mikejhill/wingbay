@@ -129,7 +129,8 @@ def tool(tmp_path: Path) -> Tool:
     config = tmp_path / "offline.toml"  # not uv.toml, which the builds would find
     config.write_text(f"no-index = true\nfind-links = ['{links}']\n", encoding="utf-8")
     offline = env | {"UV_CONFIG_FILE": str(config)}
-    uv("tool", "install", "wingbay", env=offline, cwd=tmp_path)
+    # An exact version is the harder case: uv records it and holds upgrades to it (ADR-0031).
+    uv("tool", "install", f"wingbay=={OLD}", env=offline, cwd=tmp_path)
     build(NEW, tmp_path, links, env)
     return Tool(tmp_path / "tools" / "wingbay", tmp_path / "bin", offline)
 
@@ -159,6 +160,7 @@ def test_the_command_upgrades_itself_and_returns_when_done(tool: Tool) -> None:
 
     sys.stdout.write("".join(seen) + rest)
     assert upgrade.returncode == 0, rest
+    assert f"uv had pinned Wingbay to {OLD}." in rest
     assert f"Wingbay is now {NEW}." in rest
     for name in ("wgb.exe", "wingbay.exe"):
         installed = (tool.bin / name).read_bytes()
