@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.3](https://github.com/mikejhill/wingbay/compare/v0.21.2...v0.21.3) (2026-12-31)
+
+
+### Bug Fixes
+
+* move between dialog buttons with the arrow keys ([#106](https://github.com/mikejhill/wingbay/issues/106)) ([a8c13ba](https://github.com/mikejhill/wingbay/commit/a8c13ba7f0c46b64c951978e21fb00252ccd7a44))
+
 ## [0.21.2](https://github.com/mikejhill/wingbay/compare/v0.21.1...v0.21.2) (2026-12-31)
 
 
