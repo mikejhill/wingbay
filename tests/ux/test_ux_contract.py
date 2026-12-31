@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, override
+from typing import Any, cast, override
 
 import pytest
 from rich.cells import cell_len
@@ -56,6 +56,7 @@ from wingbay.risks import RiskySetting
 from wingbay.runs import (
     INSTALLER_NOTICE,
     BrokerError,
+    BrokerProblem,
     BrokerState,
     CancelToken,
     FileJournal,
@@ -75,6 +76,7 @@ from wingbay.tui.screens import run as run_screen
 from wingbay.tui.screens.broker import BrokerDialog, BrokerLostDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall
 from wingbay.tui.screens.details import DetailsDialog
+from wingbay.tui.screens.dialog import ButtonDialog
 from wingbay.tui.screens.help import GLOBAL, KEYS, HelpScreen
 from wingbay.tui.screens.history import LOG_GONE, HistoryLogScreen, HistoryScreen
 from wingbay.tui.screens.log import LogScreen
@@ -441,7 +443,7 @@ async def test_ux_03_uninstall_asks_first() -> None:
         assert isinstance(dialog, ConfirmUninstall)
         assert rig.app.focused is not None
         assert rig.app.focused.id == "no"
-        await pilot.press("tab", "tab", "enter")
+        await pilot.press("enter")
         await settle(pilot)
         assert rig.snapshot() == before, "Enter on the focused No keeps the packages"
         assert isinstance(rig.app.screen, ReviewScreen)
@@ -451,6 +453,12 @@ async def test_ux_03_uninstall_asks_first() -> None:
         await pilot.press("escape")
         await settle(pilot)
         assert rig.snapshot() == before, "Escape keeps the packages"
+
+        await pilot.press("enter")
+        await pilot.pause()
+        await pilot.press("right", "left", "enter")
+        await settle(pilot)
+        assert rig.snapshot() == before, "moving back to No keeps the packages"
 
         await pilot.press("enter")
         await pilot.pause()
@@ -3016,3 +3024,103 @@ async def test_ux_41_help_says_where_the_name_comes_from_and_what_runs() -> None
         about = static_text(rig.app, "#help-about")
         assert about.startswith(messages.NAME_ORIGIN)
         assert "no warranty" in about
+
+
+# UX-47
+
+
+PROBLEM = BrokerProblem(reason="The broker is outdated.", fix="Update it.")
+BUTTON_DIALOGS: dict[str, Callable[[], ButtonDialog]] = {
+    "uninstall": lambda: ConfirmUninstall(["Contoso App"]),
+    "broker": lambda: BrokerDialog(PROBLEM, 2),
+    "broker_lost": lambda: BrokerLostDialog(PROBLEM, 2),
+    "broker_setup": lambda: BrokerSetupDialog(install=True),
+    "notice": NoticeDialog,
+    "risk": lambda: RiskDialog(
+        (RiskySetting("Setting", "--flag", "skip a check", "Turn it off."),)
+    ),
+}
+
+
+async def open_dialog(pilot: Pilot[int], dialog: ButtonDialog) -> list[Button]:
+    """Show ``dialog`` over the grid, focus its first button, and return its buttons."""
+    await settle(pilot)
+    pilot.app.push_screen(dialog)
+    await wait_for(pilot, lambda: showing(cast("WingbayApp", pilot.app), type(dialog)))
+    buttons = list(dialog.query(Button))
+    buttons[0].focus()
+    await pilot.pause()
+    return buttons
+
+
+def test_ux_47_every_dialog_with_buttons_is_covered() -> None:
+    kinds = {type(make()) for make in BUTTON_DIALOGS.values()} | {PinDialog}
+    assert set(ButtonDialog.__subclasses__()) == kinds
+
+
+@pytest.mark.parametrize("name", BUTTON_DIALOGS)
+async def test_ux_47_left_and_right_reach_every_button_and_stop_at_the_ends(name: str) -> None:
+    app = Rig().app
+
+    async with app.run_test(size=SIZE) as pilot:
+        buttons = await open_dialog(pilot, BUTTON_DIALOGS[name]())
+        for button in [*buttons[1:], buttons[-1]]:
+            await pilot.press("right")
+            assert app.focused is button
+        for button in [*reversed(buttons[:-1]), buttons[0]]:
+            await pilot.press("left")
+            assert app.focused is button
+
+
+@pytest.mark.parametrize("name", BUTTON_DIALOGS)
+async def test_ux_47_tab_reaches_every_button(name: str) -> None:
+    app = Rig().app
+
+    async with app.run_test(size=SIZE) as pilot:
+        buttons = await open_dialog(pilot, BUTTON_DIALOGS[name]())
+        for button in buttons[1:]:
+            await pilot.press("tab")
+            assert app.focused is button
+        await pilot.press("shift+tab")
+        assert app.focused is buttons[-2]
+
+
+@pytest.mark.parametrize("name", BUTTON_DIALOGS)
+async def test_ux_47_an_arrow_starts_on_the_first_button_when_none_has_focus(name: str) -> None:
+    app = Rig().app
+
+    async with app.run_test(size=SIZE) as pilot:
+        buttons = await open_dialog(pilot, BUTTON_DIALOGS[name]())
+        app.screen.set_focus(None)
+        await pilot.press("right")
+        assert app.focused is buttons[0]
+
+
+async def test_ux_47_enter_presses_the_button_moved_to() -> None:
+    app = Rig().app
+    answers: list[bool | None] = []
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        app.push_screen(ConfirmUninstall(["Contoso App"]), answers.append)
+        await wait_for(pilot, lambda: showing(app, ConfirmUninstall))
+        await pilot.press("right", "enter")
+        await pilot.pause()
+        assert answers == [True]
+
+
+async def test_ux_47_pin_dialog_arrows_move_buttons_but_edit_the_range() -> None:
+    app = Rig().app
+
+    async with app.run_test(size=SIZE) as pilot:
+        dialog = PinDialog(["Contoso App"], current=PinKind.GATING, version="1.2")
+        cancel, pin = await open_dialog(pilot, dialog)
+        await pilot.press("right")
+        assert app.focused is pin
+        await pilot.press("left")
+        assert app.focused is cancel
+        box = dialog.query_one("#pin-range", Input)
+        box.focus()
+        await pilot.press("end", "left")
+        assert app.focused is box
+        assert box.cursor_position == 2

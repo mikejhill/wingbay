@@ -13,9 +13,10 @@ from textual.widgets import Button, Static
 
 from wingbay import labels, messages
 from wingbay.risks import RiskySetting
+from wingbay.tui.screens.dialog import ButtonDialog
 
 
-class RiskDialog(ModalScreen[bool]):
+class RiskDialog(ModalScreen[bool], ButtonDialog):
     """Explain each risky setting and ask whether to go back or to continue.
 
     Focus starts on "Go Back"; Enter and Escape answer it. Continuing is the

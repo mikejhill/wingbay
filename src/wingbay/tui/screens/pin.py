@@ -15,6 +15,7 @@ from textual.widgets import Button, Input, RadioButton, RadioSet, Static
 from wingbay import labels
 from wingbay.pins import RANGE_PATTERN, PinKind
 from wingbay.shared import DisplayText
+from wingbay.tui.screens.dialog import ButtonDialog
 
 SHOWN_NAMES: Final = 8
 KINDS: Final = tuple(PinKind)
@@ -51,7 +52,7 @@ class NameList:
         return "\n".join(shown)
 
 
-class PinDialog(ModalScreen[PinChoice | None]):
+class PinDialog(ModalScreen[PinChoice | None], ButtonDialog):
     """Choose Pinning, Blocking, or Gating with a range to queue; Escape cancels.
 
     For packages that are all pinned already, Unpin comes first and is chosen,

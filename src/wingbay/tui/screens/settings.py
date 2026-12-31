@@ -22,6 +22,7 @@ from wingbay.tui.desktop import desktop_of
 from wingbay.tui.host import AppHost
 from wingbay.tui.model import TypeFilter
 from wingbay.tui.preferences import Preferences
+from wingbay.tui.screens.dialog import ButtonDialog
 from wingbay.tui.widgets import FitTable, TitleBar, say
 
 # The choices of each setting: its saved value and what the page shows.
@@ -338,7 +339,7 @@ class SettingsScreen(Screen[None]):
         self.dismiss(None)
 
 
-class BrokerSetupDialog(ModalScreen[bool]):
+class BrokerSetupDialog(ModalScreen[bool], ButtonDialog):
     """Explain installing or removing the broker, and ask first. Focus starts on Go Back."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
