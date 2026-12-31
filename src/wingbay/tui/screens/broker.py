@@ -25,7 +25,6 @@ class BrokerDialog(ModalScreen[bool], ButtonDialog):
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "answer(False)", "Go Back"),
-        Binding("y", "answer(True)", "Continue Without It"),
     ]
 
     def __init__(self, problem: BrokerProblem, prompts: int) -> None:

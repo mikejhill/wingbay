@@ -25,7 +25,6 @@ class RiskDialog(ModalScreen[bool], ButtonDialog):
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "answer(False)", "Go Back"),
-        Binding("y", "answer(True)", "Continue"),
     ]
 
     def __init__(self, risks: tuple[RiskySetting, ...]) -> None:

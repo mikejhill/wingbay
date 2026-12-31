@@ -18,14 +18,13 @@ from wingbay.tui.screens.dialog import ButtonDialog
 class NoticeDialog(ModalScreen[bool], ButtonDialog):
     """Say what running installers means before the first run (UX-41).
 
-    Focus starts on "Go Back"; Enter and Escape answer it. Only ``y``, a click on
-    "I Understand", or moving to it and pressing Enter goes on, which the caller records
+    Focus starts on "Go Back"; Enter and Escape answer it. Only a click on
+    "I Understand", or moving to it and pressing Enter, goes on, which the caller records
     so the notice shows once.
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "answer(False)", "Go Back"),
-        Binding("y", "answer(True)", "I Understand"),
     ]
 
     @override

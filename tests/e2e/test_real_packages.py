@@ -195,7 +195,7 @@ class App:
             asks = isinstance(screen, NoticeDialog | RiskDialog | ConfirmUninstall)
             if asks and screen.is_mounted and screen not in answered:
                 answered.add(screen)
-                await self.pilot.press("y")
+                await self.pilot.press("right", "enter")
             await self.pilot.pause(0.1)
         screen = self.pilot.app.screen
         assert isinstance(screen, SummaryScreen)

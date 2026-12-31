@@ -21,14 +21,13 @@ SHOWN_NAMES: Final = 8
 class ConfirmUninstall(ModalScreen[bool], ButtonDialog):
     """Ask before removing packages.
 
-    Focus starts on "No"; Enter and Escape answer No. Only Y, a click on
-    "Yes, Uninstall", or moving to it and pressing Enter proceeds.
+    Focus starts on "No"; Enter and Escape answer No. Only a click on
+    "Yes, Uninstall", or moving to it and pressing Enter, proceeds (ADR-0034).
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "answer(False)", "Keep Them"),
         Binding("n", "answer(False)", "No", show=False),
-        Binding("y", "answer(True)", "Yes, Uninstall"),
     ]
 
     def __init__(self, names: list[str]) -> None:
