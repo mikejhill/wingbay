@@ -54,8 +54,8 @@ def make_app(
 # A mixed queue: an uninstall, a pin, an unpin with its upgrade, a stale pin's unpin, and an
 # install from a search, which stays listed because it is queued.
 QUEUE_KEYS = (
-    "down", "down", "r", "down", "p", "1", "enter", "3", "p", "enter", "u", "down", "p",
-    "enter", "4", "slash", *"sable", "enter", "i", "slash", *("backspace",) * 5, "escape",
+    "down", "down", "r", "down", "p", "3", "p", "u", "down", "p",
+    "4", "slash", *"sable", "enter", "i", "slash", *("backspace",) * 5, "escape",
 )  # fmt: skip
 
 
@@ -131,7 +131,7 @@ def test_grid_pinned(snap_compare: SnapCompare, theme: str) -> None:
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_pin_dialog(snap_compare: SnapCompare, theme: str) -> None:
-    assert snap(snap_compare, theme, "small", ["p", "3"])
+    assert snap(snap_compare, theme, "small", ["P", "3"])
 
 
 @pytest.mark.parametrize("theme", THEMES)

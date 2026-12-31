@@ -56,7 +56,7 @@ class PinDialog(ModalScreen[PinChoice | None], ButtonDialog):
     """Choose Pinning, Blocking, or Gating with a range to queue; Escape cancels.
 
     For packages that are all pinned already, Unpin comes first and is chosen,
-    so ``p`` then Enter unpins, and picking a kind changes the pin instead.
+    and picking a kind changes the pin instead.
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
