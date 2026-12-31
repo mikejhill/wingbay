@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/mikejhill/wingbay/compare/v0.22.0...v0.22.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* stop y from confirming a dialog ([#110](https://github.com/mikejhill/wingbay/issues/110)) ([ee31b1d](https://github.com/mikejhill/wingbay/commit/ee31b1d3b04569d814f3a9ab9e78df7d581e7f75))
+
 ## [0.22.0](https://github.com/mikejhill/wingbay/compare/v0.21.3...v0.22.0) (2026-12-31)
 
 
