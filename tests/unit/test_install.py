@@ -50,7 +50,7 @@ def test_a_package_outside_its_environment_is_a_source_checkout(tmp_path: Path) 
 
 @pytest.mark.parametrize(
     ("kind_dir", "command"),
-    [("uv", "uv tool upgrade wingbay"), ("pipx", "pipx upgrade wingbay")],
+    [("uv", REPAIR), ("pipx", "pipx upgrade wingbay")],
 )
 def test_the_upgrade_hint_names_the_installer(tmp_path: Path, kind_dir: str, command: str) -> None:
     if kind_dir == "uv":
@@ -102,13 +102,35 @@ def test_a_stale_launcher_is_reported_with_the_repair(tool: ToolDir) -> None:
 
 
 def test_the_repair_is_the_command_verified_to_restore_launchers() -> None:
-    assert REPAIR == "uv tool install wingbay --force"
+    assert REPAIR == "uv tool install wingbay@latest --force"
 
 
 def test_a_launcher_without_its_source_copy_is_not_guessed_at(tool: ToolDir) -> None:
     (tool.prefix / "Scripts" / "wgb.exe").unlink()
 
     assert tool.install.problems() == []
+
+
+@pytest.mark.parametrize(
+    ("specifier", "pinned"),
+    [("==0.11.1", "0.11.1"), ("==0.11.*", None), ("<0.12", None), ("==0.11.1,<1", None)],
+)
+def test_only_an_exact_version_is_a_pin(tool: ToolDir, specifier: str, pinned: str | None) -> None:
+    tool.require(specifier)
+
+    assert tool.install.pinned() == pinned
+
+
+def test_clearing_a_pin_keeps_the_rest_of_the_receipt(tool: ToolDir) -> None:
+    tool.require("==0.11.1")
+    before = tool.receipt.read_text(encoding="utf-8")
+
+    tool.install.unpin()
+
+    after = tool.receipt.read_text(encoding="utf-8")
+    assert after == before.replace(', specifier = "==0.11.1"', "")
+    assert '{ name = "contoso", specifier = "==1.0" }' in after
+    assert [path.name for path in tool.prefix.glob("uv-receipt*")] == ["uv-receipt.toml"]
 
 
 def test_no_receipt_means_nothing_to_check(tmp_path: Path) -> None:

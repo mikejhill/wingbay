@@ -52,4 +52,4 @@ A change to the CLI exit codes, a removed CLI option, or a change to the setting
 
 ## Install a Release
 
-Users install from PyPI with `uv tool install wingbay` (or `pipx install wingbay`) and upgrade with `uv tool upgrade wingbay`; see the [root README](../README.md#quick-start).
+Users install from PyPI with `uv tool install wingbay` (or `pipx install wingbay`) and upgrade with `wgb self-upgrade`; see the [root README](../README.md#quick-start). Never tell a user to install `wingbay==<version>`: uv keeps that version as a pin ([ADR-0031](decisions/0031-clear-an-exact-version-pin-on-self-upgrade.md)).

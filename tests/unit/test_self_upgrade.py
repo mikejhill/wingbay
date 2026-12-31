@@ -65,7 +65,8 @@ class Pc:
         self.ran.append(list(command))
         if command[0] != UV:
             return self.broker_exit
-        if self.uv_exit == 0:
+        held = "specifier" in self.tool.receipt.read_text(encoding="utf-8").split("contoso")[0]
+        if self.uv_exit == 0 and not held:
             self.version = self.offered
             for launcher in self.tool.install.launchers():
                 launcher.source.write_bytes(NEW_LAUNCHER)
@@ -160,7 +161,42 @@ def test_a_version_uv_holds_back_is_not_reported_as_an_upgrade(pc: Pc) -> None:
     screen = Screen()
 
     assert not pc.upgrade(screen)
-    assert screen.errors == ["uv did not install a newer version; Wingbay is still 0.11.1."]
+    assert screen.errors == [
+        "uv did not install a newer version; Wingbay is still 0.11.1.",
+        f"Close Wingbay, then run: {REPAIR}",
+    ]
+
+
+def test_an_exact_pin_does_not_hold_the_upgrade_back(pc: Pc) -> None:
+    pc.tool.require("==0.11.1")
+    screen = Screen()
+
+    assert pc.upgrade(screen)
+
+    assert "uv had pinned Wingbay to 0.11.1. This upgrade removes the pin." in screen.lines
+    assert screen.lines[-1] == "Wingbay is now 0.12.0."
+    assert pc.tool.install.pinned() is None
+
+
+@pytest.mark.parametrize(("uv_exit", "offered"), [(2, "0.12.0"), (0, "0.11.1")])
+def test_an_upgrade_that_changes_nothing_keeps_the_pin(pc: Pc, uv_exit: int, offered: str) -> None:
+    pc.tool.require("==0.11.1")
+    before = pc.tool.receipt.read_text(encoding="utf-8")
+    pc.uv_exit, pc.offered = uv_exit, offered
+
+    assert not pc.upgrade(Screen())
+
+    assert pc.tool.receipt.read_text(encoding="utf-8") == before
+
+
+def test_a_range_the_user_chose_holds_the_upgrade_back(pc: Pc) -> None:
+    pc.tool.require("<0.12")
+    screen = Screen()
+
+    assert not pc.upgrade(screen)
+
+    assert pc.tool.receipt.read_text(encoding="utf-8").count("<0.12") == 1
+    assert screen.errors[-1].endswith(REPAIR)
 
 
 def test_the_newest_version_does_nothing(pc: Pc) -> None:
@@ -208,7 +244,7 @@ def test_a_missing_uv_gets_the_command_to_run(pc: Pc) -> None:
     assert not pc.upgrade(screen, uv=None)
     assert screen.errors == [
         "uv is not on PATH.",
-        "Close Wingbay, then run: uv tool upgrade wingbay",
+        f"Close Wingbay, then run: {REPAIR}",
     ]
 
 

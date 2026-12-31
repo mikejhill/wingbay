@@ -143,14 +143,18 @@ class SelfUpgrade:
 
     def _upgrade(self, terminal: Terminal, uv: str) -> bool:
         """Run uv, check the result with the new command, and offer the broker update."""
+        pinned = self.install.pinned()
         try:
             self.install.release_launchers()
+            receipt = self.install.unpin()
         except OSError as err:
             return self._refuse(
                 terminal,
-                f"Cannot prepare the Wingbay commands for the upgrade: {err}",
+                f"Cannot prepare Wingbay for the upgrade: {err}",
                 self.install.upgrade_hint(),
             )
+        if pinned is not None:
+            terminal.say(f"uv had pinned Wingbay to {pinned}. This upgrade removes the pin.")
         upgraded = self._run([uv, "tool", "upgrade", "wingbay"]) == 0
         self.install.restore_launchers()
         self.install.sweep()
@@ -159,6 +163,8 @@ class SelfUpgrade:
         wgb = str(launchers[0].installed) if launchers else None
         version = self._version(wgb) if wgb is not None else ""
         problems = self.install.problems()
+        if not upgraded or version == self.current:
+            self.install.repin(receipt)
         if wgb is None or not upgraded or not version or problems:
             return self._refuse(
                 terminal,
@@ -167,7 +173,9 @@ class SelfUpgrade:
             )
         if version == self.current:
             return self._refuse(
-                terminal, f"uv did not install a newer version; Wingbay is still {version}."
+                terminal,
+                f"uv did not install a newer version; Wingbay is still {version}.",
+                self.install.upgrade_hint(),
             )
         terminal.say(f"Wingbay is now {version}.")
         self._offer_broker(terminal, wgb)
