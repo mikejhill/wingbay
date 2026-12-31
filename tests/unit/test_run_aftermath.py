@@ -41,6 +41,12 @@ RESTART_FIRST = 0x8A15010A
 WIDGET = package()
 
 
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never wait on the real clock for a change these tests script as missing."""
+    monkeypatch.setattr("wingbay.runs.core.confirmation.WAIT_SECONDS", 0.0)
+
+
 class Runner:
     """Gives every item the same result."""
 
