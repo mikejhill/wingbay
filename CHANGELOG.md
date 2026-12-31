@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.1](https://github.com/mikejhill/wingbay/compare/v0.21.0...v0.21.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* let self-upgrade upgrade an install that uv pinned ([#102](https://github.com/mikejhill/wingbay/issues/102)) ([64eeebc](https://github.com/mikejhill/wingbay/commit/64eeebc9b29a591c6c876cd41ead58e2b82f3f68))
+
 ## [0.21.0](https://github.com/mikejhill/wingbay/compare/v0.20.0...v0.21.0) (2026-12-31)
 
 
