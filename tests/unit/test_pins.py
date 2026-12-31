@@ -12,7 +12,7 @@ from tests.support import fake_winget
 from tests.support.builders import package
 from wingbay.demo import FakeCatalog, FakePins, FakeRunner, FakeWorld
 from wingbay.pins import Pin, PinCommand, PinError, PinKind, PinRules, WingetPins
-from wingbay.pins.winget_pins import PinDatabase
+from wingbay.pins.winget_pins import NOT_ADDED, NOT_REMOVED, PinDatabase
 from wingbay.runs import PackageService
 
 WINGET_SOURCE = "Microsoft.Winget.Source_8wekyb3d8bbwe"
@@ -151,8 +151,12 @@ def test_the_default_store_is_in_app_installer_local_state(
     )  # fmt: skip
 
 
+def pins_in(path: Path) -> WingetPins:
+    return WingetPins(PinDatabase(path), [sys.executable, fake_winget.__file__])
+
+
 def fake_pins(tmp_path: Path) -> WingetPins:
-    return WingetPins(PinDatabase(tmp_path / "none.db"), [sys.executable, fake_winget.__file__])
+    return pins_in(tmp_path / "none.db")
 
 
 def test_winget_pins_add_and_remove(tmp_path: Path) -> None:
@@ -165,6 +169,50 @@ def test_winget_pins_add_and_remove(tmp_path: Path) -> None:
     assert added.message == "Pin added successfully"
     assert removed.ok
     assert removed.message == "Pin removed successfully"
+
+
+@pytest.mark.parametrize(
+    ("row", "kind", "version", "ok"),
+    [
+        ((2, ""), PinKind.PINNING, None, True),
+        ((3, "1.*"), PinKind.GATING, "1.*", True),
+        ((3, "2.*"), PinKind.GATING, "1.*", False),
+        ((2, ""), PinKind.BLOCKING, None, False),
+        (None, PinKind.PINNING, None, False),
+    ],
+)
+def test_an_added_pin_must_be_in_the_store(
+    tmp_path: Path, row: tuple[int, str] | None, kind: PinKind, version: str | None, *, ok: bool
+) -> None:
+    rows = [("contoso.widget", "Contoso.CustomSource", *row)] if row is not None else []
+    path = pin_store(tmp_path / "pinning.db", [*rows, ("Contoso.Other", WINGET_SOURCE, 4, "")])
+
+    outcome = pins_in(path).add(package("Contoso.Widget"), kind, version)
+
+    assert outcome.ok is ok
+    assert ok or outcome.message == NOT_ADDED
+
+
+@pytest.mark.parametrize(
+    ("left", "ok"), [(WINGET_SOURCE, False), ("StoreEdgeFD", True), (None, True)]
+)
+def test_a_removed_pin_must_be_gone_from_the_store(
+    tmp_path: Path, left: str | None, *, ok: bool
+) -> None:
+    rows = [("Contoso.Widget", left, 2, "")] if left is not None else []
+
+    outcome = pins_in(pin_store(tmp_path / "pinning.db", rows)).remove(
+        Pin("Contoso.Widget", PinKind.PINNING, "winget")
+    )
+
+    assert outcome.ok is ok
+    assert ok or outcome.message == NOT_REMOVED
+
+
+def test_wingets_word_stands_when_the_store_cannot_be_read(tmp_path: Path) -> None:
+    path = pin_store(tmp_path / "pinning.db", [], major="2")
+
+    assert pins_in(path).add(package("Contoso.Widget"), PinKind.PINNING, None).ok
 
 
 def test_winget_pins_reports_the_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

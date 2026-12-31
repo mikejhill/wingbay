@@ -37,6 +37,7 @@ from wingbay.planning import (
     Step,
 )
 from wingbay.risks import Acknowledgements, RiskySetting, SettingsProbe
+from wingbay.runs.core.confirmation import Confirmation
 from wingbay.runs.core.denials import UpgradeDenials
 from wingbay.runs.core.executor import (
     BrokerFallback,
@@ -66,7 +67,6 @@ from wingbay.runs.core.ports import (
     RestartState,
     RunJournal,
 )
-from wingbay.runs.core.removal import RemovalCheck
 from wingbay.shared import CommandLine, DisplayText
 
 # The acknowledgement name of the notice shown before the first run (UX-41).
@@ -514,7 +514,7 @@ class PackageService:
             broker,
             gate=self.installer_gate,
             processes=self.processes,
-            removal=RemovalCheck(self.installed_state),
+            confirmation=Confirmation(self.installed_state, catalog=self.catalog),
         )
 
     def run(self, plan: Plan, progress: ProgressSink, cancel: CancelToken) -> RunSummary:

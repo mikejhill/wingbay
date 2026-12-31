@@ -1,22 +1,24 @@
-"""An uninstall counts as done only once WinGet no longer lists the package."""
+"""A step counts as done only once WinGet lists what it should have left."""
 
 from __future__ import annotations
 
 import subprocess
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
-from typing import Final
+from typing import Final, override
 
 import pytest
 
 from tests.support import builders
 from tests.support.builders import ProgressLog
-from wingbay.packages import Action
+from wingbay.demo import FakeCatalog, FakeWorld
+from wingbay.packages import Action, CatalogError
 from wingbay.planning import Plan, PlanItem
 from wingbay.runs import CancelToken, ItemResult, ItemStatus, ProgressSink, WingetInstalled
+from wingbay.runs.core.confirmation import NOTE_SECONDS, WAIT_SECONDS, Confirmation
 from wingbay.runs.core.executor import Executor
-from wingbay.runs.core.removal import NOTE_SECONDS, WAIT_SECONDS, RemovalCheck
 
 NOT_FOUND: Final = 0x8A150014
 
@@ -49,6 +51,22 @@ class State:
         return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
 
 
+class Versions(FakeCatalog):
+    """Lists installed versions from a script; the last answer repeats, None cannot be read."""
+
+    def __init__(self, *answers: tuple[str, ...] | None) -> None:
+        super().__init__(FakeWorld())
+        self.answers = list(answers)
+
+    @override
+    def installed_versions(self, package_id: str) -> tuple[str, ...]:
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if answer is None:
+            msg = "the bridge stopped"
+            raise CatalogError(msg)
+        return answer
+
+
 class Time:
     """A clock that only sleeping moves."""
 
@@ -66,14 +84,17 @@ DONE: Final = ItemResult(1, ItemStatus.SUCCEEDED, exit_code=0)
 
 
 class Case:
-    """One uninstall run through the executor with a scripted installed state."""
+    """One step run through the executor with a scripted installed state."""
 
-    def __init__(self, state: State, result: ItemResult = DONE) -> None:
+    def __init__(
+        self, state: State, result: ItemResult = DONE, catalog: Versions | None = None
+    ) -> None:
         self.time = Time()
         self.log = ProgressLog()
         self.cancel = CancelToken()
         self.executor = Executor(
-            Runner(result), removal=RemovalCheck(state, self.time.sleep, self.time.clock)
+            Runner(result),
+            confirmation=Confirmation(state, self.time.sleep, self.time.clock, catalog),
         )
 
     def run(self, item: PlanItem | None = None) -> ItemResult:
@@ -82,7 +103,7 @@ class Case:
 
     @property
     def notes(self) -> list[str]:
-        return [e.output for e in self.log.events if "still installed" in e.output]
+        return [e.output for e in self.log.events if e.output.startswith("Waiting for WinGet")]
 
 
 def test_an_uninstall_is_done_at_once_when_the_package_is_gone() -> None:
@@ -105,7 +126,7 @@ def test_an_uninstall_waits_for_an_uninstaller_that_outlives_winget() -> None:
     assert result == DONE
     assert case.time.now == pytest.approx(4.0)
     assert len(case.notes) == 1
-    assert case.notes[0].startswith("Waiting for the uninstaller to finish: ")
+    assert case.notes[0].startswith("Waiting for WinGet to confirm the uninstall: ")
 
 
 def test_an_uninstall_fails_when_the_package_stays_installed() -> None:
@@ -132,7 +153,7 @@ def test_interrupting_ends_the_wait() -> None:
 
     case.executor = Executor(
         Runner(DONE),
-        removal=RemovalCheck(State(True), sleep, case.time.clock),
+        confirmation=Confirmation(State(True), sleep, case.time.clock),
     )
     result = case.run()
 
@@ -147,8 +168,9 @@ def test_wingets_word_stands_when_the_state_cannot_be_read() -> None:
 @pytest.mark.parametrize(
     ("action", "result"),
     [
-        (Action.INSTALL, DONE),
-        (Action.UPGRADE, DONE),
+        (Action.INSTALL, ItemResult(1, ItemStatus.FAILED, exit_code=1603)),
+        (Action.INSTALL, ItemResult(1, ItemStatus.SUCCEEDED, 3010, reboot_required=True)),
+        (Action.UPGRADE, ItemResult(1, ItemStatus.SUCCEEDED, 3010, reboot_required=True)),
         (Action.UNINSTALL, ItemResult(1, ItemStatus.FAILED, exit_code=1603)),
         (Action.UNINSTALL, ItemResult(1, ItemStatus.SUCCEEDED, 3010, reboot_required=True)),
     ],
@@ -158,6 +180,70 @@ def test_other_results_are_not_checked(action: Action, result: ItemResult) -> No
 
     assert Case(state, result).run(builders.item(1, action=action)) == result
     assert state.asked == []
+
+
+def test_an_install_waits_until_the_package_is_listed() -> None:
+    case = Case(State(False, True))
+
+    assert case.run(builders.item(1, action=Action.INSTALL)) == DONE
+    assert case.time.now == pytest.approx(2.0)
+    assert case.notes[0].startswith("Waiting for WinGet to confirm the install: ")
+
+
+def test_an_install_fails_when_the_package_is_never_listed() -> None:
+    result = Case(State(False)).run(builders.item(1, action=Action.INSTALL))
+
+    assert result.status is ItemStatus.FAILED
+    assert "is not listed as installed; its installer may still be running" in result.message
+
+
+def upgrade(old: str | None = "1.0", target: str | None = "2.0") -> PlanItem:
+    item = builders.item(1, action=Action.UPGRADE)
+    package = replace(item.package, installed_version=old)
+    return replace(item, package=package, target_version=target)
+
+
+@pytest.mark.parametrize(
+    ("item", "listed"),
+    [
+        pytest.param(upgrade(), ("2.0",), id="target"),
+        pytest.param(upgrade(), ("2.0.0.0",), id="target-with-more-zeros"),
+        pytest.param(upgrade(), ("1.0", "2.0"), id="side-by-side"),
+        pytest.param(upgrade(), ("1.9.7",), id="registers-another-version"),
+        pytest.param(upgrade(target=None), ("1.1",), id="no-target"),
+        pytest.param(upgrade(old="Unknown"), ("Unknown",), id="unknown-version"),
+        pytest.param(upgrade(old=None), ("1.0",), id="no-old-version"),
+        pytest.param(upgrade(), None, id="cannot-be-read"),
+    ],
+)
+def test_an_upgrade_is_done_at_once(item: PlanItem, listed: tuple[str, ...] | None) -> None:
+    case = Case(State(True), catalog=Versions(listed))
+
+    assert case.run(item) == DONE
+    assert case.time.now == 0
+
+
+def test_an_upgrade_waits_for_an_installer_that_outlives_winget() -> None:
+    case = Case(State(True), catalog=Versions(("1.0",), (), ("2.0",)))
+
+    assert case.run(upgrade()) == DONE
+    assert case.time.now == pytest.approx(4.0)
+
+
+@pytest.mark.parametrize("listed", [("1.0",), ("1.0.0",), ("1.0", "1.5")])
+def test_an_upgrade_fails_when_the_old_version_stays(listed: tuple[str, ...]) -> None:
+    result = Case(State(True), catalog=Versions(listed)).run(upgrade())
+
+    assert result.status is ItemStatus.FAILED
+    assert "is still at version 1.0; its installer" in result.message
+    assert not result.old_removed
+
+
+def test_an_upgrade_that_left_nothing_installed_is_marked_for_a_new_install() -> None:
+    result = Case(State(False), catalog=Versions(())).run(upgrade())
+
+    assert result.status is ItemStatus.FAILED
+    assert result.old_removed
 
 
 class TestWingetInstalled:

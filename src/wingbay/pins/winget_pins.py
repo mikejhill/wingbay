@@ -23,7 +23,7 @@ from typing import Final
 from wingbay.packages import Package
 from wingbay.pins.commands import PinCommand
 from wingbay.pins.errors import PinError
-from wingbay.pins.models import Pin, PinKind, PinOutcome
+from wingbay.pins.models import Pin, PinKind, PinOutcome, PinRules
 from wingbay.shared import DisplayText, ExitCodes, OutputDecoder
 
 logger = logging.getLogger(__name__)
@@ -40,6 +40,8 @@ SOURCE_NAMES: Final = {
 }
 INSTALLED_SOURCES: Final = ("*PredefinedInstalledSource", "")
 PIN_TIMEOUT: Final = 120.0
+NOT_ADDED: Final = "WinGet reported success, but its pin store does not hold this pin"
+NOT_REMOVED: Final = "WinGet reported success, but the pin is still in its pin store"
 
 
 class PinDatabase:
@@ -54,13 +56,18 @@ class PinDatabase:
         local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
         return Path(local) / "Packages" / APP_INSTALLER / "LocalState" / "pinning.db"
 
+    @property
+    def exists(self) -> bool:
+        """True once WinGet made its store, which it does with the first pin."""
+        return self._path.is_file()
+
     def read(self) -> list[Pin]:
         """Return every pin; no store yet means no pins.
 
         Raises:
             PinError: If the store cannot be read or has an unknown layout.
         """
-        if not self._path.is_file():
+        if not self.exists:
             return []
         try:
             with sqlite3.connect(f"{self._path.as_uri()}?mode=ro", uri=True, timeout=5) as db:
@@ -115,12 +122,35 @@ class WingetPins:
         return self._database.read()
 
     def add(self, package: Package, kind: PinKind, version: str | None) -> PinOutcome:
-        """Pin ``package`` with ``winget pin add``."""
-        return self._run(package.id, PinCommand.add(package, kind, version))
+        """Pin ``package`` with ``winget pin add``, and confirm that the store holds the pin."""
+        outcome = self._run(package.id, PinCommand.add(package, kind, version))
+        pins = self._stored(package.id) if outcome.ok else None
+        gated = PinRules.check(package, kind, version)
+        if pins is None or any(
+            pin.kind is kind and (gated is None or pin.version == gated) for pin in pins
+        ):
+            return outcome
+        return PinOutcome(package.id, ok=False, message=NOT_ADDED)
 
     def remove(self, pin: Pin) -> PinOutcome:
-        """Remove ``pin`` with ``winget pin remove``."""
-        return self._run(pin.package_id, PinCommand.remove(pin.package_id, pin.source))
+        """Remove ``pin`` with ``winget pin remove``, and confirm that the store dropped it."""
+        outcome = self._run(pin.package_id, PinCommand.remove(pin.package_id, pin.source))
+        pins = self._stored(pin.package_id) if outcome.ok else None
+        if pins is not None and any(left.source == pin.source for left in pins):
+            return PinOutcome(pin.package_id, ok=False, message=NOT_REMOVED)
+        return outcome
+
+    def _stored(self, package_id: str) -> list[Pin] | None:
+        """The pins the store holds for one package; None when that cannot be read."""
+        if not self._database.exists:
+            return None
+        try:
+            pins = self._database.read()
+        except PinError as err:
+            logger.info("Cannot confirm the pin of %s: %s", package_id, err)
+            return None
+        wanted = package_id.casefold()
+        return [p for p in pins if p.package_id.casefold() == wanted]
 
     def _run(self, package_id: str, args: list[str]) -> PinOutcome:
         prefix = self._executable

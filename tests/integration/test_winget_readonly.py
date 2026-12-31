@@ -43,6 +43,13 @@ def test_installed_packages_are_listed(catalog: PowerShellCatalog) -> None:
     assert len({p.id for p in packages}) == len(packages)
 
 
+def test_installed_versions_match_the_list(catalog: PowerShellCatalog) -> None:
+    listed = next(p for p in catalog.installed() if p.source == "winget")
+
+    assert listed.installed_version in catalog.installed_versions(listed.id)
+    assert catalog.installed_versions("Contoso.NotInstalled") == ()
+
+
 def test_search_finds_app_installer(catalog: PowerShellCatalog) -> None:
     results = catalog.search("Microsoft.AppInstaller")
 

@@ -29,16 +29,22 @@ from wingbay.runs import (
     WindowsRestart,
 )
 from wingbay.runs.adapters.restart import KEYS
+from wingbay.runs.core.confirmation import OLD_REMOVED, Confirmation
 from wingbay.runs.core.denials import DENIED_BEFORE, UpgradeDenials
 from wingbay.runs.core.executor import UPGRADE_DENIED, Executor
 from wingbay.runs.core.path_notes import NOTE, PathNotes
-from wingbay.runs.core.removal import OLD_REMOVED, RemovalCheck
 from wingbay.runs.core.service import RESTART_PENDING
 from wingbay.shared import ExitCodes
 
 DENIED = 0x8A150114
 RESTART_FIRST = 0x8A15010A
 WIDGET = package()
+
+
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never wait on the real clock for a change these tests script as missing."""
+    monkeypatch.setattr("wingbay.runs.core.confirmation.WAIT_SECONDS", 0.0)
 
 
 class Runner:
@@ -119,7 +125,7 @@ def service_of(
 
 def after(result: ItemResult, state: State, *, action: Action = Action.UPGRADE) -> ItemResult:
     plan = Plan((item(1, action=action),))
-    executor = Executor(Runner(result), removal=RemovalCheck(state))
+    executor = Executor(Runner(result), confirmation=Confirmation(state))
     return executor.run(plan, ProgressLog(), CancelToken()).results[1]
 
 
@@ -146,7 +152,6 @@ def test_a_failed_upgrade_is_unmarked_when_the_package_is_there_or_unknown(
     [
         (failed(None), Action.UPGRADE),
         (failed(1603), Action.INSTALL),
-        (ItemResult(1, ItemStatus.SUCCEEDED, exit_code=0), Action.UPGRADE),
     ],
 )
 def test_only_a_finished_failed_upgrade_is_checked(result: ItemResult, action: Action) -> None:

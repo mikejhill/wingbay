@@ -37,6 +37,7 @@ LIST_TIMEOUT: Final = 180.0
 SEARCH_TIMEOUT: Final = 90.0
 FACTS_TIMEOUT: Final = 120.0
 DETAILS_TIMEOUT: Final = 30.0
+INSTALLED_TIMEOUT: Final = 60.0
 QUIT_TIMEOUT: Final = 5.0
 STDERR_LINES: Final = 20
 MAX_QUERY_LENGTH: Final = 200
@@ -407,6 +408,14 @@ class PowerShellCatalog:
             if package_id is not None and version is not None:
                 found[package_id] = version
         return found
+
+    def installed_versions(self, package_id: str) -> tuple[str, ...]:
+        """Return the versions of one package installed right now."""
+        rows = BridgeRows.rows(
+            self._bridge.request("installed", INSTALLED_TIMEOUT, packageId=package_id)
+        )
+        fields = [cast("dict[str, object]", row) for row in rows if isinstance(row, dict)]
+        return tuple(BridgeRows.text(row, "version") or "Unknown" for row in fields)
 
     def details(self, package: Package) -> PackageDetails:
         """Return what ``package`` is, from its catalog manifest."""

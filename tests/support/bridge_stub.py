@@ -54,6 +54,8 @@ def answer(request: dict[str, object]) -> object:  # noqa: PLR0911 - one branch 
         return hello()
     if op == "list":
         return INSTALLED
+    if op == "installed":
+        return [{"version": "1.0"}, {"version": None}, 7]
     if op == "search":
         source = "msstore" if request.get("remote") else "winget"
         return [{"id": f"Contoso.{request['query']}", "name": "Found", "available": None,

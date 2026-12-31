@@ -325,6 +325,7 @@ also_copy = ["src/wingbay/"]
 pytest_add_cli_args_test_selection = [
     "tests/unit/test_acknowledgements.py",
     "tests/unit/test_commands.py",
+    "tests/unit/test_confirmation.py",
     "tests/unit/test_dependencies.py",
     "tests/unit/test_executor.py",
     "tests/unit/test_history.py",

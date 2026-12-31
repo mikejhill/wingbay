@@ -10,6 +10,7 @@ from typing import ClassVar, Final
 
 from wingbay.packages import Action
 from wingbay.planning import Plan, PlanItem, RouteReason, WingetCommand
+from wingbay.runs.core.confirmation import Confirmation
 from wingbay.runs.core.errors import BrokerError, BrokerLostError, RunDeclinedError
 from wingbay.runs.core.models import (
     CancelToken,
@@ -32,7 +33,6 @@ from wingbay.runs.core.ports import (
     PackageRunner,
     RunJournal,
 )
-from wingbay.runs.core.removal import RemovalCheck
 from wingbay.shared import AppError, DisplayText
 
 logger = logging.getLogger(__name__)
@@ -156,9 +156,9 @@ class Executor:
         gate: InstallerGate | None = None,
         sleep: Callable[[float], None] = time.sleep,
         processes: PackageProcesses | None = None,
-        removal: RemovalCheck | None = None,
+        confirmation: Confirmation | None = None,
     ) -> None:
-        self._removal = removal or RemovalCheck()
+        self._confirmation = confirmation or Confirmation()
         self._running = RunningCheck(processes)
         self._runner = runner
         self._broker = broker
@@ -221,8 +221,8 @@ class Executor:
                 result = self._run_item(item, state, summary=summary, report=report, log=log,
                                         cancel=cancel, lost=lost)  # fmt: skip
                 state.waiting.discard(item.seq)
-                result = self._removal.confirm(item, result, report, cancel)
-                result = self._removal.after_failure(item, result)
+                result = self._confirmation.confirm(item, result, report, cancel)
+                result = self._confirmation.after_failure(item, result)
                 self._finish(summary, report, log, item, result)
         finally:
             for opened_session in state.sessions:

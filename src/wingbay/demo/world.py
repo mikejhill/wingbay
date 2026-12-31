@@ -242,6 +242,13 @@ class FakeCatalog:
             if entry is not None and entry.package.available_version is not None
         }
 
+    def installed_versions(self, package_id: str) -> tuple[str, ...]:
+        """Return the installed version of one package, if any."""
+        self._pause("installed")
+        entry = self._world.installed.get(package_id)
+        version = entry.package.installed_version if entry is not None else None
+        return (version,) if version is not None else ()
+
     def details(self, package: Package) -> PackageDetails:
         """Return synthetic details; packages outside the catalog have none."""
         self._pause("details")
