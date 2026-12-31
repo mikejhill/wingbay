@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/mikejhill/wingbay/compare/v0.20.0...v0.21.0) (2026-12-31)
+
+
+### Features
+
+* explain failed upgrades and retry only what can succeed ([#100](https://github.com/mikejhill/wingbay/issues/100)) ([46105ee](https://github.com/mikejhill/wingbay/commit/46105eec7899a67226569d641f4b831f72c94508))
+
 ## [0.20.0](https://github.com/mikejhill/wingbay/compare/v0.19.1...v0.20.0) (2026-12-30)
 
 
