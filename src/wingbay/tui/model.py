@@ -111,7 +111,7 @@ class Hints:
     UNKNOWN_VERSION: Final = "Unknown installed version: a skips it; A and Space select it."
     PIN: Final = {
         PinKind.PINNING: "Pinned (Pinning): a skips it; u still upgrades it; p unpins it.",
-        PinKind.BLOCKING: "Pinned (Blocking): a skips it; p unpins it to upgrade, or changes it.",
+        PinKind.BLOCKING: "Pinned (Blocking): a skips it; p unpins it to upgrade; P changes it.",
         PinKind.GATING: "Pinned (Gating {range}): a skips it; p unpins it to go past the range.",
     }
     STALE_PIN: Final = "Pinned but not installed: only an unpin (p) applies."
@@ -641,6 +641,13 @@ class GridState:
                 queued.split.chosen.append(package)
             self._remember(packages)
             return queued
+        return self.add_step(step, packages, request)
+
+    def add_step(
+        self, step: Step, packages: Sequence[Package], request: PinRequest | None = None
+    ) -> Queued:
+        """Queue ``step`` for each package as :meth:`queue_step` does, but never dequeue it."""
+        queued = Queued(step)
         for package in packages:
             before = self.queue.steps(package.id)
             mine = None if request is None else replace(request, package=package)
@@ -654,10 +661,28 @@ class GridState:
                 queued.replaced.append(package)
         return queued
 
-    def pin_split(self, packages: Sequence[Package]) -> Split:
-        """What ``p`` acts on: every target when all are pinned, else the unpinned ones.
+    def toggle_pin(self, packages: Sequence[Package]) -> Queued:
+        """Queue a Pinning pin, or an unpin when every one of ``packages`` is pinned.
 
-        All pinned, the dialog unpins them or changes their pin. Otherwise the
+        When every one already has the pin or the unpin queued, dequeue it. A row
+        that already has a pin queued keeps its kind.
+        """
+        for step in (Step.PIN, Step.UNPIN):
+            if self.all_have(step, packages):
+                return self.queue_step(step, packages)
+        if all(p.pinned for p in packages):
+            return self.add_step(Step.UNPIN, packages)
+        split = self.pin_split(packages)
+        fresh = [p for p in split.chosen if Step.PIN not in self.queue.steps(p.id)]
+        request = PinRequest(fresh[0], PinKind.PINNING) if fresh else None
+        queued = self.add_step(Step.PIN, fresh, request)
+        queued.split.skipped.extend(split.skipped)
+        return queued
+
+    def pin_split(self, packages: Sequence[Package]) -> Split:
+        """What the pin keys act on: every target when all are pinned, else the unpinned ones.
+
+        All pinned, the keys unpin them or change their pin. Otherwise the
         pinned ones are skipped, so one key never pins some rows and unpins others.
         """
         if all(p.pinned for p in packages):

@@ -130,6 +130,7 @@ class MainScreen(Screen[None]):
         Binding("i", "queue('install')", "Install"),
         Binding("r", "queue('uninstall')", "Uninstall"),
         Binding("p", "pin", "Pin or Unpin"),
+        Binding("P", "pin_options", "Pin Options", show=False),
         Binding("x,backspace", "dequeue", "Dequeue", key_display="x"),
         Binding("enter", "review", "Review", show=False),
         Binding("slash", "focus_filter", "Filter"),
@@ -318,29 +319,25 @@ class MainScreen(Screen[None]):
         self.wingbay.action_settings()
 
     def action_pin(self) -> None:
-        """Pin or unpin: ``p`` pins unpinned rows and offers to unpin pinned ones.
+        """Queue a standard pin, or an unpin for pinned rows; dequeue it when all have it."""
+        targets = self._pin_targets()
+        if targets:
+            self._queued(self.state.toggle_pin(targets))
 
-        When every target is pinned, the dialog starts on Unpin and also offers the
-        kinds, to change the pin. When some are not, only those are pinned. Pressing
-        it again when every target has the step queued dequeues it.
-        """
-        targets = self._targets()
+    def action_pin_options(self) -> None:
+        """Open the pin dialog, to pick the kind of pin, change it, or unpin."""
+        targets = self._pin_targets()
         if not targets:
-            say(self.app, "Highlight or select packages to pin or unpin.", warning=True)
             return
-        for step in (Step.PIN, Step.UNPIN):
-            if self.state.all_have(step, targets):
-                self._queued(self.state.queue_step(step, targets))
-                return
         pinned = all(p.pinned for p in targets)
         split = self.state.pin_split(targets)
         if not split.chosen:
             say(self.app, split.note("pin"), warning=True)
             return
         packages = split.chosen
-        # Start from the pin queued for the first package, else the one it has.
+        # Start from the pin the first package has, else the one queued for it.
         entry = self.state.queue.entry(packages[0].id)
-        pin = (entry.pin if entry is not None else None) or self.state.pin_of(packages[0])
+        pin = self.state.pin_of(packages[0]) or (entry.pin if entry is not None else None)
         current = pin.kind if pin is not None else PinKind.PINNING
         version = (pin.version or "") if pin is not None and pin.kind is PinKind.GATING else ""
         self.app.push_screen(
@@ -540,10 +537,10 @@ class MainScreen(Screen[None]):
         if choice is None:
             return
         if choice.kind is None:
-            self._queued(self.state.queue_step(Step.UNPIN, packages))
+            self._queued(self.state.add_step(Step.UNPIN, packages))
             return
         request = PinRequest(packages[0], choice.kind, choice.version)
-        self._queued(self.state.queue_step(Step.PIN, packages, request))
+        self._queued(self.state.add_step(Step.PIN, packages, request))
 
     def _queued(self, queued: Queued) -> None:
         """Say what a queue key did, unless the Queue column shows it all; clear the selection."""
@@ -1024,6 +1021,13 @@ class MainScreen(Screen[None]):
     def _targets(self) -> list[Package]:
         """Selected rows, or the highlighted one when none are."""
         return self.state.targets(self._highlighted())
+
+    def _pin_targets(self) -> list[Package]:
+        """What the pin keys act on; says so when there is nothing."""
+        targets = self._targets()
+        if not targets:
+            say(self.app, "Highlight or select packages to pin or unpin.", warning=True)
+        return targets
 
     def _highlighted(self) -> Package | None:
         table = self._grid()

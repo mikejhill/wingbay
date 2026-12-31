@@ -40,7 +40,7 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0020](0020-upgrade-wingbay-from-a-helper-window.md) | Upgrade Wingbay from a helper window and check its commands | accepted; helper window superseded by 0027 |
 | [0021](0021-keep-the-broker-for-the-whole-run.md) | Keep the broker for the whole run, and recover when it stops | accepted |
 | [0022](0022-plan-dependencies-as-their-own-steps.md) | Plan missing dependencies as their own steps | accepted |
-| [0023](0023-one-pin-key-and-a-filter-per-type.md) | One pin key and a filter per type | accepted |
+| [0023](0023-one-pin-key-and-a-filter-per-type.md) | One pin key and a filter per type | accepted; pin key superseded by 0033 |
 | [0024](0024-a-settings-page-that-edits-the-settings-file.md) | A settings page that edits the settings file | accepted |
 | [0025](0025-write-the-name-wingbay-and-say-what-a-run-accepts.md) | Write the name "Wingbay" and say what a run accepts | accepted; folder names superseded by 0026 |
 | [0026](0026-spell-the-broker-folders-wingbay.md) | Spell the broker folders "Wingbay" | accepted |
@@ -49,3 +49,4 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0029](0029-divide-code-by-feature.md) | Divide code by feature | accepted |
 | [0030](0030-skip-an-upgrade-the-publisher-denied-before.md) | Skip an upgrade the publisher denied before | accepted |
 | [0031](0031-clear-an-exact-version-pin-on-self-upgrade.md) | Clear an exact version pin on self-upgrade | accepted |
+| [0033](0033-pin-at-once-and-pick-the-kind-with-shift-p.md) | Pin at once, and pick the kind with Shift+P | accepted |

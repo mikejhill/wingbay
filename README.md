@@ -95,7 +95,7 @@ You build a queue of changes across any packages, review it, then run it all at 
 2. Press `Space` to select or deselect the highlighted package; `a` selects all and `n` selects none, among the rows shown; `A` (Shift+A) selects every shown row, pinned ones too. `a` skips pinned packages and packages with an unknown installed version (the State column says `Pinned` or `Unknown Version`); select those one at a time with `Space`. Pinned packages still show their update in the Available column, even though WinGet hides it. The Admin column shows whether the row's main action (upgrade, install, or uninstall) needs administrator rights: `Admin`, `User`, `May Prompt` (no elevation data; the installer may ask), or `Unknown`. It fills in shortly after the grid appears.
 3. Queue changes. Each key queues a step for the selected rows, or the highlighted row when nothing is selected, and then clears the selection:
    - `u` upgrade, `i` install, `r` uninstall (remove).
-   - `p` pin or unpin: on unpinned rows a dialog asks for the kind; on pinned rows it starts on Unpin.
+   - `p` pin, or unpin pinned rows; `P` (Shift+P) opens the pin options, to pick or change the kind.
 
    Rows a step does not fit are skipped with a note that says why. A package takes one install, upgrade, or uninstall and one pin or unpin, and a package being uninstalled keeps no pin, so a new step replaces any queued step it contradicts. A package with a Pinning pin can be upgraded; a Blocking or Gating pin refuses the upgrade unless you also queue its unpin. The **Queue** column shows each row's steps, such as `Unpin, Upgrade`. When every selected row already has a step, its key dequeues it; `x` (or `Backspace`) dequeues everything for the selected or highlighted rows.
 4. Press `Enter` to open **Review**. It lists every queued step in the order it runs: unpins, uninstalls, installs, upgrades, then pins ([ADR-0016](https://github.com/mikejhill/wingbay/blob/main/docs/decisions/0016-queue-changes-and-run-them-in-a-fixed-order.md) explains why), each with its version, route (user or admin), and the reason for the route, plus the number of UAC prompts to expect. Nothing changes before Review, and `Escape` goes back to the grid with the queue kept. Adjust routes if needed: `u` runs the highlighted step as the user, `a` runs it as administrator, and `d` goes back to the route Wingbay picked. An installer that only supports one route says so instead. Review shows the plain `winget` command for the highlighted step; `c` copies it, here and on the grid, so you can run it yourself.
@@ -105,13 +105,13 @@ You build a queue of changes across any packages, review it, then run it all at 
 
 ### Pins
 
-A pin keeps WinGet from upgrading a package. Press `p` to queue a pin for the selected packages, or the highlighted one; the dialog shows what each kind does:
+A pin keeps WinGet from upgrading a package. Press `p` to queue a Pinning pin for the selected packages, or the highlighted one. Press `P` (Shift+P) to pick the kind; the dialog shows what each does:
 
 - **Pinning**: skipped by upgrade all; an explicit upgrade still works.
 - **Blocking**: never upgraded, not even explicitly, until unpinned.
 - **Gating**: upgraded only within a version range, such as `1.2.*`.
 
-On packages that are already pinned, `p` opens the same dialog on **Unpin**, so `p` then `Enter` queues an unpin; pick a kind instead to change the pin (the current kind is marked). Pins run last and unpins first, so a queued unpin lets an upgrade in the same run proceed. The **Pinned** type lists every pin, including stale pins (`Pin Only`), whose only step is an unpin; the line under the grid shows the highlighted pin's kind and range. Pins are yours: they run `winget pin` without elevation and never go through the broker.
+On packages that are already pinned, `p` queues an unpin, and `P` opens the same dialog, where picking a kind changes the pin (the current kind is marked). Pins run last and unpins first, so a queued unpin lets an upgrade in the same run proceed. The **Pinned** type lists every pin, including stale pins (`Pin Only`), whose only step is an unpin; the line under the grid shows the highlighted pin's kind and range. Pins are yours: they run `winget pin` without elevation and never go through the broker.
 
 Every run keeps its logs in `~\.local\state\wingbay\logs\<date-time>\` (`%XDG_STATE_HOME%\wingbay\logs` when that variable is set): `run.log` for the whole run, plus one log per item and WinGet's own log next to it. The newest 30 runs are kept; **Run Logs Kept** in Settings changes that.
 

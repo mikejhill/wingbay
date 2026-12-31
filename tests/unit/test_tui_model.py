@@ -432,6 +432,16 @@ def test_rows_another_search_keeps_stay_in_view_and_in_the_queue() -> None:
     assert state.revalidate_queue() == []
 
 
+def test_toggle_pin_keeps_a_queued_kind_and_names_pinned_rows() -> None:
+    state = grid()
+    state.add_step(Step.PIN, [WIDGET], PinRequest(WIDGET, PinKind.BLOCKING))
+
+    queued = state.toggle_pin([WIDGET, PINNED])
+
+    assert [pin.kind for pin in state.queue.pins()] == [PinKind.BLOCKING]
+    assert [skip.package for skip in queued.split.skipped] == [PINNED]
+
+
 def test_pin_split_pins_only_the_unpinned_targets() -> None:
     state = grid(WIDGET, PINNED)
 

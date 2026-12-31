@@ -16,7 +16,6 @@ from typing import Any, override
 
 import pytest
 from rich.cells import cell_len
-from textual.binding import Binding
 from textual.geometry import Region
 from textual.pilot import Pilot
 from textual.screen import Screen
@@ -1546,7 +1545,7 @@ async def test_ux_20_pin_with_a_range_then_unpin() -> None:
     async with rig.app.run_test(size=SIZE) as pilot:
         await settle(pilot)
         await highlight(pilot, rig.app, target)
-        await pilot.press("p")
+        await pilot.press("P")
         await pilot.pause()
         assert isinstance(rig.app.screen, PinDialog)
         meanings = static_text(rig.app, "#pin-meanings").splitlines()
@@ -1578,11 +1577,11 @@ async def test_ux_20_pin_with_a_range_then_unpin() -> None:
         assert target in column(table, "id")
         await highlight(pilot, rig.app, target)
         assert "Gating 1.*" in static_text(rig.app, "#info"), "the kind and range show"
-        await pilot.press("p")
+        await pilot.press("P")
         await pilot.pause()
         dialog = rig.app.screen
         assert isinstance(dialog, PinDialog)
-        assert dialog.kind() is None, "p on a pinned row starts on Unpin"
+        assert dialog.kind() is None, "P on a pinned row starts on Unpin"
         assert "Gating (Current)" in str(list(dialog.query(RadioButton))[3].label)
         await pilot.press("enter")
         await pilot.pause()
@@ -1603,7 +1602,7 @@ async def test_ux_20_bulk_pin_reports_each_failure() -> None:
         selection = grid_state(rig.app).selection
         selection.toggle(broken)
         selection.toggle(fine)
-        await pilot.press("p")
+        await pilot.press("P")
         await pilot.pause()
         dialog = rig.app.screen
         assert isinstance(dialog, PinDialog)
@@ -1632,7 +1631,7 @@ async def test_ux_20_escape_pins_nothing() -> None:
     async with rig.app.run_test(size=SIZE) as pilot:
         await settle(pilot)
         await highlight(pilot, rig.app, target)
-        await pilot.press("p", "escape")
+        await pilot.press("P", "escape")
         await settle(pilot)
 
         assert rig.pins.pins() == before
@@ -1799,10 +1798,10 @@ async def test_ux_22_labels_are_title_case_on_every_screen() -> None:
         await pilot.press("slash", *("backspace",) * 5, "escape")
         await check("question_mark")
         await check("escape", "escape", "1", "d")
-        await check("escape", "p")
+        await check("escape", "P")
         await check("escape")
-        await check("3", "p")
-        await check("enter", "down", "p")
+        await check("3", "P")
+        await check("enter", "down", "P")
         await check("enter")
         await check("1", "space", "r", "2", "a", "u")
         await check("enter")
@@ -1951,7 +1950,7 @@ async def test_ux_24_pin_dialog_names_rows_it_skips() -> None:
         selection = grid_state(rig.app).selection
         selection.toggle(missing)
         selection.toggle(current)
-        await pilot.press("p")
+        await pilot.press("P")
         await pilot.pause()
         assert isinstance(rig.app.screen, PinDialog)
         assert "Pin 1 Package" in static_text(rig.app, "#pin-banner")
@@ -2042,13 +2041,13 @@ async def test_ux_26_keys_queue_changes_and_enter_reviews_them_in_run_order() ->
         for package_id, keys in (
             (newer, ("u",)),
             (current, ("r",)),
-            (held, ("u", "p", "enter", "u")),
+            (held, ("u", "p", "u")),
         ):
             await highlight(pilot, rig.app, package_id)
             await pilot.press(*keys)
         assert any("Blocking pin; queue an unpin (p) first" in n for n in notes_of(rig.app))
         await highlight_search(pilot, rig.app, missing)
-        await pilot.press("i", "p", "1", "enter")
+        await pilot.press("i", "p")
         await settle(pilot)
         table = grid(rig.app)
         assert str(table.get_cell(missing, "queue")) == "Install, Pin"
@@ -2222,7 +2221,7 @@ async def test_ux_22_help_scrolls_as_one_page() -> None:
 THEME_SCREENS = {
     "grid": (),
     "review": ("a", "u", "enter"),
-    "pin": ("p",),
+    "pin": ("P",),
     "help": ("question_mark",),
     "details": ("d",),
 }
@@ -2309,7 +2308,7 @@ async def test_ux_30_a_stale_pin_has_its_own_state_and_only_unpins() -> None:
         await pilot.press("u", "i", "r")
         assert len(state.queue) == 0
         assert sum("only an unpin (p) applies" in n for n in notes_of(rig.app)) == 3
-        await pilot.press("p", "enter")
+        await pilot.press("p")
         assert str(table.get_cell(stale, "queue")) == "Unpin"
         await run_queue(pilot, rig.app)
         assert stale not in {pin.package_id for pin in rig.pins.pins()}
@@ -2694,39 +2693,54 @@ async def test_ux_38_p_pins_an_unpinned_row_and_unpins_a_pinned_one() -> None:
     async with rig.app.run_test(size=SIZE) as pilot:
         await settle(pilot)
         table = grid(rig.app)
-        await highlight(pilot, rig.app, free)
-        await pilot.press("p")
-        await pilot.pause()
-        dialog = rig.app.screen
-        assert isinstance(dialog, PinDialog)
-        assert not dialog.pinned, "an unpinned row gets the kinds only"
-        await pilot.press("enter")
-        await pilot.pause()
-        assert str(table.get_cell(free, "queue")) == "Pin"
+        for package_id, step in ((free, "Pin"), (pinned, "Unpin")):
+            await highlight(pilot, rig.app, package_id)
+            await pilot.press("p")
+            await pilot.pause()
+            assert isinstance(rig.app.screen, MainScreen), "p asks nothing"
+            assert str(table.get_cell(package_id, "queue")) == step
+            await pilot.press("p")
+            await pilot.pause()
+            assert str(table.get_cell(package_id, "queue")) == "", "p again dequeues it"
+
+
+async def test_ux_38_shift_p_picks_the_kind_and_never_dequeues() -> None:
+    rig = Rig()
+    pinned = next(i for i, e in rig.world.installed.items() if e.package.pinned)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        queue = grid_state(rig.app).queue
         await highlight(pilot, rig.app, pinned)
-        await pilot.press("p")
-        await pilot.pause()
-        dialog = rig.app.screen
-        assert isinstance(dialog, PinDialog)
-        assert dialog.pinned
-        await pilot.press("2", "enter")
-        await pilot.pause()
-        assert str(table.get_cell(pinned, "queue")) == "Pin", "a kind changes the pin"
-        await pilot.press("p")
-        await pilot.pause()
-        assert str(table.get_cell(pinned, "queue")) == "", "p again dequeues it"
-        await pilot.press("p", "enter")
-        await pilot.pause()
-        assert str(table.get_cell(pinned, "queue")) == "Unpin"
-        await pilot.press("p")
-        await pilot.pause()
-        assert str(table.get_cell(pinned, "queue")) == "", "and an unpin too"
+        for key, kind in (("2", PinKind.BLOCKING), ("1", PinKind.PINNING)):
+            await pilot.press("P")
+            await pilot.pause()
+            dialog = rig.app.screen
+            assert isinstance(dialog, PinDialog)
+            assert dialog.pinned
+            await pilot.press(key, "enter")
+            await pilot.pause()
+            assert [pin.kind for pin in queue.pins()] == [kind], "a kind changes the pin"
+        for _ in range(2):
+            await pilot.press("P", "enter")
+            await pilot.pause()
+            assert queue.steps(pinned) == (Step.UNPIN,), "Queue Unpin leaves an unpin queued"
 
 
-def test_ux_38_shift_p_is_gone() -> None:
-    keys = {b.key for b in MainScreen.BINDINGS if isinstance(b, Binding)}
+async def test_ux_38_p_pins_the_whole_selection() -> None:
+    rig = Rig()
+    first, second = [i for i, e in rig.world.installed.items() if not e.package.pinned][:2]
 
-    assert "P" not in keys
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        state = grid_state(rig.app)
+        for package_id in (first, second):
+            await highlight(pilot, rig.app, package_id)
+            await pilot.press("space")
+        await pilot.press("p")
+        await pilot.pause()
+        assert {pin.package.id for pin in state.queue.pins()} == {first, second}
+        assert len(state.selection) == 0
 
 
 # UX-39

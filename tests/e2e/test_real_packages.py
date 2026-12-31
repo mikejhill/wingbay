@@ -167,7 +167,7 @@ class App:
     async def pin(self, package: RealPackage, *keys: str) -> None:
         """Open the pin dialog for ``package`` and answer it."""
         await self.highlight(package)
-        await self.pilot.press("p")
+        await self.pilot.press("P")
         await self.until(lambda: self._showing(PinDialog), 10, "pin dialog")
         await self.pilot.press(*keys, "enter")
         await self.until(lambda: self._showing(MainScreen), 10, "main screen")
