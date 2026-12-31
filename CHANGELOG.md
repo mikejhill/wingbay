@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/mikejhill/wingbay/compare/v0.21.3...v0.22.0) (2026-12-31)
+
+
+### Features
+
+* pin with p at once and pick the kind with P ([#107](https://github.com/mikejhill/wingbay/issues/107)) ([bf8140d](https://github.com/mikejhill/wingbay/commit/bf8140df3c82144c8cfbb285c026a41c235e80e1))
+
 ## [0.21.3](https://github.com/mikejhill/wingbay/compare/v0.21.2...v0.21.3) (2026-12-31)
 
 
