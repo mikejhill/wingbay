@@ -8,6 +8,7 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
+from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
 from wingbay import labels
@@ -17,7 +18,7 @@ from wingbay.tui.screens.dialog import ButtonDialog
 SHOWN_NAMES: Final = 8
 
 
-class ConfirmUninstall(ButtonDialog[bool]):
+class ConfirmUninstall(ModalScreen[bool], ButtonDialog):
     """Ask before removing packages.
 
     Focus starts on "No"; Enter and Escape answer No. Only Y, a click on

@@ -9,6 +9,7 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
+from textual.screen import ModalScreen
 from textual.widgets import Button, Input, RadioButton, RadioSet, Static
 
 from wingbay import labels
@@ -51,7 +52,7 @@ class NameList:
         return "\n".join(shown)
 
 
-class PinDialog(ButtonDialog[PinChoice | None]):
+class PinDialog(ModalScreen[PinChoice | None], ButtonDialog):
     """Choose Pinning, Blocking, or Gating with a range to queue; Escape cancels.
 
     For packages that are all pinned already, Unpin comes first and is chosen,

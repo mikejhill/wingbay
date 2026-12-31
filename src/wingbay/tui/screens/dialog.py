@@ -1,20 +1,22 @@
-"""The base of every dialog with buttons: the arrow keys move between them."""
+"""What every dialog with buttons shares: the arrow keys move between them."""
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from textual.binding import Binding, BindingType
-from textual.screen import ModalScreen
+from textual.screen import Screen
 from textual.widgets import Button
 
 
-class ButtonDialog[AnswerT](ModalScreen[AnswerT]):
-    """A dialog whose buttons take Left and Right as well as Tab and Shift+Tab (UX-47).
+class ButtonDialog(Screen[Any]):
+    """Mix into a ``ModalScreen`` so Left and Right move between its buttons (UX-47).
 
     The keys are bound here, not on the buttons, so they still work after a click on
     the dialog's text has taken focus away. A widget that uses Left and Right itself,
     such as a text box, keeps them while it has focus.
+
+    Name it after ``ModalScreen`` in a dialog's bases: Textual takes styles from the first.
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [

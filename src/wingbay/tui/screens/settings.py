@@ -11,7 +11,7 @@ from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
-from textual.screen import Screen
+from textual.screen import ModalScreen, Screen
 from textual.widgets import Button, Footer, Static
 
 from wingbay import labels, messages
@@ -339,7 +339,7 @@ class SettingsScreen(Screen[None]):
         self.dismiss(None)
 
 
-class BrokerSetupDialog(ButtonDialog[bool]):
+class BrokerSetupDialog(ModalScreen[bool], ButtonDialog):
     """Explain installing or removing the broker, and ask first. Focus starts on Go Back."""
 
     BINDINGS: ClassVar[list[BindingType]] = [

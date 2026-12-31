@@ -8,6 +8,7 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
 from wingbay import labels, messages
@@ -15,7 +16,7 @@ from wingbay.risks import RiskySetting
 from wingbay.tui.screens.dialog import ButtonDialog
 
 
-class RiskDialog(ButtonDialog[bool]):
+class RiskDialog(ModalScreen[bool], ButtonDialog):
     """Explain each risky setting and ask whether to go back or to continue.
 
     Focus starts on "Go Back"; Enter and Escape answer it. Continuing is the

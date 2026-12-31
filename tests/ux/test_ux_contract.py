@@ -3016,7 +3016,7 @@ async def test_ux_41_help_says_where_the_name_comes_from_and_what_runs() -> None
 
 
 PROBLEM = BrokerProblem(reason="The broker is outdated.", fix="Update it.")
-BUTTON_DIALOGS: dict[str, Callable[[], ButtonDialog[Any]]] = {
+BUTTON_DIALOGS: dict[str, Callable[[], ButtonDialog]] = {
     "uninstall": lambda: ConfirmUninstall(["Contoso App"]),
     "broker": lambda: BrokerDialog(PROBLEM, 2),
     "broker_lost": lambda: BrokerLostDialog(PROBLEM, 2),
@@ -3028,7 +3028,7 @@ BUTTON_DIALOGS: dict[str, Callable[[], ButtonDialog[Any]]] = {
 }
 
 
-async def open_dialog(pilot: Pilot[int], dialog: ButtonDialog[Any]) -> list[Button]:
+async def open_dialog(pilot: Pilot[int], dialog: ButtonDialog) -> list[Button]:
     """Show ``dialog`` over the grid, focus its first button, and return its buttons."""
     await settle(pilot)
     pilot.app.push_screen(dialog)

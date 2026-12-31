@@ -8,6 +8,7 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
+from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
 from wingbay import labels, messages
@@ -16,7 +17,7 @@ from wingbay.shared import DisplayText
 from wingbay.tui.screens.dialog import ButtonDialog
 
 
-class BrokerDialog(ButtonDialog[bool]):
+class BrokerDialog(ModalScreen[bool], ButtonDialog):
     """Ask whether to go back or to run with one UAC prompt per admin step.
 
     Focus starts on "Go Back"; Enter and Escape answer it.
@@ -60,7 +61,7 @@ class BrokerDialog(ButtonDialog[bool]):
         self.dismiss(event.button.id == "yes")
 
 
-class BrokerLostDialog(ButtonDialog[BrokerRecovery]):
+class BrokerLostDialog(ModalScreen[BrokerRecovery], ButtonDialog):
     """Ask what to do when the broker stopped before the next administrator step.
 
     Focus starts on "Restart Broker"; Escape stops the run, so nothing else changes.
