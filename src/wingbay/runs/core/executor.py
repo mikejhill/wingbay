@@ -189,8 +189,8 @@ class Executor:
         have started is never run again.
         """
         log = journal or NullJournal()
-        summary = RunSummary(plan, log_dir=log.folder)
         log.begin(plan)
+        summary = RunSummary(plan, log_path=log.path)
         report = self._journaled(progress, log)
         broker = opened or self.open_broker(plan)
         if broker.warning is not None:
@@ -423,7 +423,10 @@ class Executor:
 
     @staticmethod
     def _journaled(progress: ProgressSink, log: RunJournal) -> ProgressSink:
-        """Return a sink that also writes output and status details to the journal."""
+        """Return a sink that also writes output to the journal.
+
+        A status detail is for the screen: the output line next to it says the same.
+        """
 
         def report(event: Progress) -> None:
             if event.output:
@@ -431,8 +434,6 @@ class Executor:
                     log.line(event.seq, event.output)
                 if event.echo is Echo.LOG:
                     return
-            elif event.detail and not event.status.is_final and event.echo is not Echo.SCREEN:
-                log.line(event.seq, f"{event.status}: {event.detail}")
             progress(event)
 
         return report

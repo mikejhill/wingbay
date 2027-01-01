@@ -228,7 +228,7 @@ def test_the_run_shows_the_step_and_the_heartbeat_explains_it(
     step = events[-2]
     assert (step.detail, step.echo) == ("Installer checking which files are in use", Echo.SCREEN)
     assert events[-1].output == (
-        "Installer still running after 16s: checking which files are in use for 16s"
+        "Installer still running (16s): checking which files are in use for 16s"
     )
 
 
@@ -296,4 +296,4 @@ def test_step_changes_stay_out_of_the_logs_on_disk(tmp_path: Path) -> None:
     text = Path(path).read_text(encoding="utf-8")
     assert len(shown) == 2
     assert "copying files" not in text
-    assert "running: Installer running" in text
+    assert "Installer running" not in text

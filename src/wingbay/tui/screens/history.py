@@ -126,14 +126,10 @@ class HistoryScreen(Screen[None]):
         return LogScreen.item_lines(entry.log, entry.seq)
 
     def action_open_folder(self) -> None:
-        """Open the highlighted entry's run folder."""
+        """Show the highlighted entry's run log in its folder."""
         entry = self._current()
-        folder = entry.run_folder if entry is not None else None
-        if (
-            folder is None
-            or not Path(folder).is_dir()
-            or not desktop_of(self.app).open_folder(folder)
-        ):
+        path = (entry.run_log or entry.run_folder) if entry is not None else None
+        if path is None or not Path(path).exists() or not desktop_of(self.app).reveal(path):
             say(self.app, LOG_GONE, warning=True)
 
     def action_back(self) -> None:

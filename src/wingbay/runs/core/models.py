@@ -76,8 +76,8 @@ class RunSummary:
     results: dict[int, ItemResult] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     cancelled: bool = False
-    # Where this run's logs are, when it kept any.
-    log_dir: str | None = None
+    # This run's log file, when it kept one.
+    log_path: str | None = None
     # The log that holds each started item's lines, by sequence number.
     item_logs: dict[int, str] = field(default_factory=dict)
     # Every line the Run screen showed, timestamped, for the Summary screen.

@@ -780,10 +780,10 @@ async def test_ux_06_quitting_mid_run_still_records_how_the_step_ended(tmp_path:
         runner.release.set()
     await asyncio.to_thread(wait_until, lambda: bool(rig.history.saved))
 
-    (log,) = tmp_path.glob("*/run.log")
+    (log,) = tmp_path.glob("*-*.log")
     text = log.read_text(encoding="utf-8")
-    assert "[1] result: failed" in text
-    assert "[1] detail: interrupted" in text
+    assert "[1] Result: Failed" in text
+    assert "[1] Detail: interrupted" in text
     assert "stopped early" in text
     assert rig.history.saved[0].message == "interrupted"
 
@@ -1447,8 +1447,8 @@ async def test_ux_16_run_logs_are_visible_during_and_after(tmp_path: Path) -> No
         runner.release.set()
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         summary = summary_of(rig.app)
-        assert summary.log_dir is not None
-        assert "Logs:" in static_text(rig.app, "#summary-hint")
+        assert summary.log_path is not None
+        assert "Log:" in static_text(rig.app, "#summary-hint")
         assert rig.app.screen.query_one("#summary-log").display, "the run log stays visible"
         assert summary.transcript, "the summary keeps every line the run showed"
         assert all(re.match(r"\d\d:\d\d:\d\d \[\d+\]", line) for line in summary.transcript)
@@ -1459,19 +1459,19 @@ async def test_ux_16_run_logs_are_visible_during_and_after(tmp_path: Path) -> No
         assert isinstance(log, LogScreen)
         text = "\n".join(log.lines())
         assert "1603" in text
-        assert "meaning:" in text
-        assert "WinGet log:" in text
+        assert "Meaning:" in text
+        assert "WinGet log file:" in text
         assert "--- WinGet Log ---" in text
         assert static_text(rig.app, "#log-command").startswith("$ winget upgrade --exact --id")
 
         await pilot.press("o")
-        assert rig.desktop.opened == [summary.log_dir]
+        assert rig.desktop.opened == [summary.log_path]
         await pilot.press("escape")
         await pilot.pause()
         assert isinstance(rig.app.screen, SummaryScreen)
 
         await pilot.press("o")
-        assert rig.desktop.opened == [summary.log_dir, summary.log_dir]
+        assert rig.desktop.opened == [summary.log_path, summary.log_path]
 
 
 # UX-17
@@ -2665,11 +2665,13 @@ async def test_ux_34_enter_opens_a_kept_log(tmp_path: Path) -> None:
         await wait_for(pilot, lambda: isinstance(rig.app.screen, HistoryLogScreen))
         opened = rig.app.screen
         assert isinstance(opened, HistoryLogScreen)
-        assert any("winget command:" in line for line in opened.lines)
+        assert any("Command:" in line for line in opened.lines)
         assert not any("Wingbay run" in line for line in opened.lines), "only this step's lines"
         await pilot.press("escape")
         await settle(pilot)
         assert isinstance(rig.app.screen, HistoryScreen)
+        await pilot.press("o")
+        assert rig.desktop.opened == [rig.history.saved[0].run_log]
 
 
 def test_ux_34_an_entry_from_before_one_log_per_run_opens_its_own_log(tmp_path: Path) -> None:

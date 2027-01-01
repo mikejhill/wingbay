@@ -87,7 +87,7 @@ NOTES: Final = {
         "and Ask marks it on Review so you pick. Review can change any step's route."
     ),
     "history": "How many entries History keeps, newest first; older ones are deleted.",
-    "logs": "How many runs keep their log folders, newest first; older folders are deleted.",
+    "logs": "How many runs keep their logs, newest first; older logs are deleted.",
     "accepted": (
         "Warnings you accepted are not shown again. Enter forgets them, so each one "
         "shows again the next time it applies."

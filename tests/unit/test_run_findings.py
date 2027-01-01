@@ -90,7 +90,7 @@ def test_a_portable_access_denied_failure_says_the_old_install_may_be_incomplete
 
 def test_an_installer_that_checked_running_programs_may_have_found_the_app_open() -> None:
     lines = [
-        "Installer still running after 15s, waiting for setup.exe (PID 1), tasklist.exe (PID 2)",
+        "Installer still running (15s): setup.exe, tasklist.exe",
         "Installer failed with exit code: 2",
     ]
 

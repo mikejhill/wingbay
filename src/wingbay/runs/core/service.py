@@ -715,7 +715,7 @@ class PackageService:
                     message=result.message,
                     seconds=timer.items.get(item.seq),
                     log=summary.item_logs.get(item.seq),
-                    run_folder=summary.log_dir,
+                    run_log=summary.log_path,
                     seq=item.seq,
                 )
             )
@@ -742,7 +742,7 @@ class PackageService:
             status=result.status.name.lower(),
             message="; ".join(part for part in (result.detail, result.message) if part),
             seconds=timer.pins.get(result.package.id),
-            run_folder=summary.log_dir,
+            run_log=summary.log_path,
         )
 
     def _unpin_step(
