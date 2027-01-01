@@ -25,7 +25,7 @@ from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.screens.pin import MEANINGS, PinDialog
 from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.screens.settings import SettingsScreen
-from wingbay.tui.widgets import PackageTable, PlanTable
+from wingbay.tui.widgets import FitTable, PackageTable, PlanTable
 
 # LogScreen is left out until its bindings are made Title Case with its other changes.
 WITH_BINDINGS: tuple[type[Widget | App[int]], ...] = (
@@ -224,7 +224,6 @@ NAMED = {
     "Up": "up",
     "Down": "down",
     "End": "end",
-    "F5": "f5",
     "Ctrl+C": "ctrl+c",
     "/": "slash",
     "?": "question_mark",
@@ -244,7 +243,7 @@ def bound_keys(*owners: type[Widget | App[int]]) -> set[str]:
 
 @pytest.mark.parametrize("screen", sorted(KEYS))
 def test_help_names_the_exact_key_each_screen_binds(screen: str) -> None:
-    bound = bound_keys(SCREENS[screen], WingbayApp, PackageTable)
+    bound = bound_keys(SCREENS[screen], WingbayApp, PackageTable, FitTable)
     for keys, _does in [*KEYS[screen], *GLOBAL]:
         for key in keys.removesuffix(" twice").split(" / "):
             if key == "Same key again":
