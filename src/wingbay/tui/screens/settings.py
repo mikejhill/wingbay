@@ -109,15 +109,21 @@ class Row:
     note: str
 
 
+class SettingsTable(FitTable):
+    """Settings list: Enter changes the highlighted setting, and the footer says so."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("enter", "select_cursor", "Change")]
+
+
 class SettingsScreen(Screen[None]):
     """Show every setting; Enter or Right changes the highlighted one, Left goes back one."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("enter,space", "change(1)", "Change", key_display="⏎"),
+        Binding("enter", "change(1)", "Change", show=False),
         Binding("right", "change(1)", "Next Value", show=False),
         Binding("left", "change(-1)", "Previous Value", show=False),
         Binding("c", "copy_path", "Copy Path", show=False),
-        Binding("escape", "back", "Back"),
+        Binding("escape,q", "back", "Back"),
     ]
 
     def __init__(self, preferences: Preferences, broker: BrokerAdmin | None = None) -> None:
@@ -136,7 +142,7 @@ class SettingsScreen(Screen[None]):
         """Lay out the settings table and the highlighted row's explanation."""
         yield TitleBar()
         yield Static(labels.SETTINGS_TITLE, id="settings-title")
-        yield FitTable(id="settings-items", flex={"value": 1})
+        yield SettingsTable(id="settings-items", flex={"value": 1})
         yield Static("", id="settings-note", markup=False)
         yield Footer()
 

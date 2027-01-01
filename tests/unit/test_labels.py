@@ -213,10 +213,8 @@ SCREENS: dict[str, type[Widget]] = {
 # Keys Help names in words, and the binding names they stand for.
 NAMED = {
     ",": "comma",
-    "Space": "space",
     "Enter": "enter",
     "Escape": "escape",
-    "Backspace": "backspace",
     "Tab": "tab",
     "Shift+Tab": "shift+tab",
     "Left": "left",

@@ -18,7 +18,7 @@ class DetailsDialog(ModalScreen[None]):
     """Everything the grid knows about one package; Escape closes it."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape,enter,d", "close", "Close"),
+        Binding("escape,enter,d,q", "close", "Close"),
     ]
 
     def __init__(self, package_id: str, name: str, body: Content) -> None:
@@ -33,7 +33,7 @@ class DetailsDialog(ModalScreen[None]):
         with VerticalScroll(id="details-dialog"):
             yield Static(self._title, id="details-title", markup=False)
             yield Static(self._body, id="details-body")
-            yield Static("Escape closes this.", id="details-hint")
+            yield Static("Escape or q closes this.", id="details-hint")
 
     def show(self, body: Content) -> None:
         """Replace the facts, once a background read has finished."""
