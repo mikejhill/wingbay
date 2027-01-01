@@ -15,7 +15,7 @@ from typing import Final
 from wingbay import labels
 from wingbay.packages import Action, Package, PackageDetails
 from wingbay.pins import Pin, PinKind
-from wingbay.planning import ActionQueue, PinRequest, Privilege, Selection, Step
+from wingbay.planning import ActionQueue, PinRequest, Privilege, QueueRules, Selection, Step
 from wingbay.shared import DisplayText
 
 MARK_SELECTED: Final = "■"
@@ -28,6 +28,8 @@ NOTE_NAMES: Final = 3
 
 # Why p skips a pinned row among unpinned ones.
 ALREADY_PINNED: Final = "already pinned; p on pinned rows alone unpins"
+# Why a pinned row is skipped when the user keeps its pin in the confirmation.
+KEPT_PINNED: Final = "pinned"
 
 # Shown in the Available column while a search row's version loads.
 VERSION_PENDING: Final = "…"
@@ -110,7 +112,7 @@ class Hints:
 
     UNKNOWN_VERSION: Final = "Unknown installed version: a skips it; A and Space select it."
     PIN: Final = {
-        PinKind.PINNING: "Pinned (Pinning): a skips it; u still upgrades it; p unpins it.",
+        PinKind.PINNING: "Pinned (Pinning): a skips it; u asks before upgrading it; p unpins it.",
         PinKind.BLOCKING: "Pinned (Blocking): a skips it; p unpins it to upgrade; P changes it.",
         PinKind.GATING: "Pinned (Gating {range}): a skips it; p unpins it to go past the range.",
     }
@@ -659,6 +661,28 @@ class GridState:
             queued.split.chosen.append(package)
             if set(before) - set(self.queue.steps(package.id)):
                 queued.replaced.append(package)
+        return queued
+
+    def unconfirmed(self, step: Step, packages: Sequence[Package]) -> list[Package]:
+        """The pinned packages to confirm before ``step`` is queued for ``packages``.
+
+        Packages the step does not fit are left out, and so is one that already
+        has the step: it was confirmed then.
+        """
+        return [
+            package
+            for package in self.eligible(step, packages).chosen
+            if step not in self.queue.steps(package.id)
+            and QueueRules.overrides_pin(step, package, self.queue.entry(package.id))
+        ]
+
+    def skip_pinned(
+        self, step: Step, packages: Sequence[Package], pinned: Sequence[Package]
+    ) -> Queued:
+        """Queue ``step`` for ``packages`` except ``pinned``, which the note names."""
+        left_out = {package.id for package in pinned}
+        queued = self.add_step(step, [p for p in packages if p.id not in left_out])
+        queued.split.skipped.extend(Skip(package, KEPT_PINNED) for package in pinned)
         return queued
 
     def toggle_pin(self, packages: Sequence[Package]) -> Queued:

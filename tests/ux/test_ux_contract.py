@@ -93,6 +93,7 @@ from wingbay.tui.screens.main import (
 )
 from wingbay.tui.screens.notice import NoticeDialog
 from wingbay.tui.screens.pin import PinDialog
+from wingbay.tui.screens.pinned import ConfirmPinned
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.screens.run import RunScreen
@@ -447,7 +448,7 @@ async def test_ux_03_uninstall_asks_first() -> None:
     before = rig.snapshot()
 
     async with rig.app.run_test(size=SIZE) as pilot:
-        await open_review(pilot, "3", "space", "r")
+        await open_review(pilot, "space", "r")
         await pilot.press("enter")
         await pilot.pause()
         dialog = rig.app.screen
@@ -650,7 +651,10 @@ async def test_ux_05_pinning_pin_allows_an_explicit_upgrade() -> None:
         assert package.id not in grid_state(rig.app).selection, "A leaves the pin alone"
         await pilot.press("n")
         await highlight(pilot, rig.app, package.id)
-        review = await open_review(pilot, "u")
+        await pilot.press("u")
+        await wait_for(pilot, lambda: showing(rig.app, ConfirmPinned))
+        await pilot.press("right", "enter")
+        review = await open_review(pilot)
         assert [(i.package.id, i.action) for i in review.proposal.plan.items] == [
             (package.id, Action.UPGRADE)
         ]
@@ -2723,6 +2727,8 @@ async def test_ux_35_a_bulk_change_says_one_line_and_moves_nothing() -> None:
         await show_type(pilot, TypeFilter.INSTALLED)
         before = regions(rig.app)
         await pilot.press("A", "u")
+        await wait_for(pilot, lambda: showing(rig.app, ConfirmPinned))
+        await pilot.press("right", "enter")
         await settle(pilot)
         line = rig.app.screen.query_one(MessageLine)
         assert popups_of(rig.app) == [], "a routine result is no popup"
@@ -3200,6 +3206,8 @@ BUTTON_DIALOGS: dict[str, Callable[[], ButtonDialog]] = {
     "uninstall_versions": lambda: ConfirmUninstall(
         [], [InstalledVersions("Contoso.App", "Contoso App", ("2.0", "1.0"))]
     ),
+    "pinned": lambda: ConfirmPinned(Step.UPGRADE, ["Contoso App"], others=False),
+    "pinned_among_others": lambda: ConfirmPinned(Step.UPGRADE, ["Contoso App"], others=True),
     "broker": lambda: BrokerDialog(PROBLEM, 2),
     "broker_lost": lambda: BrokerLostDialog(PROBLEM, 2),
     "broker_setup": lambda: BrokerSetupDialog(install=True),
@@ -3306,3 +3314,90 @@ async def test_ux_47_a_mistyped_y_answers_nothing(name: str) -> None:
         assert app.screen is dialog, "the dialog stays open"
         assert app.focused is buttons[0]
         assert not any("(y)" in str(button.label) for button in buttons)
+
+
+# UX-50
+
+
+def pinned_upgrade(rig: Rig) -> Package:
+    """A package with a Pinning pin and an update."""
+    return next(
+        e.package
+        for e in rig.world.installed.values()
+        if e.package.pinned and e.package.available_version is not None
+    )
+
+
+@pytest.mark.parametrize(("key", "step"), [("u", Step.UPGRADE), ("r", Step.UNINSTALL)])
+async def test_ux_50_an_action_on_a_pinned_package_asks_when_queued(key: str, step: Step) -> None:
+    rig = Rig()
+    package = pinned_upgrade(rig)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, package.id)
+        queue = grid_state(rig.app).queue
+        for keys in (("enter",), ("escape",), ("y", "escape")):
+            await pilot.press(key)
+            await wait_for(pilot, lambda: showing(rig.app, ConfirmPinned))
+            assert package.name in static_text(rig.app, "#pinned-names")
+            await pilot.press(*keys)
+            await wait_for(pilot, lambda: showing(rig.app, MainScreen))
+            assert queue.steps(package.id) == (), f"{keys} queues nothing"
+
+        await pilot.press(key)
+        await wait_for(pilot, lambda: showing(rig.app, ConfirmPinned))
+        await pilot.press("right", "enter")
+        await wait_for(pilot, lambda: showing(rig.app, MainScreen))
+        assert queue.steps(package.id) == (step,)
+
+        await pilot.press(key)
+        await settle(pilot)
+        assert isinstance(rig.app.screen, MainScreen), "dequeueing does not ask"
+        assert queue.steps(package.id) == ()
+
+
+@pytest.mark.parametrize(
+    ("keys", "others", "pinned"),
+    [(("enter",), True, False), (("right", "enter"), True, True), (("escape",), False, False)],
+)
+async def test_ux_50_a_selection_is_asked_about_once(
+    keys: tuple[str, ...], others: bool, pinned: bool
+) -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("2", "A")
+        state = grid_state(rig.app)
+        rows = state.selected()
+        held = [p for p in rows if p.pinned]
+        free = [p for p in rows if not p.pinned]
+        assert held
+        assert free
+        await pilot.press("u")
+        await wait_for(pilot, lambda: showing(rig.app, ConfirmPinned))
+        await pilot.press(*keys)
+        await wait_for(pilot, lambda: showing(rig.app, MainScreen))
+
+        assert all((p.id in state.queue) is others for p in free)
+        assert all((p.id in state.queue) is pinned for p in held)
+        assert bool(len(state.selection)) is not others, "going back keeps the selection"
+
+
+async def test_ux_50_an_unpin_needs_no_confirmation_and_takes_its_upgrade_along() -> None:
+    rig = Rig()
+    package = pinned_upgrade(rig)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, package.id)
+        queue = grid_state(rig.app).queue
+        await pilot.press("p", "u")
+        await settle(pilot)
+        assert isinstance(rig.app.screen, MainScreen)
+        assert queue.steps(package.id) == (Step.UNPIN, Step.UPGRADE)
+
+        await pilot.press("p")
+        await settle(pilot)
+        assert queue.steps(package.id) == (), "no upgrade is left to override the pin unasked"

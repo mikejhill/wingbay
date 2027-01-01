@@ -38,6 +38,7 @@ from wingbay.tui.model import (
 from wingbay.tui.screens.details import DetailsDialog
 from wingbay.tui.screens.history import HistoryScreen
 from wingbay.tui.screens.pin import PinChoice, PinDialog
+from wingbay.tui.screens.pinned import ConfirmPinned, PinnedAnswer
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.summary import SummaryScreen
@@ -241,7 +242,10 @@ class MainScreen(Screen[None]):
         self._propose(queue.requests(), unpins=queue.unpins(), pins=queue.pins())
 
     def action_queue(self, step: str) -> None:
-        """Queue ``step`` for the selection (or highlighted row), or dequeue it when all have it."""
+        """Queue ``step`` for the selection (or highlighted row), or dequeue it when all have it.
+
+        Pinned packages are confirmed first, once for the whole selection (ADR-0039).
+        """
         chosen = Step(step)
         targets = self._targets()
         if not targets:
@@ -251,7 +255,15 @@ class MainScreen(Screen[None]):
                 warning=True,
             )
             return
-        self._queued(self.state.queue_step(chosen, targets))
+        pinned = self.state.unconfirmed(chosen, targets)
+        if not pinned:
+            self._queued(self.state.queue_step(chosen, targets))
+            return
+        others = len(self.state.eligible(chosen, targets).chosen) > len(pinned)
+        self.app.push_screen(
+            ConfirmPinned(chosen, [p.name for p in pinned], others=others),
+            lambda answer: self._pinned_answered(chosen, targets, pinned, answer),
+        )
 
     def action_dequeue(self) -> None:
         """Dequeue everything queued for the selection, or for the highlighted row."""
@@ -370,7 +382,7 @@ class MainScreen(Screen[None]):
     @on(events.ScreenSuspend)
     def _left(self) -> None:
         """Drop dequeued rows once another screen opens; dialogs about a row keep them."""
-        staying = isinstance(self.app.screen, (PinDialog, DetailsDialog))
+        staying = isinstance(self.app.screen, (ConfirmPinned, DetailsDialog, PinDialog))
         if not staying and self.state.dequeued and self._showing:
             self.state.forget_dequeued()
             self._show_rows()
@@ -532,6 +544,19 @@ class MainScreen(Screen[None]):
             self.notify(
                 f"Dequeued what no longer applies: {names}{more}.", severity="warning", timeout=8
             )
+
+    def _pinned_answered(
+        self,
+        step: Step,
+        targets: list[Package],
+        pinned: list[Package],
+        answer: PinnedAnswer | None,
+    ) -> None:
+        """Queue what the user confirmed; going back queues nothing and keeps the selection."""
+        if answer is PinnedAnswer.INCLUDE:
+            self._queued(self.state.add_step(step, targets))
+        elif answer is PinnedAnswer.SKIP:
+            self._queued(self.state.skip_pinned(step, targets, pinned))
 
     def _pin_chosen(self, packages: list[Package], choice: PinChoice | None) -> None:
         if choice is None:

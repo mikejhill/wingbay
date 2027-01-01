@@ -23,6 +23,7 @@ from wingbay.tui.screens.help import GLOBAL, KEYS, HelpScreen
 from wingbay.tui.screens.history import HistoryLogScreen, HistoryScreen
 from wingbay.tui.screens.log import LogScreen
 from wingbay.tui.screens.pin import MEANINGS, PinDialog
+from wingbay.tui.screens.pinned import ConfirmPinned
 from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.screens.settings import SettingsScreen
 from wingbay.tui.widgets import FitTable, PackageTable, PlanTable
@@ -37,6 +38,7 @@ WITH_BINDINGS: tuple[type[Widget | App[int]], ...] = (
     LogScreen,
     HelpScreen,
     PinDialog,
+    ConfirmPinned,
     ConfirmUninstall,
     BrokerDialog,
     RiskDialog,

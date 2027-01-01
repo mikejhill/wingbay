@@ -14,7 +14,7 @@ from wingbay.planning.models import (
     Step,
 )
 from wingbay.planning.planner import Planner, Request, Resolution
-from wingbay.planning.queue import ActionQueue, PinRequest, QueueCheck
+from wingbay.planning.queue import ActionQueue, PinRequest, QueueCheck, QueueRules
 from wingbay.planning.router import ElevationRouter, UnknownRoutePolicy
 from wingbay.planning.selection import Selection
 
@@ -30,6 +30,7 @@ __all__ = [
     "Planner",
     "Privilege",
     "QueueCheck",
+    "QueueRules",
     "Request",
     "Resolution",
     "Route",

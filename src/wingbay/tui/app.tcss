@@ -143,7 +143,7 @@ ToastRack {
     color: $warning;
 }
 
-BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog, RiskDialog {
+BrokerDialog, ConfirmPinned, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog, RiskDialog {
     align: center middle;
     background: $background 60%;
 }
@@ -152,6 +152,15 @@ BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog, RiskDialog
     width: 64;
     height: auto;
     border: round $error;
+    background: $surface;
+    padding: 0 0 1 0;
+}
+
+#pinned-dialog {
+    width: 64;
+    max-width: 96%;
+    height: auto;
+    border: round $warning;
     background: $surface;
     padding: 0 0 1 0;
 }
@@ -165,7 +174,7 @@ BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog, RiskDialog
     padding: 0 0 1 0;
 }
 
-#broker-banner, #risk-banner {
+#broker-banner, #pinned-banner, #risk-banner {
     width: 100%;
     padding: 1 2;
     background: $warning;
@@ -173,18 +182,18 @@ BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog, RiskDialog
     text-style: bold;
 }
 
-#broker-reason, #broker-fix, #broker-without, .risk-line, #risk-once {
+#broker-reason, #broker-fix, #broker-without, .risk-line, #risk-once, #pinned-names {
     height: auto;
     padding: 1 2 0 2;
 }
 
-#broker-buttons, #risk-buttons {
+#broker-buttons, #pinned-buttons, #risk-buttons {
     height: auto;
     padding: 1 2 0 2;
     align: right middle;
 }
 
-#broker-buttons Button, #risk-buttons Button {
+#broker-buttons Button, #pinned-buttons Button, #risk-buttons Button {
     margin-left: 2;
 }
 

@@ -126,13 +126,8 @@ def test_a_pin_may_follow_a_queued_install() -> None:
     assert len(queue) == 2
 
 
-@pytest.mark.parametrize(
-    ("kind", "left"),
-    [(PinKind.BLOCKING, (Step.PIN,)), (PinKind.PINNING, (Step.UPGRADE, Step.PIN))],
-)
-def test_replacing_an_unpin_drops_an_upgrade_only_it_allowed(
-    kind: PinKind, left: tuple[Step, ...]
-) -> None:
+@pytest.mark.parametrize("kind", [PinKind.BLOCKING, PinKind.PINNING])
+def test_replacing_an_unpin_drops_the_upgrade_that_relied_on_it(kind: PinKind) -> None:
     pin = Pin(PINNED.id, kind, "winget")
     queue = ActionQueue()
     queue.add(Step.UNPIN, PINNED, pin)
@@ -141,7 +136,38 @@ def test_replacing_an_unpin_drops_an_upgrade_only_it_allowed(
     result = queue.add(Step.PIN, PINNED, pin, PinRequest(PINNED, PinKind.GATING, "1.*"))
 
     assert result is None
-    assert queue.steps(PINNED.id) == left
+    assert queue.steps(PINNED.id) == (Step.PIN,)
+
+
+def test_pinning_keeps_an_upgrade_that_never_relied_on_an_unpin() -> None:
+    queue = ActionQueue()
+    pin = Pin(PINNED.id, PinKind.PINNING, "winget")
+    queue.add(Step.UPGRADE, PINNED, pin)
+
+    queue.add(Step.PIN, PINNED, pin, PinRequest(PINNED, PinKind.BLOCKING))
+
+    assert queue.steps(PINNED.id) == (Step.UPGRADE, Step.PIN)
+
+
+@pytest.mark.parametrize(
+    ("step", "subject", "unpin", "asks"),
+    [
+        (Step.UPGRADE, PINNED, None, True),
+        (Step.UNINSTALL, PINNED, None, True),
+        (Step.UPGRADE, PINNED, BLOCKING, False),
+        (Step.UPGRADE, OLD, None, False),
+        (Step.UNPIN, PINNED, None, False),
+        (Step.PIN, PINNED, None, False),
+    ],
+)
+def test_only_a_package_action_without_an_unpin_overrides_a_pin(
+    step: Step, subject: Package, unpin: Pin | None, asks: bool
+) -> None:
+    assert QueueRules.overrides_pin(step, subject, QueueEntry(subject, unpin=unpin)) is asks
+
+
+def test_a_pinned_package_with_nothing_queued_overrides_its_pin() -> None:
+    assert QueueRules.overrides_pin(Step.UPGRADE, PINNED)
 
 
 def test_remove_dequeues_every_step_of_a_package() -> None:
@@ -155,21 +181,17 @@ def test_remove_dequeues_every_step_of_a_package() -> None:
     assert PINNED.id not in queue
 
 
-@pytest.mark.parametrize(
-    ("kind", "gone"),
-    [(PinKind.BLOCKING, (Step.UNPIN, Step.UPGRADE)), (PinKind.PINNING, (Step.UNPIN,))],
-)
-def test_removing_an_unpin_takes_only_an_upgrade_that_needed_it(
-    kind: PinKind, gone: tuple[Step, ...]
-) -> None:
+@pytest.mark.parametrize("step", [Step.UPGRADE, Step.UNINSTALL])
+@pytest.mark.parametrize("kind", [PinKind.BLOCKING, PinKind.PINNING])
+def test_removing_an_unpin_takes_the_action_that_relied_on_it(kind: PinKind, step: Step) -> None:
     pin = Pin(PINNED.id, kind, "winget")
     queue = ActionQueue()
     queue.add(Step.UNPIN, PINNED, pin)
-    queue.add(Step.UPGRADE, PINNED, pin)
+    queue.add(step, PINNED, pin)
 
     removed = [queue.remove(PINNED.id, Step.UNPIN, pin) for _ in range(2)]
 
-    assert removed == [gone, ()]
+    assert removed == [(Step.UNPIN, step), ()]
 
 
 def test_removing_an_install_takes_the_pin_that_follows_it() -> None:
