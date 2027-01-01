@@ -22,7 +22,7 @@ class Request:
 
     package: Package
     action: Action
-    # The one installed version to remove, when a package has several (ADR-0035).
+    # The one installed version to remove, when a package has several (ADR-0038).
     version: str | None = None
 
 

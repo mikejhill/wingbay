@@ -113,7 +113,7 @@ class Proposal:
     # Dependency steps the plan adds, and what each step needs (ADR-0022).
     dependencies: Resolution | None = None
     # Packages to uninstall that have several versions installed, by id; the user
-    # chooses which versions to remove before the run (ADR-0035).
+    # chooses which versions to remove before the run (ADR-0038).
     several: Mapping[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
 
     @property
@@ -181,7 +181,7 @@ class Proposal:
 
     @property
     def versions_note(self) -> str | None:
-        """Name the packages with several installed versions, if any (ADR-0035)."""
+        """Name the packages with several installed versions, if any (ADR-0038)."""
         if not self.several:
             return None
         names = "; ".join(f"{key}: {', '.join(found)}" for key, found in self.several.items())
@@ -377,7 +377,7 @@ class PackageService:
     def choose_versions(
         self, proposal: Proposal, chosen: Mapping[str, Collection[str]]
     ) -> Proposal:
-        """``proposal`` with one uninstall step per chosen version (ADR-0035).
+        """``proposal`` with one uninstall step per chosen version (ADR-0038).
 
         Raises:
             PlanError: If a package has no version chosen, or one that is not installed.

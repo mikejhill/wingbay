@@ -12,7 +12,7 @@ extensions:
   supersedes: []
 ---
 
-# ADR-0035: Choose Among Installed Versions to Uninstall
+# ADR-0038: Choose Among Installed Versions to Uninstall
 
 ## Context and Problem Statement
 
@@ -48,7 +48,7 @@ Chosen option: "Let the user choose the versions", because it is the only one th
 
 ### Confirmation
 
-`test_an_uninstall_removes_only_the_chosen_version` in `tests/e2e/test_real_packages.py` runs in CI against the real WinGet with two registered versions. The `test_ux_48` tests in `tests/ux/test_ux_contract.py` cover the window.
+`test_an_uninstall_removes_only_the_chosen_version` in `tests/e2e/test_real_packages.py` runs in CI against the real WinGet with two registered versions. The `test_ux_49` tests in `tests/ux/test_ux_contract.py` cover the window.
 
 ## Pros and Cons of the Options
 

@@ -49,7 +49,7 @@ class ConfirmUninstall(ModalScreen[dict[str, tuple[str, ...]] | None], ButtonDia
     Focus starts on "No", or on the versions when there are any to choose; none is
     chosen at first. Enter on No and Escape answer No. Only a click on "Yes,
     Uninstall", or moving to it and pressing Enter, proceeds (ADR-0034), and only once
-    every package in the list has a version chosen (ADR-0035).
+    every package in the list has a version chosen (ADR-0038).
 
     Yes closes with the chosen versions by package id, No with None.
     """
