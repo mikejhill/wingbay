@@ -3335,7 +3335,7 @@ async def test_ux_47_a_mistyped_y_answers_nothing(name: str) -> None:
         assert not any("(y)" in str(button.label) for button in buttons)
 
 
-# UX-50
+# UX-51
 
 
 def pinned_upgrade(rig: Rig) -> Package:
@@ -3348,7 +3348,7 @@ def pinned_upgrade(rig: Rig) -> Package:
 
 
 @pytest.mark.parametrize(("key", "step"), [("u", Step.UPGRADE), ("r", Step.UNINSTALL)])
-async def test_ux_50_an_action_on_a_pinned_package_asks_when_queued(key: str, step: Step) -> None:
+async def test_ux_51_an_action_on_a_pinned_package_asks_when_queued(key: str, step: Step) -> None:
     rig = Rig()
     package = pinned_upgrade(rig)
 
@@ -3380,7 +3380,7 @@ async def test_ux_50_an_action_on_a_pinned_package_asks_when_queued(key: str, st
     ("keys", "others", "pinned"),
     [(("enter",), True, False), (("right", "enter"), True, True), (("escape",), False, False)],
 )
-async def test_ux_50_a_selection_is_asked_about_once(
+async def test_ux_51_a_selection_is_asked_about_once(
     keys: tuple[str, ...], others: bool, pinned: bool
 ) -> None:
     rig = Rig()
@@ -3404,7 +3404,7 @@ async def test_ux_50_a_selection_is_asked_about_once(
         assert bool(len(state.selection)) is not others, "going back keeps the selection"
 
 
-async def test_ux_50_an_unpin_needs_no_confirmation_and_takes_its_upgrade_along() -> None:
+async def test_ux_51_an_unpin_needs_no_confirmation_and_takes_its_upgrade_along() -> None:
     rig = Rig()
     package = pinned_upgrade(rig)
 

@@ -244,7 +244,7 @@ class MainScreen(Screen[None]):
     def action_queue(self, step: str) -> None:
         """Queue ``step`` for the selection (or highlighted row), or dequeue it when all have it.
 
-        Pinned packages are confirmed first, once for the whole selection (ADR-0039).
+        Pinned packages are confirmed first, once for the whole selection (ADR-0040).
         """
         chosen = Step(step)
         targets = self._targets()

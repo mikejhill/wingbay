@@ -12,7 +12,7 @@ extensions:
   supersedes: []
 ---
 
-# ADR-0039: Confirm Actions on Pinned Packages When Queued
+# ADR-0040: Confirm Actions on Pinned Packages When Queued
 
 ## Context and Problem Statement
 
@@ -47,7 +47,7 @@ Chosen option: "Ask when the action is queued, once for the whole selection", be
 
 ### Confirmation
 
-UX-50 in `docs/design/ux-contract.md`, with its tests.
+UX-51 in `docs/design/ux-contract.md`, with its tests.
 
 ## Pros and Cons of the Options
 
@@ -63,4 +63,4 @@ UX-50 in `docs/design/ux-contract.md`, with its tests.
 
 ## More Information
 
-ADR-0016 (queue), ADR-0033 (pin keys), ADR-0034 (no letter for yes), UX-05, UX-24, UX-50.
+ADR-0016 (queue), ADR-0033 (pin keys), ADR-0034 (no letter for yes), UX-05, UX-24, UX-51.

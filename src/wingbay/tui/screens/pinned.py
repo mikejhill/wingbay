@@ -29,7 +29,7 @@ class PinnedAnswer(StrEnum):
 
 
 class ConfirmPinned(ModalScreen[PinnedAnswer | None], ButtonDialog):
-    """Ask before a package action is queued for pinned packages (UX-50, ADR-0039).
+    """Ask before a package action is queued for pinned packages (UX-51, ADR-0040).
 
     Focus starts on the button that leaves the pinned packages alone: "Skip Pinned"
     when the step also fits other packages, which are then queued, and "Go Back"
