@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/mikejhill/wingbay/compare/v0.25.1...v0.26.0) (2027-01-01)
+
+
+### Features
+
+* select with x, dequeue with z, and leave pages with q ([#123](https://github.com/mikejhill/wingbay/issues/123)) ([ec1b870](https://github.com/mikejhill/wingbay/commit/ec1b8700d4560e9b3bbba7161ae65bbd23f3d4ba))
+
 ## [0.25.1](https://github.com/mikejhill/wingbay/compare/v0.25.0...v0.25.1) (2027-01-01)
 
 
