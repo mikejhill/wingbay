@@ -1,4 +1,4 @@
-"""Run logs on disk: one folder per run, a run log, and one log per item."""
+"""Run logs on disk: one folder per run, with one log for the whole run (ADR-0037)."""
 
 from __future__ import annotations
 
@@ -11,11 +11,13 @@ from typing import Final, TextIO
 
 from wingbay.planning import Plan, PlanItem
 from wingbay.runs.core.models import ItemResult, ItemStatus, RunSummary
+from wingbay.runs.core.run_log import RunLog
 from wingbay.shared import DisplayText, ExitCodes
 
 logger = logging.getLogger(__name__)
 
 RUN_FOLDER: Final = re.compile(r"^\d{8}-\d{6}(-\d+)?$")
+RUN_LOG: Final = "run.log"
 KEEP_RUNS: Final = 30
 UNSAFE_NAME: Final = re.compile(r"[^A-Za-z0-9._-]+")
 
@@ -23,10 +25,11 @@ UNSAFE_NAME: Final = re.compile(r"[^A-Za-z0-9._-]+")
 class FileJournal:
     """RunJournal adapter: plain UTF-8 text files under the logs folder.
 
-    Each run gets ``<logs>/<YYYYMMDD-HHMMSS>/`` with ``run.log``,
-    ``<seq>-<id>.log`` per item, and ``<seq>-<id>.installer.log`` for
-    installers that take a log path. WinGet's own diagnostic log stays in its
-    DiagOutputDir; the item log names it. Only the newest runs are kept.
+    Each run gets ``<logs>/<YYYYMMDD-HHMMSS>/`` with ``run.log``:
+    the plan, then everything about each item, marked with its ``[seq]``. Logs
+    that other programs write stay their own files, and ``run.log`` names them:
+    ``<seq>-<id>.installer.log`` beside it for installers that take a log path,
+    and WinGet's diagnostic log in its DiagOutputDir. Only the newest runs are kept.
     """
 
     def __init__(
@@ -36,7 +39,8 @@ class FileJournal:
         self._keep = keep
         self._folder = self._create(now or datetime.now(tz=UTC).astimezone())
         self._run: TextIO | None = None
-        self._items: dict[int, Path] = {}
+        # Where each started item's installer writes its own log.
+        self._installers: dict[int, Path] = {}
         # Items whose output was written line by line as it arrived.
         self._streamed: set[int] = set()
 
@@ -50,7 +54,7 @@ class FileJournal:
         if self._folder is None:
             return
         try:
-            self._run = (self._folder / "run.log").open("a", encoding="utf-8")
+            self._run = (self._folder / RUN_LOG).open("a", encoding="utf-8")
         except OSError as err:
             logger.warning("Cannot write the run log: %s", err)
             return
@@ -62,43 +66,39 @@ class FileJournal:
         self._prune()
 
     def started(self, item: PlanItem, command: str) -> None:
-        """Create the item log with what is about to run."""
+        """Write what is about to run."""
         if self._folder is None:
             return
-        path = self._folder / f"{item.seq:03d}-{self._safe(item.package.id)}.log"
-        self._items[item.seq] = path
+        name = f"{item.seq:03d}-{self._safe(item.package.id)}.installer.log"
+        self._installers[item.seq] = self._folder / name
         version = f" {item.target_version}" if item.target_version is not None else ""
-        self._append(
+        self._write_item(
             item.seq,
             [
                 f"{item.action} {item.package.name} ({item.package.id}){version}",
                 f"route: {item.route} ({item.decision.reason})",
                 f"winget command: {command}",
-                "",
             ],
         )
-        self._write_run(f"[{item.seq}] started")
 
-    def line(self, seq: int, text: str, *, run: bool = True) -> None:
-        """Add one output line to the item log and, unless ``run`` is False, the run log."""
-        clean = DisplayText.clean(text, limit=4000)
+    def line(self, seq: int, text: str) -> None:
+        """Add one output line for item ``seq``."""
         self._streamed.add(seq)
-        self._append(seq, [f"{self._stamp()} {clean}"])
-        if run:
-            self._write_run(f"[{seq}] {clean}")
+        self._write_item(seq, [DisplayText.clean(text, limit=4000)])
 
     def installer_log(self, seq: int) -> str | None:
         """The path an installer that takes a log path writes to for item ``seq``."""
-        path = self._items.get(seq)
-        return str(path.with_suffix(".installer.log")) if path is not None else None
-
-    def item_log(self, seq: int) -> str | None:
-        """The item log path, once the item started."""
-        path = self._items.get(seq)
+        path = self._installers.get(seq)
         return str(path) if path is not None else None
 
+    def item_log(self, seq: int) -> str | None:
+        """The run log's path, once item ``seq`` started."""
+        if self._folder is None or seq not in self._installers:
+            return None
+        return str(self._folder / RUN_LOG)
+
     def keep_installer_log(self, seq: int, path: str) -> str:
-        """Copy an installer log into the run folder beside the item log; the copy's path."""
+        """Copy an installer log into the run folder beside the run log; the copy's path."""
         target = self.installer_log(seq)
         if target is None:
             return path
@@ -111,7 +111,7 @@ class FileJournal:
 
     def finished(self, item: PlanItem, result: ItemResult) -> None:
         """Write the result, what it means, and where WinGet's log is."""
-        lines = ["", f"result: {result.status}"]
+        lines = [f"result: {result.status}"]
         if result.message:
             lines.append(f"detail: {DisplayText.clean(result.message)}")
         if result.exit_code is not None and result.exit_code != 0:
@@ -121,13 +121,12 @@ class FileJournal:
         if result.reboot_required:
             lines.append("restart: required to finish")
         if result.output and item.seq not in self._streamed:
-            lines += ["", "output:", DisplayText.clean(result.output, limit=64_000)]
+            lines += ["output:", DisplayText.clean(result.output, limit=64_000)]
         if result.winget_log is not None and Path(result.winget_log).is_file():
-            lines += ["", f"WinGet log: {result.winget_log}"]
+            lines.append(f"WinGet log: {result.winget_log}")
         if result.installer_log is not None and Path(result.installer_log).is_file():
             lines.append(f"installer log: {result.installer_log}")
-        self._append(item.seq, lines)
-        self._write_run(f"[{item.seq}] {result.status} {DisplayText.cell(result.message)}".rstrip())
+        self._write_item(item.seq, lines)
 
     def end(self, summary: RunSummary) -> None:
         """Write the totals and close the run log."""
@@ -157,16 +156,11 @@ class FileJournal:
             return folder
         return None
 
-    def _append(self, seq: int, lines: list[str]) -> None:
-        """Append lines to the item log."""
-        path = self._items.get(seq)
-        if path is None:
-            return
-        try:
-            with path.open("a", encoding="utf-8") as handle:
-                handle.writelines(f"{line}\n" for line in lines)
-        except OSError as err:
-            logger.warning("Cannot write %s: %s", path, err)
+    def _write_item(self, seq: int, lines: list[str]) -> None:
+        """Append lines marked with the item's number, one mark per physical line."""
+        for text in lines:
+            for line in RunLog.mark(seq, text):
+                self._write_run(line)
 
     def _write_run(self, text: str) -> None:
         """Append one timestamped line to the run log."""

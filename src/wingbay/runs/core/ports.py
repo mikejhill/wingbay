@@ -33,7 +33,7 @@ class PackageRunner(Protocol):
 
 
 class RunJournal(Protocol):
-    """Keep a log of one run: a run log plus one log per item."""
+    """Keep one log of one run, with every item's lines marked as its own."""
 
     @property
     def folder(self) -> str | None:
@@ -45,14 +45,14 @@ class RunJournal(Protocol):
     def started(self, item: PlanItem, command: str) -> None:
         """Note that ``item`` started, with the equivalent winget command."""
 
-    def line(self, seq: int, text: str, *, run: bool = True) -> None:
-        """Add one line of output for item ``seq``; ``run`` also adds it to the run log."""
+    def line(self, seq: int, text: str) -> None:
+        """Add one line of output for item ``seq``."""
 
     def installer_log(self, seq: int) -> str | None:
         """Where the installer should write its log for item ``seq``, if anywhere."""
 
     def item_log(self, seq: int) -> str | None:
-        """The log file for item ``seq``, once it started."""
+        """The log file that holds item ``seq``'s lines, once it started."""
 
     def keep_installer_log(self, seq: int, path: str) -> str:
         """Copy an installer log written elsewhere into the run folder; return where it is."""
@@ -78,7 +78,7 @@ class NullJournal:
     def started(self, item: PlanItem, command: str) -> None:
         """Keep nothing."""
 
-    def line(self, seq: int, text: str, *, run: bool = True) -> None:
+    def line(self, seq: int, text: str) -> None:
         """Keep nothing."""
 
     def installer_log(self, seq: int) -> str | None:  # noqa: ARG002 - protocol signature
@@ -86,7 +86,7 @@ class NullJournal:
         return None
 
     def item_log(self, seq: int) -> str | None:  # noqa: ARG002 - protocol signature
-        """No item log."""
+        """No log."""
         return None
 
     def keep_installer_log(self, seq: int, path: str) -> str:  # noqa: ARG002 - protocol signature
