@@ -307,7 +307,9 @@ class SettingsScreen(Screen[None]):
         elif row.key in {"broker-install", "broker-remove"}:
             install = row.key == "broker-install"
             self.app.push_screen(
-                BrokerSetupDialog(install=install),
+                BrokerSetupDialog(
+                    install=install, update=self._broker_state() is BrokerState.HASH_MISMATCH
+                ),
                 lambda yes: self._confirmed(yes, install=install),
             )
 
@@ -340,21 +342,26 @@ class SettingsScreen(Screen[None]):
 
 
 class BrokerSetupDialog(ModalScreen[bool], ButtonDialog):
-    """Explain installing or removing the broker, and ask first. Focus starts on Go Back."""
+    """Explain a broker install, update, or removal, and ask first. Focus starts on Go Back."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "answer(False)", "Go Back"),
     ]
 
-    def __init__(self, *, install: bool) -> None:
+    def __init__(self, *, install: bool, update: bool = False) -> None:
         super().__init__()
         self.install = install
+        self.update_installed = update
 
     @override
     def compose(self) -> ComposeResult:
         """Lay out what will happen and the two answers."""
-        title = labels.INSTALL_BROKER if self.install else labels.REMOVE_BROKER
-        body = messages.BROKER_INSTALL_ASK if self.install else messages.BROKER_REMOVE_ASK
+        if not self.install:
+            title, body = labels.REMOVE_BROKER, messages.BROKER_REMOVE_ASK
+        elif self.update_installed:
+            title, body = labels.UPDATE_BROKER, messages.BROKER_UPDATE_ASK
+        else:
+            title, body = labels.INSTALL_BROKER, messages.BROKER_INSTALL_ASK
         with Vertical(id="broker-dialog"):
             yield Static(title, id="broker-banner")
             yield Static(body, id="broker-reason", markup=False)
