@@ -141,6 +141,13 @@ class PlanItem:
             raise ValueError(msg)
 
     @property
+    def title(self) -> str:
+        """The package name, with the version when the step removes one of several."""
+        if self.action is Action.UNINSTALL and self.target_version is not None:
+            return f"{self.package.name} {self.target_version}"
+        return self.package.name
+
+    @property
     def route(self) -> Route:
         """The route this item runs on."""
         return self.decision.route

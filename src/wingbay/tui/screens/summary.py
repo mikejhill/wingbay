@@ -99,9 +99,7 @@ class SummaryScreen(Screen[Retry | None]):
                 first_problem = row if first_problem is None else first_problem
             if result is not None and result.reboot_required:
                 text += f" · {labels.RESTART_NEEDED}"
-            table.add_row(
-                DisplayText.cell(item.package.name), item.action.label, text, key=str(item.seq)
-            )
+            table.add_row(DisplayText.cell(item.title), item.action.label, text, key=str(item.seq))
         for result in after:
             first_problem = self._add_pin(table, result, first_problem)
         if first_problem is not None:

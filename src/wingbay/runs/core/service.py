@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Final
@@ -86,6 +87,8 @@ RESTART_PENDING: Final = (
     "Windows is waiting for a restart. Some installers refuse to run until then, so restart "
     "before this run if you can."
 )
+# How many packages have their installed versions read at once.
+VERSION_READERS: Final = 4
 PinSink = Callable[[PinStepResult], None]
 
 
@@ -109,6 +112,9 @@ class Proposal:
     risks: tuple[RiskySetting, ...] = ()
     # Dependency steps the plan adds, and what each step needs (ADR-0022).
     dependencies: Resolution | None = None
+    # Packages to uninstall that have several versions installed, by id; the user
+    # chooses which versions to remove before the run (ADR-0038).
+    several: Mapping[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
 
     @property
     def steps(self) -> int:
@@ -174,9 +180,18 @@ class Proposal:
         )
 
     @property
+    def versions_note(self) -> str | None:
+        """Name the packages with several installed versions, if any (ADR-0038)."""
+        if not self.several:
+            return None
+        names = "; ".join(f"{key}: {', '.join(found)}" for key, found in self.several.items())
+        listed = DisplayText.clean(names)
+        return f"Several versions are installed; choose which to uninstall. {listed}."
+
+    @property
     def notes(self) -> tuple[str, ...]:
         """What Review and the CLI say about steps that will be skipped or prompt."""
-        found = (self.blocked_note, self.denied_note, self.broker_note)
+        found = (self.blocked_note, self.denied_note, self.versions_note, self.broker_note)
         return tuple(note for note in found if note is not None)
 
     def _blocked(self, *, denied: bool) -> list[PlanItem]:
@@ -342,7 +357,51 @@ class PackageService:
             problem,
             self._risks(),
             resolution,
+            self._several(plan),
         )
+
+    def _several(self, plan: Plan) -> dict[str, tuple[str, ...]]:
+        """The uninstalls that name no version although several are installed, by package id."""
+        items = [i for i in plan.uninstall_items if i.target_version is None]
+        state = self.installed_state
+        if state is None or not items:
+            return {}
+        with ThreadPoolExecutor(max_workers=VERSION_READERS) as pool:
+            found = list(pool.map(lambda i: state.versions(i.package.id, i.scope), items))
+        return {
+            item.package.id: versions
+            for item, versions in zip(items, found, strict=True)
+            if versions is not None and len(versions) > 1
+        }
+
+    def choose_versions(
+        self, proposal: Proposal, chosen: Mapping[str, Collection[str]]
+    ) -> Proposal:
+        """``proposal`` with one uninstall step per chosen version (ADR-0038).
+
+        Raises:
+            PlanError: If a package has no version chosen, or one that is not installed.
+        """
+        requests: list[Request] = []
+        for request in proposal.requests:
+            installed = proposal.several.get(request.package.id)
+            if installed is None or request.action is not Action.UNINSTALL:
+                requests.append(request)
+                continue
+            picked = chosen.get(request.package.id, ())
+            if not picked or not set(picked) <= set(installed):
+                msg = (
+                    f"Choose which versions of {request.package.id} to uninstall: "
+                    f"{', '.join(installed)}"
+                )
+                raise PlanError(msg)
+            requests.extend(
+                Request(replace(request.package, installed_version=v), request.action, v)
+                for v in installed
+                if v in picked
+            )
+        decided = replace(proposal, requests=tuple(requests), several={})
+        return self.revise(decided, proposal.overrides)
 
     def _checked(self, plan: Plan) -> tuple[Plan, list[str]]:
         """``plan`` with what the history and the running programs say, and its warnings."""
@@ -382,6 +441,7 @@ class PackageService:
             proposal.broker_problem,
             proposal.risks,
             proposal.dependencies,
+            proposal.several,
         )
 
     def acknowledge(self, risks: Iterable[RiskySetting]) -> bool:
@@ -648,7 +708,7 @@ class PackageService:
                     package_id=item.package.id,
                     name=item.package.name,
                     from_version=item.package.installed_version,
-                    to_version=item.target_version,
+                    to_version=None if item.action is Action.UNINSTALL else item.target_version,
                     route="broker" if item.seq in summary.brokered else item.route.value,
                     status=result.status.name.lower(),
                     exit_code=result.exit_code,

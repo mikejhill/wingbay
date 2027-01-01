@@ -16,6 +16,7 @@ from wingbay.cli import BrokerAdmin, Check, Cli, ExitCode, Parser, TableWriter
 from wingbay.demo import (
     FakeBrokerGateway,
     FakeCatalog,
+    FakeInstalled,
     FakeRunner,
     FakeSettingsProbe,
     FakeWorld,
@@ -88,6 +89,7 @@ class Harness:
             settings_probe=self.probe,
             acknowledgements=self.acknowledgements,
             history_store=self.history,
+            installed_state=FakeInstalled(self.world),
         )
         self.out = io.StringIO()
         self.err = io.StringIO()
@@ -292,6 +294,61 @@ def test_uninstall_with_confirmation() -> None:
 
     assert cli.run("uninstall", target, "--yes", "--confirm-uninstall") is ExitCode.OK
     assert target not in cli.world.installed
+
+
+def test_uninstall_of_several_versions_needs_to_know_which() -> None:
+    cli = Harness()
+    target = cli.world.add_side_by_side()
+    versions = cli.world.side_by_side[target]
+
+    assert cli.run("uninstall", target, "--yes", "--confirm-uninstall") is ExitCode.ERROR
+    assert cli.world.side_by_side[target] == versions
+    assert "--version" in cli.err.getvalue()
+    assert ", ".join(versions) in cli.err.getvalue()
+
+
+def test_uninstall_removes_only_the_versions_named() -> None:
+    cli = Harness()
+    target = cli.world.add_side_by_side()
+    newest, middle, oldest = cli.world.side_by_side[target]
+
+    code = cli.run("uninstall", target, "--version", oldest, "--version", middle,
+                   "--yes", "--confirm-uninstall")  # fmt: skip
+
+    assert code is ExitCode.OK
+    assert cli.world.side_by_side[target] == (newest,)
+
+
+def test_uninstall_refuses_a_version_that_is_not_installed() -> None:
+    cli = Harness()
+    several = cli.world.add_side_by_side()
+    single = next(i for i in cli.world.installed if i != several)
+
+    for target in (several, single):
+        code = cli.run("uninstall", target, "--version", "77.7", "--yes", "--confirm-uninstall")
+        assert code is ExitCode.ERROR
+        assert target in cli.world.installed
+
+
+def test_uninstall_takes_the_version_of_a_package_with_one() -> None:
+    cli = Harness()
+    target = next(i for i in cli.world.installed if "Broken" not in i)
+    version = cli.world.installed[target].package.installed_version or ""
+
+    code = cli.run("uninstall", target, "--version", version, "--yes", "--confirm-uninstall")
+
+    assert code is ExitCode.OK
+    assert target not in cli.world.installed
+
+
+def test_uninstall_takes_versions_for_one_package_only() -> None:
+    cli = Harness()
+    two = list(cli.world.installed)[:2]
+
+    code = cli.run("uninstall", *two, "--version", "1.0", "--yes", "--confirm-uninstall")
+
+    assert code is ExitCode.ERROR
+    assert "one package id" in cli.err.getvalue()
 
 
 def test_failures_exit_with_three_and_json_summary() -> None:

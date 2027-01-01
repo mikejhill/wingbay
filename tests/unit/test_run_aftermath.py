@@ -15,7 +15,7 @@ from wingbay.cli import Cli, Parser
 from wingbay.demo import FakeCatalog, FakeRunner, FakeWorld, MemoryHistory
 from wingbay.demo.world import FakeEntry
 from wingbay.history import HistoryEntry
-from wingbay.packages import Action, InstallerFacts
+from wingbay.packages import Action, InstallerFacts, InstallerScope
 from wingbay.planning import Plan, PlanItem, Request, Resolution, Route, RouteReason
 from wingbay.planning.planner import DependencyLinks
 from wingbay.runs import (
@@ -71,6 +71,9 @@ class State:
     def is_installed(self, package_id: str) -> bool | None:
         self.asked.append(package_id)
         return self.installed
+
+    def versions(self, package_id: str, scope: InstallerScope) -> tuple[str, ...] | None:  # noqa: ARG002 - protocol signature
+        return None
 
 
 class Restart:
@@ -406,3 +409,11 @@ def test_a_needed_restart_does_not_blame_the_installer() -> None:
 
     assert "Restart, then run it again" in meaning
     assert "installer failed" not in meaning
+
+
+def test_retrying_the_uninstall_of_one_version_keeps_the_version() -> None:
+    step = item(1, action=Action.UNINSTALL, target="1.0")
+    summary = RunSummary(Plan((step,)))
+    summary.record(failed(1603))
+
+    assert [r.version for r in Retry.of(summary).requests] == ["1.0"]

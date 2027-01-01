@@ -35,6 +35,7 @@ from wingbay.cli import Cli, ExitCode, Parser
 from wingbay.demo import (
     FakeBrokerGateway,
     FakeCatalog,
+    FakeInstalled,
     FakePins,
     FakeRunner,
     FakeSettingsProbe,
@@ -76,7 +77,7 @@ from wingbay.tui.model import GridState, TypeFilter
 from wingbay.tui.preferences import Preferences
 from wingbay.tui.screens import run as run_screen
 from wingbay.tui.screens.broker import BrokerDialog, BrokerLostDialog
-from wingbay.tui.screens.confirm import ConfirmUninstall
+from wingbay.tui.screens.confirm import ConfirmUninstall, InstalledVersions, VersionList
 from wingbay.tui.screens.details import DetailsDialog
 from wingbay.tui.screens.dialog import ButtonDialog
 from wingbay.tui.screens.help import GLOBAL, KEYS, HelpScreen
@@ -134,6 +135,7 @@ class Rig:
             settings_probe=self.probe,
             acknowledgements=self.acknowledgements,
             history_store=self.history,
+            installed_state=FakeInstalled(self.world),
         )
         self.desktop = RecordingDesktop()
         self.app = WingbayApp(self.service, demo=True, desktop=self.desktop)
@@ -485,6 +487,59 @@ async def test_ux_03_uninstall_asks_first() -> None:
     args = Parser.build().parse_args(["uninstall", target, "--yes"])
     assert cli.run(args) is ExitCode.NEEDS_CONFIRMATION
     assert target in cli_world.installed
+
+
+# UX-49
+
+
+async def test_ux_49_uninstall_lets_the_user_pick_among_installed_versions() -> None:
+    world = FakeWorld.generate(40)
+    target = world.add_side_by_side()
+    newest, middle, oldest = world.side_by_side[target]
+    rig = Rig(world=world)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, target)
+        await open_review(pilot, "r")
+        assert f"{newest}, {middle}, {oldest}" in static_text(rig.app, "#review-notes")
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: showing(rig.app, ConfirmUninstall))
+        versions = rig.app.screen.query_one(VersionList)
+        assert rig.app.focused is versions
+        assert versions.selected == [], "nothing is chosen for the user"
+
+        await pilot.press("tab", "tab", "enter")
+        await pilot.pause()
+        assert isinstance(rig.app.screen, ConfirmUninstall), "Yes needs a version"
+        assert "at least one version" in static_text(rig.app, "#confirm-error")
+        assert rig.runner.ran == []
+
+        await pilot.press("down", "space", "down", "space", "right", "right", "enter")
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        assert len(rig.runner.ran) + rig.gateway.prompts >= 1
+        assert world.side_by_side[target] == (newest,)
+        assert world.installed[target].package.installed_version == newest
+        removed = [(e.from_version, e.to_version) for e in rig.history.entries()]
+        assert removed == [(middle, None), (oldest, None)]
+
+
+async def test_ux_49_escape_keeps_every_version() -> None:
+    world = FakeWorld.generate(40)
+    target = world.add_side_by_side()
+    before = world.side_by_side[target]
+    rig = Rig(world=world)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, target)
+        await open_review(pilot, "r")
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: showing(rig.app, ConfirmUninstall))
+        await pilot.press("space", "escape")
+        await settle(pilot)
+        assert isinstance(rig.app.screen, ReviewScreen)
+        assert world.side_by_side[target] == before
 
 
 # UX-04
@@ -3142,6 +3197,9 @@ async def test_ux_41_help_says_where_the_name_comes_from_and_what_runs() -> None
 PROBLEM = BrokerProblem(reason="The broker is outdated.", fix="Update it.")
 BUTTON_DIALOGS: dict[str, Callable[[], ButtonDialog]] = {
     "uninstall": lambda: ConfirmUninstall(["Contoso App"]),
+    "uninstall_versions": lambda: ConfirmUninstall(
+        [], [InstalledVersions("Contoso.App", "Contoso App", ("2.0", "1.0"))]
+    ),
     "broker": lambda: BrokerDialog(PROBLEM, 2),
     "broker_lost": lambda: BrokerLostDialog(PROBLEM, 2),
     "broker_setup": lambda: BrokerSetupDialog(install=True),
@@ -3216,7 +3274,7 @@ async def test_ux_47_enter_presses_the_button_moved_to() -> None:
         await wait_for(pilot, lambda: showing(app, ConfirmUninstall))
         await pilot.press("right", "enter")
         await pilot.pause()
-        assert answers == [True]
+        assert answers == [{}]
 
 
 async def test_ux_47_pin_dialog_arrows_move_buttons_but_edit_the_range() -> None:

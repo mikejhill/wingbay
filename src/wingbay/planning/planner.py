@@ -22,6 +22,8 @@ class Request:
 
     package: Package
     action: Action
+    # The one installed version to remove, when a package has several (ADR-0038).
+    version: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,10 +128,10 @@ class Planner:
 
     @staticmethod
     def _target_version(request: Request) -> str | None:
-        """Pin upgrades to the version shown on the Review screen."""
+        """Pin upgrades to the version Review shows, and uninstalls to the version chosen."""
         if request.action is Action.UPGRADE:
             return request.package.available_version
-        return None
+        return request.version if request.action is Action.UNINSTALL else None
 
     @staticmethod
     def _scope(request: Request, facts: InstallerFacts) -> InstallerScope:
@@ -141,13 +143,15 @@ class Planner:
     @staticmethod
     def _validate(requests: Sequence[Request]) -> None:
         """Reject duplicates and actions that do not apply to the package."""
-        seen: set[str] = set()
+        # The versions each package was seen with; only uninstalls that name one may repeat.
+        seen: dict[str, set[str | None]] = {}
         for request in requests:
             package = request.package
-            if package.id in seen:
+            earlier = seen.setdefault(package.id, set())
+            if earlier and (None in earlier or request.version in {None, *earlier}):
                 msg = f"Package {package.id} is selected more than once"
                 raise PlanError(msg)
-            seen.add(package.id)
+            earlier.add(request.version)
             if request.action is Action.UPGRADE and not package.is_upgradable:
                 msg = f"Package {package.id} has no upgrade available"
                 raise PlanError(msg)

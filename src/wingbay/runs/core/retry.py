@@ -32,9 +32,10 @@ class Retry:
             why = cls.pointless(result)
             if why is None:
                 again = cls.item(item, result)
-                requests.append(Request(again.package, again.action))
+                version = again.target_version if again.action is Action.UNINSTALL else None
+                requests.append(Request(again.package, again.action, version))
             else:
-                left.append(f"{DisplayText.cell(item.package.name, limit=60)} ({why})")
+                left.append(f"{DisplayText.cell(item.title, limit=60)} ({why})")
         return cls(tuple(requests), f"Not retried: {', '.join(left)}." if left else "")
 
     @staticmethod

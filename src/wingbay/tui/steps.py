@@ -37,6 +37,11 @@ class ReviewRow:
         rows += [cls(Step.PIN, pin.package, detail=pin.detail) for pin in proposal.pins]
         return rows
 
+    @property
+    def title(self) -> str:
+        """The package, with the version when the step removes one of several."""
+        return self.package.name if self.item is None else self.item.title
+
     def command(self, proposal: Proposal) -> str:
         """The plain ``winget`` command for this row."""
         if self.item is not None:

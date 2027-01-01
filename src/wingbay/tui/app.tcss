@@ -196,8 +196,25 @@ BrokerDialog, ConfirmUninstall, DetailsDialog, HelpScreen, PinDialog, RiskDialog
     text-style: bold;
 }
 
-#confirm-names, #confirm-detail {
+#confirm-names, #confirm-detail, #confirm-versions-hint, #confirm-error {
     padding: 1 2 0 2;
+}
+
+#confirm-versions {
+    height: auto;
+    max-height: 10;
+    margin: 1 2 0 2;
+}
+
+/* An unchecked box looks empty: Textual draws a dim X, which reads as chosen here. */
+#confirm-versions > .selection-list--button,
+#confirm-versions > .selection-list--button-highlighted {
+    color: $panel;
+    background: $panel;
+}
+
+#confirm-error {
+    color: $error;
 }
 
 #confirm-buttons {

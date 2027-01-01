@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
+from wingbay.packages import InstallerScope
 from wingbay.planning import Plan, PlanItem
 from wingbay.runs.core.models import CancelToken, ItemResult, ProgressSink, RunSummary
 
@@ -177,6 +178,12 @@ class InstalledState(Protocol):
 
     def is_installed(self, package_id: str) -> bool | None:
         """Whether ``package_id`` is installed, or None when that cannot be read."""
+
+    def versions(self, package_id: str, scope: InstallerScope) -> tuple[str, ...] | None:
+        """Every installed version of ``package_id`` in ``scope``, or None when unreadable.
+
+        Programs can install versions side by side; an unknown scope reads every scope.
+        """
 
 
 class RestartState(Protocol):

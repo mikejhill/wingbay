@@ -17,7 +17,7 @@ from wingbay.runs import BrokerState, Proposal
 from wingbay.shared import DisplayText
 from wingbay.tui.host import AppHost
 from wingbay.tui.screens.broker import BrokerDialog
-from wingbay.tui.screens.confirm import ConfirmUninstall
+from wingbay.tui.screens.confirm import ConfirmUninstall, InstalledVersions
 from wingbay.tui.screens.notice import NoticeDialog
 from wingbay.tui.screens.risk import RiskDialog
 from wingbay.tui.steps import ReviewRow
@@ -140,8 +140,15 @@ class ReviewScreen(Screen[Proposal | None]):
         """Ask before removing packages, then run."""
         plan = self.proposal.plan
         if plan.has_uninstall:
-            names = [item.package.name for item in plan.uninstall_items]
-            self.app.push_screen(ConfirmUninstall(names), self._confirmed)
+            several = self.proposal.several
+            # Packages with several versions are listed by version instead.
+            names = [i.title for i in plan.uninstall_items if i.package.id not in several]
+            choices = [
+                InstalledVersions(i.package.id, i.package.name, several[i.package.id])
+                for i in plan.uninstall_items
+                if i.package.id in several
+            ]
+            self.app.push_screen(ConfirmUninstall(names, choices), self._confirmed)
             return
         self.dismiss(self.proposal)
 
@@ -203,9 +210,10 @@ class ReviewScreen(Screen[Proposal | None]):
 
     # Internals
 
-    def _confirmed(self, confirmed: bool | None) -> None:  # noqa: FBT001 - dismiss callback
-        if confirmed is True:
-            self.dismiss(self.proposal)
+    def _confirmed(self, chosen: dict[str, tuple[str, ...]] | None) -> None:
+        """Run with the chosen versions; None keeps every package."""
+        if chosen is not None:
+            self.dismiss(self.wingbay.service.choose_versions(self.proposal, chosen))
         else:
             say(self.app, "Nothing was uninstalled.")
 

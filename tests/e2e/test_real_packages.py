@@ -15,9 +15,11 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
+from typing import Final
 
 import pytest
 from textual.pilot import Pilot
@@ -284,3 +286,80 @@ def test_the_installed_broker_runs_an_administrator_package() -> None:
     finally:
         removed = Wingbay.run("broker", "uninstall")
     assert "Broker: Not Installed" in removed.stdout, removed.stdout + removed.stderr
+
+
+class SideBySide:
+    """Two versions of GoLand as Windows lists them, with nothing installed.
+
+    Each release registers under its own name, so WinGet finds several installed
+    versions of one package. Each entry's uninstaller only deletes the entry.
+    Windows holds the build number; WinGet shows the release it belongs to.
+    """
+
+    ID: Final = "JetBrains.GoLand"
+    NEW: Final = "2025.1.1"
+    OLD: Final = "2024.3.5"
+    BUILDS: Final = {NEW: "251.25410.140", OLD: "243.26053.20"}
+    NAMES: Final = {version: f"GoLand {version}" for version in (NEW, OLD)}
+    KEY: Final = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall"
+
+    @classmethod
+    def register(cls) -> None:
+        """Add both entries."""
+        for version, name in cls.NAMES.items():
+            remove = f'C:\\Windows\\System32\\reg.exe delete "{cls.KEY}\\{name}" /f'
+            values = {
+                "DisplayName": name,
+                "DisplayVersion": cls.BUILDS[version],
+                "Publisher": "JetBrains s.r.o.",
+                "UninstallString": remove,
+                "QuietUninstallString": remove,
+            }
+            for value, data in values.items():
+                cls._reg("add", f"{cls.KEY}\\{name}", "/v", value, "/d", data, "/f", check=True)
+
+    @classmethod
+    def clear(cls) -> None:
+        """Delete whatever entries are left."""
+        for name in cls.NAMES.values():
+            cls._reg("delete", f"{cls.KEY}\\{name}", "/f", check=False)
+
+    @classmethod
+    def left(cls) -> list[str]:
+        """The versions that still have an entry."""
+        return [
+            version
+            for version, name in cls.NAMES.items()
+            if cls._reg("query", f"{cls.KEY}\\{name}", check=False) == 0
+        ]
+
+    @staticmethod
+    def _reg(*args: str, check: bool) -> int:
+        command = [r"C:\Windows\System32\reg.exe", *args]
+        return subprocess.run(command, check=check, capture_output=True).returncode  # noqa: S603 - fixed arguments
+
+
+@pytest.fixture
+def side_by_side() -> Iterator[None]:
+    if Winget.run("list", "--exact", "--id", SideBySide.ID).returncode == 0:
+        pytest.skip(f"{SideBySide.ID} is already installed here; the test never touches it")
+    SideBySide.register()
+    try:
+        yield
+    finally:
+        SideBySide.clear()
+
+
+@throwaway
+@pytest.mark.usefixtures("side_by_side")
+def test_an_uninstall_removes_only_the_chosen_version() -> None:
+    flags = ("--yes", "--confirm-uninstall")
+
+    refused = Wingbay.run("uninstall", SideBySide.ID, *flags)
+    assert refused.returncode == 1, refused.stdout + refused.stderr
+    assert f"2 versions installed ({SideBySide.NEW}, {SideBySide.OLD})" in refused.stderr
+    assert SideBySide.left() == [SideBySide.NEW, SideBySide.OLD]
+
+    done = Wingbay.run("uninstall", SideBySide.ID, "--version", SideBySide.OLD, *flags)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert SideBySide.left() == [SideBySide.NEW]

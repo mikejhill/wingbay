@@ -113,6 +113,13 @@ FOLDER_MISSING: Final = "The folder {folder} does not exist yet."
 COPIED_PATH: Final = "Path copied."
 SETTING_NOT_SAVED: Final = "This was not saved: {reason}"
 
+# Uninstalling a package with several installed versions (ADR-0038).
+CHOOSE_VERSIONS: Final = (
+    "Several versions are installed. Choose the ones to remove with the space key; the tab "
+    "key moves to the buttons."
+)
+NO_VERSION_CHOSEN: Final = "Choose at least one version of {name}, or keep them all."
+
 # Risky WinGet settings (ADR-0018).
 RISK_ON: Final = "{name} is on. It lets programs {allows} ({flag})."
 RISK_SAFE: Final = "Wingbay never uses it, so it adds no risk here."
