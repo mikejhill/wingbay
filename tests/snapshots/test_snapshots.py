@@ -115,6 +115,11 @@ def test_uninstall_confirmation(snap_compare: SnapCompare, theme: str) -> None:
 
 
 @pytest.mark.parametrize("theme", THEMES)
+def test_pinned_confirmation(snap_compare: SnapCompare, theme: str) -> None:
+    assert snap(snap_compare, theme, "small", ["2", "A", "u"])
+
+
+@pytest.mark.parametrize("theme", THEMES)
 def test_help(snap_compare: SnapCompare, theme: str) -> None:
     assert snap(snap_compare, theme, "small", ["question_mark"])
 
@@ -216,4 +221,4 @@ def test_history(snap_compare: SnapCompare, theme: str) -> None:
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_grid_message_line(snap_compare: SnapCompare, theme: str) -> None:
-    assert snap(snap_compare, theme, "large", ["2", "A", "u"])
+    assert snap(snap_compare, theme, "large", ["2", "A", "u", "right", "enter"])

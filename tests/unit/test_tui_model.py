@@ -450,3 +450,26 @@ def test_pin_split_pins_only_the_unpinned_targets() -> None:
     assert split.chosen == [WIDGET]
     assert split.skipped[0].reason.startswith("already pinned")
     assert state.pin_split([PINNED]).chosen == [PINNED], "all pinned: unpin or change"
+
+
+def test_only_pinned_rows_the_step_newly_fits_need_confirming() -> None:
+    current = package("Contoso.Latest", available=None, pinned=True)
+    state = grid(WIDGET, PINNED, current)
+    rows = [WIDGET, PINNED, current]
+
+    assert state.unconfirmed(Step.UPGRADE, rows) == [PINNED], "an up-to-date row is skipped"
+    assert state.unconfirmed(Step.UNINSTALL, rows) == [PINNED, current]
+    assert state.unconfirmed(Step.UNPIN, rows) == []
+    state.queue_step(Step.UPGRADE, [PINNED])
+    assert state.unconfirmed(Step.UPGRADE, rows) == [], "confirmed when it was queued"
+
+
+def test_skipping_pinned_rows_queues_the_rest_and_names_them() -> None:
+    state = grid(WIDGET, PINNED)
+
+    queued = state.skip_pinned(Step.UPGRADE, [WIDGET, PINNED], [PINNED])
+
+    assert queued.added == [WIDGET]
+    assert queued.message() == (
+        f"Queued Upgrade for 1 package. Skips 1 of 2 selected: {PINNED.name} (pinned)."
+    )
