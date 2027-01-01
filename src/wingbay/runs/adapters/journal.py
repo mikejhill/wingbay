@@ -1,4 +1,4 @@
-"""Run logs on disk: one folder per run, with one log for the whole run (ADR-0037)."""
+"""Run logs on disk: one file per run, all in one folder (ADR-0037, ADR-0041)."""
 
 from __future__ import annotations
 
@@ -9,15 +9,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final, TextIO
 
-from wingbay.planning import Plan, PlanItem
+from wingbay.packages import Action
+from wingbay.planning import Plan, PlanItem, Route
 from wingbay.runs.core.models import ItemResult, ItemStatus, RunSummary
 from wingbay.runs.core.run_log import RunLog
 from wingbay.shared import DisplayText, ExitCodes
 
 logger = logging.getLogger(__name__)
 
-RUN_FOLDER: Final = re.compile(r"^\d{8}-\d{6}(-\d+)?$")
-RUN_LOG: Final = "run.log"
+# A run's own log, ``<run>.log``, and its installers' logs, ``<run>.<seq>-<id>.installer.log``.
+RUN_FILE: Final = re.compile(r"^(?P<run>\d{8}-\d{6}(?:-\d+)?)\.(?:\d+-.+\.installer\.)?log$")
+# Older versions gave each run a folder; pruning still removes those.
+OLD_RUN_FOLDER: Final = re.compile(r"^(?P<run>\d{8}-\d{6}(?:-\d+)?)$")
 KEEP_RUNS: Final = 30
 UNSAFE_NAME: Final = re.compile(r"[^A-Za-z0-9._-]+")
 
@@ -25,11 +28,11 @@ UNSAFE_NAME: Final = re.compile(r"[^A-Za-z0-9._-]+")
 class FileJournal:
     """RunJournal adapter: plain UTF-8 text files under the logs folder.
 
-    Each run gets ``<logs>/<YYYYMMDD-HHMMSS>/`` with ``run.log``:
-    the plan, then everything about each item, marked with its ``[seq]``. Logs
-    that other programs write stay their own files, and ``run.log`` names them:
-    ``<seq>-<id>.installer.log`` beside it for installers that take a log path,
-    and WinGet's diagnostic log in its DiagOutputDir. Only the newest runs are kept.
+    Each run gets ``<YYYYMMDD-HHMMSS>.log``: the plan, then everything about
+    each item, marked with its ``[seq]``. Logs that other programs write stay
+    their own files, and the run log names them: ``<run>.<seq>-<id>.installer.log``
+    beside it for installers that take a log path, and WinGet's diagnostic log in
+    its DiagOutputDir. Only the newest runs are kept.
     """
 
     def __init__(
@@ -37,7 +40,8 @@ class FileJournal:
     ) -> None:
         self._root = logs_dir
         self._keep = keep
-        self._folder = self._create(now or datetime.now(tz=UTC).astimezone())
+        self._now = now or datetime.now(tz=UTC).astimezone()
+        self._path: Path | None = None
         self._run: TextIO | None = None
         # Where each started item's installer writes its own log.
         self._installers: dict[int, Path] = {}
@@ -45,41 +49,30 @@ class FileJournal:
         self._streamed: set[int] = set()
 
     @property
-    def folder(self) -> str | None:
-        """This run's folder, or None when it could not be created."""
-        return str(self._folder) if self._folder is not None else None
+    def path(self) -> str | None:
+        """This run's log file, or None before it begins or when it could not be created."""
+        return str(self._path) if self._path is not None else None
 
     def begin(self, plan: Plan) -> None:
-        """Open the run log and write the plan."""
-        if self._folder is None:
+        """Create the run log and write what will run."""
+        self._run = self._create()
+        if self._run is None:
             return
-        try:
-            self._run = (self._folder / RUN_LOG).open("a", encoding="utf-8")
-        except OSError as err:
-            logger.warning("Cannot write the run log: %s", err)
-            return
-        self._write_run(f"Wingbay run, {len(plan)} item(s)")
+        steps = "1 step" if len(plan) == 1 else f"{len(plan)} steps"
+        self._write_run(f"Wingbay run: {steps}")
         for item in plan.items:
-            self._write_run(
-                f"  [{item.seq}] {item.action} {item.package.id} -> {item.route} ({item.why})"
-            )
+            self._write_run(f"  [{item.seq}] {self._title(item)}")
         self._prune()
 
     def started(self, item: PlanItem, command: str) -> None:
         """Write what is about to run."""
-        if self._folder is None:
+        if self._path is None:
             return
-        name = f"{item.seq:03d}-{self._safe(item.package.id)}.installer.log"
-        self._installers[item.seq] = self._folder / name
-        version = f" {item.target_version}" if item.target_version is not None else ""
-        self._write_item(
-            item.seq,
-            [
-                f"{item.action} {item.package.name} ({item.package.id}){version}",
-                f"route: {item.route} ({item.decision.reason})",
-                f"winget command: {command}",
-            ],
-        )
+        name = f"{self._path.stem}.{item.seq:03d}-{self._safe(item.package.id)}.installer.log"
+        self._installers[item.seq] = self._root / name
+        who = "administrator" if item.route is Route.ADMIN else "the current user"
+        how = f"Not run: {item.why}" if item.decision.blocked else f"Runs as {who}: {item.why}"
+        self._write_item(item.seq, [self._title(item), how, f"Command: {command}"])
 
     def line(self, seq: int, text: str) -> None:
         """Add one output line for item ``seq``."""
@@ -93,12 +86,10 @@ class FileJournal:
 
     def item_log(self, seq: int) -> str | None:
         """The run log's path, once item ``seq`` started."""
-        if self._folder is None or seq not in self._installers:
-            return None
-        return str(self._folder / RUN_LOG)
+        return self.path if seq in self._installers else None
 
     def keep_installer_log(self, seq: int, path: str) -> str:
-        """Copy an installer log into the run folder beside the run log; the copy's path."""
+        """Copy an installer log beside the run log; the copy's path."""
         target = self.installer_log(seq)
         if target is None:
             return path
@@ -111,49 +102,55 @@ class FileJournal:
 
     def finished(self, item: PlanItem, result: ItemResult) -> None:
         """Write the result, what it means, and where WinGet's log is."""
-        lines = [f"result: {result.status}"]
+        lines = [f"Result: {str(result.status).capitalize()}"]
         if result.message:
-            lines.append(f"detail: {DisplayText.clean(result.message)}")
+            lines.append(f"Detail: {DisplayText.clean(result.message)}")
         if result.exit_code is not None and result.exit_code != 0:
-            lines.append(f"code: {ExitCodes.describe(result.exit_code)}")
+            lines.append(f"Code: {ExitCodes.describe(result.exit_code)}")
             if (meaning := ExitCodes.explain(result.exit_code)) is not None:
-                lines.append(f"meaning: {meaning}")
+                lines.append(f"Meaning: {meaning}")
         if result.reboot_required:
-            lines.append("restart: required to finish")
+            lines.append("Restart Windows to finish")
         if result.output and item.seq not in self._streamed:
-            lines += ["output:", DisplayText.clean(result.output, limit=64_000)]
+            lines += ["Output:", DisplayText.clean(result.output, limit=64_000)]
         if result.winget_log is not None and Path(result.winget_log).is_file():
-            lines.append(f"WinGet log: {result.winget_log}")
+            lines.append(f"WinGet log file: {result.winget_log}")
         if result.installer_log is not None and Path(result.installer_log).is_file():
-            lines.append(f"installer log: {result.installer_log}")
+            lines.append(f"Installer log file: {result.installer_log}")
         self._write_item(item.seq, lines)
 
     def end(self, summary: RunSummary) -> None:
         """Write the totals and close the run log."""
         counts = ", ".join(
-            f"{status}: {summary.count(status)}"
+            f"{summary.count(status)} {status}"
             for status in (ItemStatus.SUCCEEDED, ItemStatus.FAILED, ItemStatus.SKIPPED)
         )
-        self._write_run(f"finished ({counts}){' - stopped early' if summary.cancelled else ''}")
+        self._write_run(f"Run finished: {counts}{'; stopped early' if summary.cancelled else ''}")
         if self._run is not None:
             self._run.close()
             self._run = None
 
     # Internals
 
-    def _create(self, now: datetime) -> Path | None:
-        """Create a fresh run folder; a clash gets a numeric suffix."""
-        stamp = now.strftime("%Y%m%d-%H%M%S")
+    def _create(self) -> TextIO | None:
+        """Create this run's log file; a clash gets a numeric suffix."""
+        stamp = self._now.strftime("%Y%m%d-%H%M%S")
         for attempt in range(100):
-            folder = self._root / (stamp if attempt == 0 else f"{stamp}-{attempt}")
+            name = stamp if attempt == 0 else f"{stamp}-{attempt}"
+            path = self._root / f"{name}.log"
             try:
-                folder.mkdir(parents=True, exist_ok=False)
+                self._root.mkdir(parents=True, exist_ok=True)
+                file = path.open("x", encoding="utf-8")
             except FileExistsError:
-                continue
-            except OSError as err:
-                logger.warning("Cannot create the log folder %s: %s", folder, err)
+                if path.exists():
+                    continue
+                logger.warning("Cannot create the logs folder %s", self._root)
                 return None
-            return folder
+            except OSError as err:
+                logger.warning("Cannot create the run log %s: %s", path, err)
+                return None
+            self._path = path
+            return file
         return None
 
     def _write_item(self, seq: int, lines: list[str]) -> None:
@@ -173,18 +170,35 @@ class FileJournal:
             logger.warning("Cannot write the run log: %s", err)
 
     def _prune(self) -> None:
-        """Delete the oldest run folders beyond the ones to keep."""
+        """Delete the files of the oldest runs beyond the ones to keep."""
+        runs: dict[str, list[Path]] = {}
         try:
-            runs = sorted(
-                p
-                for p in self._root.iterdir()
-                if p.is_dir() and RUN_FOLDER.match(p.name) and p != self._folder
-            )
+            for path in self._root.iterdir():
+                pattern = OLD_RUN_FOLDER if path.is_dir() else RUN_FILE
+                if (match := pattern.match(path.name)) is not None:
+                    runs.setdefault(match["run"], []).append(path)
         except OSError:
             return
         # The current run always stays, even when the clock went backwards.
-        for old in runs[: max(0, len(runs) - (self._keep - 1))]:
-            shutil.rmtree(old, ignore_errors=True)
+        if self._path is not None:
+            runs.pop(self._path.stem, None)
+        for name in sorted(runs)[: max(0, len(runs) - (self._keep - 1))]:
+            for path in runs[name]:
+                if path.is_dir():
+                    shutil.rmtree(path, ignore_errors=True)
+                    continue
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError as err:
+                    logger.info("Cannot delete the old log %s: %s", path, err)
+
+    @staticmethod
+    def _title(item: PlanItem) -> str:
+        """The step in words, such as ``Upgrade Contoso Tool (Contoso.Tool) to 2.0``."""
+        text = f"{item.action.label} {item.package.name} ({item.package.id})"
+        if item.target_version is None:
+            return text
+        return f"{text} {'to ' if item.action is Action.UPGRADE else ''}{item.target_version}"
 
     @staticmethod
     def _stamp() -> str:

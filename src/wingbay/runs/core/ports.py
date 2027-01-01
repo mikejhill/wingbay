@@ -37,8 +37,8 @@ class RunJournal(Protocol):
     """Keep one log of one run, with every item's lines marked as its own."""
 
     @property
-    def folder(self) -> str | None:
-        """The folder holding this run's logs, if any."""
+    def path(self) -> str | None:
+        """This run's log file, once it began, if any."""
 
     def begin(self, plan: Plan) -> None:
         """Start the run log with the plan."""
@@ -56,7 +56,7 @@ class RunJournal(Protocol):
         """The log file that holds item ``seq``'s lines, once it started."""
 
     def keep_installer_log(self, seq: int, path: str) -> str:
-        """Copy an installer log written elsewhere into the run folder; return where it is."""
+        """Copy an installer log written elsewhere beside the run log; return where it is."""
 
     def finished(self, item: PlanItem, result: ItemResult) -> None:
         """Record the result of ``item``."""
@@ -69,8 +69,8 @@ class NullJournal:
     """A journal that keeps nothing."""
 
     @property
-    def folder(self) -> str | None:
-        """No folder."""
+    def path(self) -> str | None:
+        """No file."""
         return None
 
     def begin(self, plan: Plan) -> None:

@@ -35,13 +35,13 @@ class LogScreen(Screen[None]):
         item: PlanItem,
         result: ItemResult | None,
         item_log: str | None,
-        log_dir: str | None,
+        log_path: str | None,
     ) -> None:
         super().__init__()
         self.item = item
         self.result = result
         self.item_log = item_log
-        self.log_dir = log_dir
+        self.log_path = log_path
 
     @property
     def desktop(self) -> Desktop:
@@ -99,9 +99,9 @@ class LogScreen(Screen[None]):
         say(self.app, f"Copied: {self.command}")
 
     def action_open_folder(self) -> None:
-        """Open the run's log folder."""
-        if self.log_dir is None or not self.desktop.open_folder(self.log_dir):
-            say(self.app, "This run kept no log folder.", warning=True)
+        """Show the run log in its folder."""
+        if self.log_path is None or not self.desktop.reveal(self.log_path):
+            say(self.app, "This run's log is no longer there.", warning=True)
 
     def action_back(self) -> None:
         """Back to the summary."""

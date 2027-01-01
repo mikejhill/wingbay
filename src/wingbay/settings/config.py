@@ -54,7 +54,7 @@ sources = ["winget"]
 keep = 0
 
 [logs]
-# How many runs keep their log folders, 1 to 1000; older ones are deleted.
+# How many runs keep their logs, 1 to 1000; older ones are deleted.
 keep = 30
 
 [bridge]
@@ -74,7 +74,7 @@ class Settings:
     module_path: str | None = None
     # History entries to keep; 0 keeps every one.
     history_keep: int = 0
-    # Runs whose log folders are kept.
+    # Runs whose logs are kept.
     logs_keep: int = DEFAULT_LOGS_KEEP
     path: Path | None = field(default=None, compare=False)
     # Problems that did not stop the load, for the user.

@@ -136,8 +136,8 @@ class SummaryScreen(Screen[Retry | None]):
         hint = "Enter shows the highlighted item's full log · C copies its WinGet command"
         if summary.transcript:
             hint += " · Tab moves to the run log"
-        if summary.log_dir is not None:
-            hint += f"\nLogs: {summary.log_dir}  (O opens the folder)"
+        if summary.log_path is not None:
+            hint += f"\nLog: {summary.log_path} (O shows it in its folder)"
         self.query_one("#summary-hint", Static).update(hint)
 
     # Actions
@@ -155,7 +155,7 @@ class SummaryScreen(Screen[Retry | None]):
                 item,
                 summary.results.get(item.seq),
                 summary.item_logs.get(item.seq),
-                summary.log_dir,
+                summary.log_path,
             )
         )
 
@@ -170,10 +170,10 @@ class SummaryScreen(Screen[Retry | None]):
         say(self.app, f"Copied: {command}")
 
     def action_open_folder(self) -> None:
-        """Open this run's log folder."""
-        folder = self.summary.log_dir
-        if folder is None or not self.desktop.open_folder(folder):
-            say(self.app, "This run kept no log folder.", warning=True)
+        """Show the run log in its folder."""
+        path = self.summary.log_path
+        if path is None or not self.desktop.reveal(path):
+            say(self.app, "This run's log is no longer there.", warning=True)
 
     def action_retry(self) -> None:
         """Plan the failed package actions that can succeed; pin changes can be queued again."""

@@ -642,7 +642,7 @@ def test_json_summary_carries_logs_and_meaning() -> None:
     assert row["exitCode"] == 1603
     assert row["meaning"].startswith("The installer hit a fatal error")
     assert row["wingetCommand"].startswith("winget upgrade")
-    assert "logFolder" in body
+    assert {"runLog", "logFolder"} <= body.keys()
 
 
 @pytest.mark.parametrize(
