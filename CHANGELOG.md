@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/mikejhill/wingbay/compare/v0.24.1...v0.25.0) (2027-01-01)
+
+
+### Features
+
+* choose which installed versions to uninstall ([#116](https://github.com/mikejhill/wingbay/issues/116)) ([78b67d6](https://github.com/mikejhill/wingbay/commit/78b67d6883932e26a8243dea4bd4f6a69adbcff3))
+
 ## [0.24.1](https://github.com/mikejhill/wingbay/compare/v0.24.0...v0.24.1) (2027-01-01)
 
 
