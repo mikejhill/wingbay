@@ -40,7 +40,7 @@ INSTALLER_EXIT: Final = re.compile(r"exit code:?\s*(0x[0-9a-f]+|-?\d+)", re.IGNO
 # WinGet's own codes start 0x8A15; an "installer" exit code in that range is WinGet's.
 WINGET_FACILITY: Final = 0x8A150000
 # Harmless WinGet diagnostics, such as one LogHr pair per MSIX package an
-# uninstall enumerates: the item log keeps them, the screen and run log do not.
+# uninstall enumerates: the run log keeps them, the screen does not.
 NOISE: Final = re.compile(
     r"\bLogHr\(\d+\)|exception thrown when getting DisplayName|Timeout creating winget window",
     re.IGNORECASE,
@@ -408,9 +408,9 @@ class ItemRelay:
         return str(path) if path is not None else None
 
     def emit(self, line: str, echo: Echo = Echo.ALL) -> None:
-        """Relay one line and keep it for the result; harmless noise reaches the item log only."""
+        """Relay one line and keep it for the result; harmless noise reaches the run log only."""
         if NOISE.search(line):
-            echo = Echo.ITEM
+            echo = Echo.LOG
         if echo is Echo.ALL:
             self._recent.append(line)
         self._progress(Progress(self._seq, ItemStatus.RUNNING, output=line, echo=echo))

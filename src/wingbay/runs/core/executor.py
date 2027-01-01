@@ -180,7 +180,7 @@ class Executor:
         Cancelling stops the queue after the current item; interrupting also
         ends the current WinGet command. A running installer is never killed.
         Remaining items are marked skipped.
-        The journal, when given, keeps a log of the run and of each item.
+        The journal, when given, keeps a log of the run.
 
         When the broker stops during the run, ``lost`` decides, before the next
         admin item it would have run, whether to restart it for the admin items
@@ -428,8 +428,8 @@ class Executor:
         def report(event: Progress) -> None:
             if event.output:
                 if event.echo is not Echo.SCREEN:
-                    log.line(event.seq, event.output, run=event.echo is Echo.ALL)
-                if event.echo is Echo.ITEM:
+                    log.line(event.seq, event.output)
+                if event.echo is Echo.LOG:
                     return
             elif event.detail and not event.status.is_final and event.echo is not Echo.SCREEN:
                 log.line(event.seq, f"{event.status}: {event.detail}")

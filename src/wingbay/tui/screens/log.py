@@ -12,7 +12,7 @@ from textual.widgets import Footer, RichLog, Static
 
 from wingbay import labels
 from wingbay.planning import PlanItem, WingetCommand
-from wingbay.runs import ItemResult, ItemStatus
+from wingbay.runs import ItemResult, ItemStatus, RunLog
 from wingbay.shared import DisplayText, ExitCodes
 from wingbay.tui.desktop import Desktop, desktop_of
 from wingbay.tui.widgets import TitleBar, say
@@ -75,8 +75,8 @@ class LogScreen(Screen[None]):
         text.focus()
 
     def lines(self) -> list[str]:
-        """Every line to show: the item log (or the result), then WinGet's and the installer's."""
-        lines = self.read(self.item_log) if self.item_log is not None else None
+        """The item's run log lines (or its result), then WinGet's log and the installer's."""
+        lines = self.item_lines(self.item_log, self.item.seq) if self.item_log is not None else None
         if lines is None:
             lines = self._from_result()
         result = self.result
@@ -122,13 +122,30 @@ class LogScreen(Screen[None]):
             lines += ["", "Output:", *DisplayText.clean(result.output).splitlines()]
         return lines
 
-    @staticmethod
-    def read(path: str) -> list[str] | None:
+    @classmethod
+    def item_lines(cls, path: str, seq: int) -> list[str] | None:
+        """Return item ``seq``'s last lines of a run log, cleaned, or None when there are none."""
+        text = cls._text(path)
+        lines = [] if text is None else RunLog.item_lines(text, seq)
+        return cls._shown("\n".join(lines)) if lines else None
+
+    @classmethod
+    def read(cls, path: str) -> list[str] | None:
         """Return a log file's last lines, cleaned for display, or None when missing."""
+        text = cls._text(path)
+        return None if text is None else cls._shown(text)
+
+    @staticmethod
+    def _text(path: str) -> str | None:
+        """Return a log file's text, or None when it cannot be read."""
         try:
-            text = Path(path).read_text(encoding="utf-8", errors="replace")
+            return Path(path).read_text(encoding="utf-8", errors="replace")
         except OSError:
             return None
+
+    @staticmethod
+    def _shown(text: str) -> list[str]:
+        """Return the end of ``text``, cleaned for display, as lines."""
         if len(text) > MAX_LOG_CHARS:
             text = "…" + text[-MAX_LOG_CHARS:]
         return DisplayText.clean(text, limit=MAX_LOG_CHARS + 1).splitlines()

@@ -329,6 +329,7 @@ pytest_add_cli_args_test_selection = [
     "tests/unit/test_dependencies.py",
     "tests/unit/test_executor.py",
     "tests/unit/test_history.py",
+    "tests/unit/test_journal.py",
     "tests/unit/test_models.py",
     "tests/unit/test_no_installer.py",
     "tests/unit/test_pins.py",

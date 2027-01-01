@@ -14,7 +14,6 @@ from wingbay.packages import Action, Package
 from wingbay.planning import Plan, PlanItem
 from wingbay.runs import (
     CancelToken,
-    FileJournal,
     ItemRelay,
     ItemResult,
     ItemStatus,
@@ -121,14 +120,14 @@ def test_run_failure_codes_are_explained(code: int, words: str) -> None:
     assert "(" in ExitCodes.describe(code)
 
 
-def test_winget_noise_reaches_the_item_log_only() -> None:
+def test_winget_noise_reaches_the_run_log_only() -> None:
     events: list[Progress] = []
     relay = ItemRelay(1, events.append)
 
     relay.emit("WinGet error: WindowsPackageManager.dll!1: LogHr(7) tid(1) 80070490 Not found.")
     relay.emit("Successfully uninstalled")
 
-    assert [e.echo for e in events] == [Echo.ITEM, Echo.ALL]
+    assert [e.echo for e in events] == [Echo.LOG, Echo.ALL]
     assert relay.finish()[0] == "Successfully uninstalled"
 
 
@@ -148,37 +147,20 @@ def test_heartbeats_reach_the_logs_at_growing_gaps_and_when_processes_change() -
     assert changed
 
 
-def test_the_journal_keeps_item_only_lines_out_of_the_run_log(tmp_path: Path) -> None:
-    journal = FileJournal(tmp_path)
-    plan = Plan((builders.item(1),))
-    journal.begin(plan)
-    journal.started(plan.items[0], "winget upgrade")
-
-    journal.line(1, "noise", run=False)
-    journal.line(1, "signal")
-
-    folder = Path(journal.folder or "")
-    run_log = (folder / "run.log").read_text(encoding="utf-8")
-    item_log = Path(journal.item_log(1) or "").read_text(encoding="utf-8")
-    assert "noise" not in run_log
-    assert "signal" in run_log
-    assert "noise" in item_log
-
-
 def test_the_executor_routes_each_echo() -> None:
-    lines: list[tuple[str, bool]] = []
+    lines: list[str] = []
 
     class Journal(NullJournal):
         @override
-        def line(self, seq: int, text: str, *, run: bool = True) -> None:
-            lines.append((text, run))
+        def line(self, seq: int, text: str) -> None:
+            lines.append(text)
 
     shown = ProgressLog()
     sink = Executor._journaled(shown, Journal())
     for echo in Echo:
         sink(Progress(1, ItemStatus.RUNNING, output=echo.value, echo=echo))
 
-    assert lines == [("all", True), ("item", False)]
+    assert lines == ["all", "log"]
     assert [e.output for e in shown.events] == ["all", "screen"]
 
 

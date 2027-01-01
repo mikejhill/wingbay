@@ -42,6 +42,7 @@ from wingbay.demo import (
     MemoryHistory,
 )
 from wingbay.demo.world import FakeEntry, FakeManifests
+from wingbay.history import HistoryEntry
 from wingbay.packages import (
     Action,
     CatalogEntry,
@@ -2560,9 +2561,31 @@ async def test_ux_34_enter_opens_a_kept_log(tmp_path: Path) -> None:
         assert rig.history.saved[0].log is not None
         await pilot.press("enter")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, HistoryLogScreen))
+        opened = rig.app.screen
+        assert isinstance(opened, HistoryLogScreen)
+        assert any("winget command:" in line for line in opened.lines)
+        assert not any("Wingbay run" in line for line in opened.lines), "only this step's lines"
         await pilot.press("escape")
         await settle(pilot)
         assert isinstance(rig.app.screen, HistoryScreen)
+
+
+def test_ux_34_an_entry_from_before_one_log_per_run_opens_its_own_log(tmp_path: Path) -> None:
+    old = tmp_path / "001-Contoso.Tool.log"
+    old.write_text("upgrade Contoso Tool\nresult: done\n", encoding="utf-8")
+    entry = HistoryEntry(
+        time="2026-01-01T12:00:00+00:00",
+        action="upgrade",
+        package_id="Contoso.Tool",
+        name="Contoso Tool",
+        from_version="1.0",
+        to_version="1.1",
+        route="user",
+        status="succeeded",
+        log=str(old),
+    )
+
+    assert HistoryScreen._log_lines(entry) == ["upgrade Contoso Tool", "result: done"]
 
 
 # UX-35

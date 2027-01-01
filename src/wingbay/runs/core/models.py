@@ -78,6 +78,7 @@ class RunSummary:
     cancelled: bool = False
     # Where this run's logs are, when it kept any.
     log_dir: str | None = None
+    # The log that holds each started item's lines, by sequence number.
     item_logs: dict[int, str] = field(default_factory=dict)
     # Every line the Run screen showed, timestamped, for the Summary screen.
     transcript: list[str] = field(default_factory=list)
@@ -123,13 +124,13 @@ class RunSummary:
 
 
 class Echo(StrEnum):
-    """Where an output line goes: everywhere, the screen only, or the item log only."""
+    """Where an output line goes: everywhere, the screen only, or the run log only."""
 
     ALL = "all"
-    # A repeat the screen shows live but the logs need not keep, such as a heartbeat.
+    # A repeat the screen shows live but the log need not keep, such as a heartbeat.
     SCREEN = "screen"
-    # Harmless WinGet noise: kept in the item log, left off the screen and the run log.
-    ITEM = "item"
+    # Harmless WinGet noise: kept in the run log, left off the screen.
+    LOG = "log"
 
 
 @dataclass(frozen=True, slots=True)
