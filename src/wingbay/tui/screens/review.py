@@ -46,7 +46,7 @@ class ReviewScreen(Screen[Proposal | None]):
         Binding("a", "route('admin')", "Run as Admin"),
         Binding("d", "default_route", "Default Route"),
         Binding("c", "copy_command", "Copy Command"),
-        Binding("escape", "back", "Back"),
+        Binding("escape,q", "back", "Back"),
     ]
 
     def __init__(self, proposal: Proposal, *, skipped: str = "") -> None:

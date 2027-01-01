@@ -30,14 +30,20 @@ class InstalledVersions:
     versions: tuple[str, ...]
 
 
-class VersionList(SelectionList[tuple[str, str]]):
+class VersionList(SelectionList[tuple[str, str]], inherit_bindings=False):
     """The installed versions to choose from, as (package id, version) pairs.
 
     Left and Right go to the buttons, as everywhere in a dialog (UX-47); the
-    list would otherwise take them to scroll sideways.
+    list would otherwise take them to scroll sideways. ``x`` chooses, as on the grid;
+    Textual's own Space and Enter for it are left out (ADR-0039).
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("x", "select", "Choose", show=False),
+        Binding("down", "cursor_down", "Next Version", show=False),
+        Binding("up", "cursor_up", "Previous Version", show=False),
+        Binding("home", "first", "First Version", show=False),
+        Binding("end", "last", "Last Version", show=False),
         Binding("right", "screen.move_button(1)", "Next Button", show=False),
         Binding("left", "screen.move_button(-1)", "Previous Button", show=False),
     ]

@@ -123,7 +123,7 @@ class MainScreen(Screen[None]):
     """Pick packages in one grid, then upgrade, install, uninstall, pin, or unpin them."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("space", "toggle_row", "Select"),
+        Binding("x", "toggle_row", "Select"),
         Binding("a", "select_all", "All", show=False),
         Binding("A", "select_all(True)", "All, Pinned Too", show=False),
         Binding("n", "select_none", "None", show=False),
@@ -132,7 +132,7 @@ class MainScreen(Screen[None]):
         Binding("r", "queue('uninstall')", "Uninstall"),
         Binding("p", "pin", "Pin or Unpin"),
         Binding("P", "pin_options", "Pin Options", show=False),
-        Binding("x,backspace", "dequeue", "Dequeue", key_display="x"),
+        Binding("z", "dequeue", "Dequeue"),
         Binding("enter", "review", "Review", show=False),
         Binding("slash", "focus_filter", "Filter"),
         Binding("R", "refresh", "Refresh"),
