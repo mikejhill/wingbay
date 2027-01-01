@@ -447,7 +447,7 @@ async def test_ux_03_uninstall_asks_first() -> None:
     before = rig.snapshot()
 
     async with rig.app.run_test(size=SIZE) as pilot:
-        await open_review(pilot, "3", "space", "r")
+        await open_review(pilot, "3", "x", "r")
         await pilot.press("enter")
         await pilot.pause()
         dialog = rig.app.screen
@@ -515,7 +515,7 @@ async def test_ux_49_uninstall_lets_the_user_pick_among_installed_versions() -> 
         assert "at least one version" in static_text(rig.app, "#confirm-error")
         assert rig.runner.ran == []
 
-        await pilot.press("down", "space", "down", "space", "right", "right", "enter")
+        await pilot.press("down", "x", "down", "x", "right", "right", "enter")
         await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
         assert len(rig.runner.ran) + rig.gateway.prompts >= 1
         assert world.side_by_side[target] == (newest,)
@@ -536,7 +536,7 @@ async def test_ux_49_escape_keeps_every_version() -> None:
         await open_review(pilot, "r")
         await pilot.press("enter")
         await wait_for(pilot, lambda: showing(rig.app, ConfirmUninstall))
-        await pilot.press("space", "escape")
+        await pilot.press("x", "escape")
         await settle(pilot)
         assert isinstance(rig.app.screen, ReviewScreen)
         assert world.side_by_side[target] == before
@@ -596,7 +596,7 @@ async def test_ux_05_bulk_selection_skips_pinned_and_unknown() -> None:
         await pilot.press("n")
         await highlight(pilot, rig.app, excluded[0].id)
         assert "a skips it" in static_text(rig.app, "#info"), "the package line explains"
-        await pilot.press("space")
+        await pilot.press("x")
         assert static_text(rig.app, "#status") == "1 Selected · 0 Queued", "never hidden"
         assert excluded[0].id in state.selection, "one at a time still works"
 
@@ -1033,8 +1033,8 @@ async def test_ux_08_restart_banner() -> None:
 SCREEN_BINDINGS = (MainScreen, ReviewScreen, RunScreen, SummaryScreen, LogScreen)
 
 
-KEY_NAMES = {"space": "space", "slash": "/", "question_mark": "?", "escape": "escape",
-             "enter": "enter", "backspace": "backspace"}  # fmt: skip
+KEY_NAMES = {"slash": "/", "question_mark": "?", "escape": "escape",
+             "enter": "enter"}  # fmt: skip
 
 
 def help_keys(screen_name: str) -> set[str]:
@@ -1954,7 +1954,7 @@ async def test_ux_22_labels_are_title_case_on_every_screen() -> None:
         await check("3", "P")
         await check("enter", "down", "P")
         await check("enter")
-        await check("1", "space", "r", "2", "a", "u")
+        await check("1", "x", "r", "2", "a", "u")
         await check("enter")
         await check("enter")
         await pilot.press("right", "enter")
@@ -2222,8 +2222,8 @@ async def test_ux_26_keys_queue_changes_and_enter_reviews_them_in_run_order() ->
         assert len(state.queue) == 6, "Escape from Review keeps the queue"
 
         await highlight(pilot, rig.app, current)
-        await pilot.press("x")
-        assert len(state.queue) == 5, "x dequeues the highlighted row"
+        await pilot.press("z")
+        assert len(state.queue) == 5, "z dequeues the highlighted row"
         assert current in column(table, "id"), "and it stays in All until the user moves on"
         summary = await run_queue(pilot, rig.app)
         assert [(r.step, r.status) for r in summary.pin_results] == [
@@ -2252,7 +2252,7 @@ async def test_ux_26_a_dequeued_row_stays_until_the_user_moves_on(leave: str, ba
         await show_type(pilot, TypeFilter.ALL)
         table = grid(rig.app)
         await highlight(pilot, rig.app, newer)
-        await pilot.press("x")
+        await pilot.press("z")
         assert newer in column(table, "id"), "dequeued, but still listed"
         await pilot.press("d", "escape")
         await settle(pilot)
@@ -2909,7 +2909,7 @@ async def test_ux_38_p_pins_the_whole_selection() -> None:
         state = grid_state(rig.app)
         for package_id in (first, second):
             await highlight(pilot, rig.app, package_id)
-            await pilot.press("space")
+            await pilot.press("x")
         await pilot.press("p")
         await pilot.pause()
         assert {pin.package.id for pin in state.queue.pins()} == {first, second}
@@ -3325,3 +3325,92 @@ async def test_ux_47_a_mistyped_y_answers_nothing(name: str) -> None:
         assert app.screen is dialog, "the dialog stays open"
         assert app.focused is buttons[0]
         assert not any("(y)" in str(button.label) for button in buttons)
+
+
+# UX-50
+
+
+async def test_ux_50_x_selects_and_space_does_nothing() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        state = grid_state(rig.app)
+        await pilot.press("space")
+        assert len(state.selection) == 0
+        await pilot.press("x")
+        assert len(state.selection) == 1
+        await pilot.press("x")
+        assert len(state.selection) == 0, "x again deselects"
+
+
+async def test_ux_50_q_leaves_every_page_and_stops_at_the_grid(tmp_path: Path) -> None:
+    rig = Rig(logs=tmp_path)
+    target = unpinned_upgrade(rig)
+
+    async def leave(opened: type[Screen[Any]], back: type[Screen[Any]]) -> None:
+        await wait_for(pilot, lambda: showing(rig.app, opened), timeout=10)
+        await pilot.press("q")
+        await settle(pilot)
+        assert isinstance(rig.app.screen, back), f"q leaves {opened.__name__}"
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, target)
+        for key, page in (
+            ("question_mark", HelpScreen),
+            ("d", DetailsDialog),
+            ("comma", SettingsScreen),
+        ):
+            await pilot.press(key)
+            await leave(page, MainScreen)
+        await open_review(pilot, "u")
+        await leave(ReviewScreen, MainScreen)
+        assert len(grid_state(rig.app).queue) == 1, "leaving Review keeps the queue"
+        await run_queue(pilot, rig.app)
+        await pilot.press("enter")
+        await leave(LogScreen, SummaryScreen)
+        await leave(SummaryScreen, MainScreen)
+        await pilot.press("h")
+        await wait_for(pilot, lambda: showing(rig.app, HistoryScreen))
+        await pilot.press("enter")
+        await leave(HistoryLogScreen, HistoryScreen)
+        await leave(HistoryScreen, MainScreen)
+        await pilot.press("q", "q")
+        await settle(pilot)
+        assert rig.app.is_running
+        assert isinstance(rig.app.screen, MainScreen)
+
+
+async def test_ux_50_q_never_clears_a_filter() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("slash", "q", "enter", "q")
+        await settle(pilot)
+        assert main_screen(rig.app).query_one("#filter", Input).value == "q"
+        await pilot.press("h")
+        await wait_for(pilot, lambda: showing(rig.app, HistoryScreen))
+        await pilot.press("slash", "q", "enter")
+        box = rig.app.screen.query_one("#history-filter", Input)
+        assert box.value == "q", "typed in the filter box"
+        await pilot.press("q")
+        await settle(pilot)
+        assert isinstance(rig.app.screen, MainScreen)
+        assert box.value == "q", "q left without clearing"
+
+
+async def test_ux_50_q_answers_no_dialog() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, up_to_date(rig))
+        await open_review(pilot, "r")
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: showing(rig.app, ConfirmUninstall))
+        await pilot.press("q")
+        await settle(pilot)
+        assert isinstance(rig.app.screen, ConfirmUninstall)
+        assert rig.runner.ran == []

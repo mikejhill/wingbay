@@ -27,7 +27,7 @@ class LogScreen(Screen[None]):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("c", "copy_command", "Copy Command"),
         Binding("o", "open_folder", "Log Folder"),
-        Binding("escape,enter", "back", "Back"),
+        Binding("escape,enter,q", "back", "Back"),
     ]
 
     def __init__(

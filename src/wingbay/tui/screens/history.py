@@ -32,6 +32,8 @@ class HistoryScreen(Screen[None]):
         Binding("slash", "focus_filter", "Filter"),
         Binding("o", "open_folder", "Log Folder"),
         Binding("escape", "back", "Back"),
+        # Unlike Escape, q never clears the filter: it only leaves the page (ADR-0039).
+        Binding("q", "close", "Close", show=False),
     ]
 
     def __init__(self, entries: list[HistoryEntry]) -> None:
@@ -141,13 +143,17 @@ class HistoryScreen(Screen[None]):
             box.value = ""
             self.query_one("#history-items", FitTable).focus()
             return
+        self.action_close()
+
+    def action_close(self) -> None:
+        """Go back to the list, whatever the filter says."""
         self.dismiss(None)
 
 
 class HistoryLogScreen(Screen[None]):
     """One history entry's log."""
 
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape,enter", "back", "Back")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape,enter,q", "back", "Back")]
 
     def __init__(self, entry: HistoryEntry, lines: list[str]) -> None:
         super().__init__()

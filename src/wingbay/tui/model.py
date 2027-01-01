@@ -108,7 +108,7 @@ class TypeFilter(StrEnum):
 class Hints:
     """Short explanations for rows that bulk selection skips."""
 
-    UNKNOWN_VERSION: Final = "Unknown installed version: a skips it; A and Space select it."
+    UNKNOWN_VERSION: Final = "Unknown installed version: a skips it; A and x select it."
     PIN: Final = {
         PinKind.PINNING: "Pinned (Pinning): a skips it; u still upgrades it; p unpins it.",
         PinKind.BLOCKING: "Pinned (Blocking): a skips it; p unpins it to upgrade; P changes it.",
