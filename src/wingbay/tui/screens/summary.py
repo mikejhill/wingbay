@@ -29,7 +29,7 @@ class SummaryScreen(Screen[Retry | None]):
         Binding("c", "copy_command", "Copy Command"),
         Binding("o", "open_folder", "Log Folder"),
         Binding("r", "retry", "Retry Failed"),
-        Binding("escape", "done", "Done"),
+        Binding("escape,q", "done", "Done"),
     ]
 
     def __init__(self, summary: RunSummary) -> None:

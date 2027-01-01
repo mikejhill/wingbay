@@ -306,7 +306,7 @@ def test_note_groups_reasons_and_counts_the_rest() -> None:
     assert grid().queue_step(Step.UPGRADE, []).message() == ""
 
 
-def test_pins_need_a_request_and_are_dequeued_by_x() -> None:
+def test_pins_need_a_request_and_are_dequeued_together() -> None:
     state = grid(WIDGET, PINNED)
     state.replace_pins([Pin(PINNED.id, PinKind.GATING, "winget", "1.*")], None)
 

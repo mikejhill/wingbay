@@ -15,7 +15,7 @@ from wingbay.pins import PinKind
 
 KEYS: Final[dict[str, list[tuple[str, str]]]] = {
     "MainScreen": [
-        ("Space", "Select or deselect the highlighted package"),
+        ("x", "Select or deselect the highlighted package"),
         ("a / n", "Select all or none; a skips pinned and unknown versions"),
         ("A", "Select all, pinned and unknown versions too"),
         ("u", "Queue an upgrade for the selection or highlighted row"),
@@ -23,7 +23,7 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("r", "Queue an uninstall (installed packages; Review asks first)"),
         ("p", "Pin, or unpin pinned rows, for the selection or highlighted row"),
         ("P", "Pin options: pick or change the kind of pin, or unpin"),
-        ("x / Backspace", "Dequeue everything for the selection or row"),
+        ("z", "Dequeue everything for the selection or row"),
         ("Same key again", "Dequeue that step when every selected row has it"),
         ("Enter", "Review the queue, then run it"),
         ("1 / 2 / 3 / 4 / 5", "Type: Installed, Upgrades, Pinned, Available, All"),
@@ -44,7 +44,7 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("u / a", "Run the highlighted step as user or as admin"),
         ("d", "Back to the route Wingbay picked"),
         ("c", "Copy the highlighted step's WinGet command"),
-        ("Escape", "Back to the list; the queue is kept"),
+        ("Escape / q", "Back to the list; the queue is kept"),
     ],
     "RunScreen": [
         ("c", "Stop after the current item; installers are never killed"),
@@ -59,23 +59,24 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("c", "Copy the highlighted item's WinGet command"),
         ("o", "Show this run's log in its folder"),
         ("r", "Retry the failed items"),
-        ("Escape", "Back to the list"),
+        ("Escape / q", "Back to the list"),
     ],
     "LogScreen": [
         ("c", "Copy this item's WinGet command"),
         ("o", "Show this run's log in its folder"),
-        ("Escape / Enter", "Back"),
+        ("Escape / Enter / q", "Back"),
     ],
     "HistoryScreen": [
         ("Enter", "Show the highlighted entry's log"),
         ("/", "Filter by package, action, or result"),
         ("Escape", "Clear the filter, then back to the list"),
+        ("q", "Back to the list at once"),
     ],
     "SettingsScreen": [
-        ("Enter / Space", "Next value, or the highlighted row's action (it asks first)"),
+        ("Enter", "Next value, or the highlighted row's action (it asks first)"),
         ("Left / Right", "Previous or next value"),
         ("c", "Copy the highlighted file's path"),
-        ("Escape", "Back to the list"),
+        ("Escape / q", "Back to the list"),
     ],
 }
 # What each Type filter lists, under the keys on the main screen's help.
@@ -118,7 +119,7 @@ class HelpScreen(ModalScreen[None]):
     """List the keys for one screen plus the global keys."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape,question_mark,enter", "close", "Close"),
+        Binding("escape,question_mark,enter,q", "close", "Close"),
     ]
 
     def __init__(self, screen_name: str) -> None:
@@ -157,7 +158,7 @@ class HelpScreen(ModalScreen[None]):
                 yield Static(labels.HELP_ABOUT, id="help-about-title")
                 about = "\n".join([messages.NAME_ORIGIN, *messages.NOTICE_LINES])
                 yield Static(about, id="help-about", markup=False)
-            yield Static("Up and Down scroll; Escape closes this help.", id="help-hint")
+            yield Static("Up and Down scroll; Escape or q closes this help.", id="help-hint")
 
     def on_mount(self) -> None:
         """Fill the table."""

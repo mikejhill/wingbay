@@ -90,7 +90,7 @@ def snap(snap_compare: SnapCompare, theme: str, size: str, keys: Iterable[str] =
 @pytest.mark.parametrize("theme", THEMES)
 @pytest.mark.parametrize("size", SIZES)
 def test_grid(snap_compare: SnapCompare, theme: str, size: str) -> None:
-    assert snap(snap_compare, theme, size, ["space", "down", "space"])
+    assert snap(snap_compare, theme, size, ["x", "down", "x"])
 
 
 @pytest.mark.parametrize("theme", THEMES)
@@ -111,7 +111,7 @@ def test_grid_search_results(snap_compare: SnapCompare, theme: str) -> None:
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_uninstall_confirmation(snap_compare: SnapCompare, theme: str) -> None:
-    assert snap(snap_compare, theme, "small", ["space", "r", "enter", "enter"])
+    assert snap(snap_compare, theme, "small", ["x", "r", "enter", "enter"])
 
 
 @pytest.mark.parametrize("theme", THEMES)
