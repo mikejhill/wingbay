@@ -1,4 +1,4 @@
-"""Run logs on disk: one folder per run, with one log for the whole run (ADR-0035)."""
+"""Run logs on disk: one folder per run, with one log for the whole run (ADR-0037)."""
 
 from __future__ import annotations
 

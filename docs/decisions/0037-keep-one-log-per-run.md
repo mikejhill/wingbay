@@ -12,7 +12,7 @@ extensions:
   supersedes: []
 ---
 
-# ADR-0035: Keep One Log per Run
+# ADR-0037: Keep One Log per Run
 
 ## Context and Problem Statement
 

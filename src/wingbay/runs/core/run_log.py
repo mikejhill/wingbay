@@ -1,4 +1,4 @@
-"""The line format of a run log: each item's lines carry its number (ADR-0035)."""
+"""The line format of a run log: each item's lines carry its number (ADR-0037)."""
 
 from __future__ import annotations
 
