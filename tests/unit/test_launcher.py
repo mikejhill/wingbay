@@ -14,7 +14,7 @@ from tests.support.fake_win32 import FakeWin32
 from wingbay.broker import BrokerInstallation, BrokerLauncher, ElevatedStarter, PlanRules, Win32
 from wingbay.broker.adapters import installation as installation_module
 from wingbay.broker.adapters.installation import PackagedBroker
-from wingbay.broker.adapters.launcher import BrokerPipeSession, LaunchSettings
+from wingbay.broker.adapters.launcher import EXIT_STOPPED, BrokerPipeSession, LaunchSettings
 from wingbay.broker.adapters.win32 import StartedProcess
 from wingbay.broker.core.errors import ProtocolError
 from wingbay.broker.core.protocol import PROTOCOL_VERSION
@@ -420,14 +420,64 @@ def test_install_timeout_is_generous() -> None:
     assert installation_module.INSTALL_TIMEOUT_MS >= 60_000
 
 
-def test_interrupting_stops_waiting_for_the_broker(tmp_path: Path) -> None:
+def test_interrupting_closes_the_pipe_so_the_broker_ends_winget(tmp_path: Path) -> None:
     win32 = FakeWin32()
+    win32.exit_code = EXIT_STOPPED
+    session = open_session(win32, [1, 2], logs=tmp_path)
+    cancel = CancelToken()
+    cancel.interrupt()
+    win32.reply({"type": "progress", "seq": 1, "status": "running"})
+    seen: list[Progress] = []
+
+    result = session.run(1, seen.append, cancel)
+
+    assert win32.closed == [11, 77], "the pipe closes first, then the process handle"
+    assert result.status is ItemStatus.FAILED
+    assert result.message == "interrupted; the installer had not started"
+    assert seen[-1].output.startswith("WinGet stopped after")
+    assert not session.accepts(2)
+
+
+def test_an_installer_that_started_before_the_interrupt_may_finish(tmp_path: Path) -> None:
+    win32 = FakeWin32()
+    win32.exit_code = EXIT_STOPPED
+    session = open_session(win32, [1], logs=tmp_path)
+    cancel = CancelToken()
+    win32.reply(
+        chunk(b"Starting package install...\r\n"),
+        {"type": "progress", "seq": 1, "status": "running"},
+    )
+
+    def interrupt(event: Progress) -> None:
+        if event.output.startswith("Starting package install"):
+            cancel.interrupt()
+
+    result = session.run(1, interrupt, cancel)
+
+    assert result.message == "interrupted; the installer had already started and may still finish"
+
+
+@pytest.mark.parametrize("exit_code", [None, 0, 4])
+def test_a_broker_that_did_not_end_winget_says_it_may_still_finish(
+    tmp_path: Path, exit_code: int | None
+) -> None:
+    win32 = FakeWin32()
+    win32.exit_code = exit_code
     session = open_session(win32, [1], logs=tmp_path)
     cancel = CancelToken()
     cancel.interrupt()
     win32.reply({"type": "progress", "seq": 1, "status": "running"})
 
-    result = session.run(1, lambda _event: None, cancel)
+    seen: list[Progress] = []
+
+    result = session.run(1, seen.append, cancel)
 
     assert result.status is ItemStatus.FAILED
     assert result.message.startswith("interrupted; WinGet runs as administrator")
+    assert seen[-1].output.startswith("Stopped waiting for WinGet after")
+
+
+def test_the_stopped_exit_code_matches_the_broker() -> None:
+    script = PackagedBroker.script().read_text(encoding="utf-8")
+
+    assert f"[int]$ExitStopped = {EXIT_STOPPED}\n" in script

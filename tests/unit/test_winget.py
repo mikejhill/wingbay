@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -417,6 +418,45 @@ def test_interrupting_ends_winget_but_says_the_installer_may_finish(
     assert time.monotonic() - started < 20, "the hung command was ended"
     assert result.status is ItemStatus.FAILED
     assert result.message == ("interrupted; the installer had already started and may still finish")
+
+
+def test_a_program_started_as_winget_stopped_may_finish(tmp_path: Path) -> None:
+    log = tmp_path / "WinGet-1.log"
+    header = "2026-01-01 00:00:00.000 <I> [CORE] Command line Args: winget.exe upgrade --exact "
+    log.write_text(header + "--id Contoso.Widget\n", encoding="utf-8")
+    tail = DiagnosticTail(
+        WingetLogs(tmp_path), WingetLogs.marker_for("upgrade", "Contoso.Widget"), 0
+    )
+    relay = ItemRelay(1, lambda _event: None, tail=tail)
+    relay.poll()
+    with log.open("a", encoding="utf-8") as handle:
+        handle.write("2026-01-01 00:00:01.000 <I> [CLI ] Starting: 'setup.exe' with arguments ''\n")
+
+    result = relay.interrupted()
+
+    assert result.message == "interrupted; the installer had already started and may still finish"
+
+
+def test_quitting_at_once_leaves_no_winget_behind(
+    monkeypatch: pytest.MonkeyPatch, diag: Path
+) -> None:
+    monkeypatch.setenv("FAKE_WINGET_MODE", "hang")
+    killed: list[subprocess.Popen[bytes]] = []
+    kill = subprocess.Popen.kill
+
+    def record(process: subprocess.Popen[bytes]) -> None:
+        killed.append(process)
+        kill(process)
+
+    def quit_once_installing(event: Progress) -> None:
+        if event.output.startswith("Starting package install"):
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(subprocess.Popen, "kill", record)
+    with pytest.raises(KeyboardInterrupt):
+        fake_runner(diag).run(item(pkg=package("Contoso.Widget")), quit_once_installing)
+
+    assert killed[0].wait(timeout=20) != 0
 
 
 def test_interrupting_before_the_installer_says_so() -> None:

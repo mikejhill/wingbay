@@ -152,6 +152,48 @@ Describe 'BrokerSession output streaming' {
     }
 }
 
+Describe 'BrokerSession when the parent closes the pipe' {
+    BeforeEach {
+        $session = [BrokerSession]::new($false)
+        $name = "wingbay-test-$([guid]::NewGuid())"
+        $server = [System.IO.Pipes.NamedPipeServerStream]::new($name, 'In', 1, 'Byte', 'Asynchronous')
+        $script:Client = [System.IO.Pipes.NamedPipeClientStream]::new('.', $name, 'Out')
+        $connected = $server.WaitForConnectionAsync()
+        $script:Client.Connect(5000)
+        $connected.Wait()
+        $session._Writer = [System.IO.StreamWriter]::new($script:Client, [System.Text.UTF8Encoding]::new($false))
+        $session._Writer.AutoFlush = $true
+        $server.Dispose()
+        # waitfor.exe waits for a signal nobody sends and changes nothing.
+        $info = [System.Diagnostics.ProcessStartInfo]::new(
+            [System.IO.Path]::Combine([System.Environment]::SystemDirectory, 'waitfor.exe'), "Wingbay$PID")
+        $info.UseShellExecute = $false
+        $info.CreateNoWindow = $true
+        $info.RedirectStandardOutput = $true
+        $info.RedirectStandardError = $true
+        $script:Waiting = [System.Diagnostics.Process]::Start($info)
+    }
+
+    AfterEach {
+        if (-not $script:Waiting.HasExited) { $script:Waiting.Kill() }
+        $script:Client.Dispose()
+    }
+
+    It 'fails to relay with an IOException, which makes the broker end winget' {
+        $caught = $null
+        try { $null = $session._Relay(7, $script:Waiting) } catch [System.IO.IOException] { $caught = $_ }
+        $caught | Should -Not -BeNullOrEmpty
+        [BrokerSession]::_End($script:Waiting) | Should -BeTrue
+        $script:Waiting.HasExited | Should -BeTrue
+    }
+
+    It 'reports a winget that had already exited as not ended' {
+        $script:Waiting.Kill()
+        $script:Waiting.WaitForExit()
+        [BrokerSession]::_End($script:Waiting) | Should -BeFalse
+    }
+}
+
 Describe 'BrokerSession waiting for the parent' {
     BeforeAll {
         # A clock that jumps ten minutes on each reading; after three, the parent "exits".

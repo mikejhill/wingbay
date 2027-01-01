@@ -5,6 +5,7 @@ from __future__ import annotations
 import queue
 import time
 from collections.abc import Callable
+from concurrent.futures import CancelledError
 from datetime import datetime
 from typing import ClassVar, Final, cast, override
 
@@ -215,13 +216,21 @@ class RunScreen(Screen[RunSummary | None]):
     def _hand[**P](
         self, callback: Callable[P, object], /, *args: P.args, **kwargs: P.kwargs
     ) -> None:
-        """Hand something to the UI thread; drop it once the screen is closing."""
+        """Hand something to the UI thread; drop it once the screen is closing.
+
+        After the app quit mid-run, the worker still has to record how the step ended,
+        so a screen that is gone must not stop it.
+        """
 
         def show() -> None:
             if all(self.query(part) for part in ("#run-status", "#run-items", "#run-log")):
                 callback(*args, **kwargs)
 
-        self.app.call_from_thread(show)
+        try:
+            self.app.call_from_thread(show)
+        except (RuntimeError, CancelledError):
+            if self.is_running:
+                raise
 
     # UI-thread callbacks
 

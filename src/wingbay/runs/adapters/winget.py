@@ -114,7 +114,11 @@ class WingetRunner:
             clock=self._clock,
             processes=lambda: self._processes(process.pid),
         )
-        recent = self._relay(process, relay, cancel or CancelToken())
+        try:
+            recent = self._relay(process, relay, cancel or CancelToken())
+        except KeyboardInterrupt:
+            process.kill()  # the CLI's second Ctrl+C quits at once; leave no WinGet behind
+            raise
         if recent is None:
             return replace(relay.interrupted(), installer_log=installer_log)
         code = process.wait()
