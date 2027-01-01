@@ -48,8 +48,11 @@ class Problem:
     count: int = 1
 
 
-class WingbayApp(App[int]):
-    """Keyboard-driven bulk WinGet manager."""
+class WingbayApp(App[int], inherit_bindings=False):
+    """Keyboard-driven bulk WinGet manager.
+
+    Textual's own app keys are left out: its Ctrl+Q quits on one press, even during a run.
+    """
 
     CSS_PATH = "app.tcss"
     TITLE = "Wingbay"
@@ -57,7 +60,6 @@ class WingbayApp(App[int]):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("question_mark", "help", "Help"),
         Binding("t", "toggle_theme", "Theme", show=False),
-        Binding("q", "quit", "Quit"),
         # Priority, so it works from every widget and dialog.
         Binding("ctrl+c", "interrupt", "Interrupt", show=False, priority=True),
     ]

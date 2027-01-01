@@ -33,10 +33,11 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("d", "Details: description, publisher, homepage, and license"),
         ("/", "Filter by name or ID; Available and All also search the sources"),
         ("Up / Down", "Move one row, from the filter too; j and k also move"),
+        ("g / G", "Top or bottom of the list"),
         ("Escape", "Leave the filter box; on the list, clear the filter"),
         ("c", "Copy the highlighted row's WinGet command"),
         ("h", "History of every change Wingbay made"),
-        ("F5", "Refresh the package list"),
+        ("R", "Refresh the package list"),
     ],
     "ReviewScreen": [
         ("Enter", "Run every step in order"),
@@ -108,7 +109,6 @@ RUN_ORDER_NOTE: Final = "Queued steps run as unpins, uninstalls, installs, upgra
 GLOBAL: Final = [
     ("?", "This help"),
     ("t", "Switch theme: dark, light, black; Wingbay remembers it"),
-    ("q", "Quit"),
     ("Escape", "Close a problem popup first; then its usual job"),
     ("Ctrl+C twice", "Quit from anywhere, even during a run"),
 ]
@@ -118,7 +118,7 @@ class HelpScreen(ModalScreen[None]):
     """List the keys for one screen plus the global keys."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape,question_mark,enter,q", "close", "Close"),
+        Binding("escape,question_mark,enter", "close", "Close"),
     ]
 
     def __init__(self, screen_name: str) -> None:

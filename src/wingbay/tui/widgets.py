@@ -193,6 +193,8 @@ class FitTable(DataTable[str]):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("j", "cursor_down", "Next Row", show=False),
         Binding("k", "cursor_up", "Previous Row", show=False),
+        Binding("g", "scroll_top", "First Row", show=False),
+        Binding("G", "scroll_bottom", "Last Row", show=False),
     ]
 
     def __init__(  # noqa: PLR0913 - mirrors the DataTable options the screens use
