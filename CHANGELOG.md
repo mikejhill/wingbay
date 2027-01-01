@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/mikejhill/wingbay/compare/v0.25.0...v0.25.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* state the broker risk only at its first install ([#121](https://github.com/mikejhill/wingbay/issues/121)) ([66ca341](https://github.com/mikejhill/wingbay/commit/66ca3415ddd28ba209e858891be659968a352830))
+
 ## [0.25.0](https://github.com/mikejhill/wingbay/compare/v0.24.1...v0.25.0) (2027-01-01)
 
 
