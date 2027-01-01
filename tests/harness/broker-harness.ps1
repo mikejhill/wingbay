@@ -60,14 +60,14 @@ class WaitingWinget : WingetHost {
 class SilentAudit : AuditLog {
     [void] Append([BrokerJson]$json, [string]$planHash, [string[]]$tokens, [string]$result) {}
 }
+[WaitingWinget]::new()
+# Skips the constructor, which would create the folder in ProgramData.
+[System.Runtime.Serialization.FormatterServices]::GetUninitializedObject([SilentAudit])
 '@)
 try {
     $session = [BrokerSession]::new(-not $harnessWaiting)
     if ($harnessWaiting) {
-        . $doubles
-        $session._Winget = New-Object -TypeName WaitingWinget
-        # Skips the constructor, which would create the folder in ProgramData.
-        $session._Audit = [System.Runtime.Serialization.FormatterServices]::GetUninitializedObject(('SilentAudit' -as [type]))
+        $session._Winget, $session._Audit = & $doubles
     }
     exit $session.Run($harnessPipe, $harnessPid, $harnessBroker)
 } catch {
