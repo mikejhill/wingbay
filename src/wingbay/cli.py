@@ -24,6 +24,7 @@ from wingbay.planning import PlanError, PlanItem, Request, Route, Selection, Win
 from wingbay.runs import (
     BrokerProblem,
     BrokerRecovery,
+    BrokerState,
     CancelToken,
     ItemResult,
     ItemStatus,
@@ -376,7 +377,11 @@ class Cli:
             return ExitCode.ERROR
         if action == "install":
             self._say("Installing the broker; Windows will ask for administrator approval.")
-            self._say("Installers the broker starts run as administrator and can change anything.")
+            # An update adds no new risk, so only a first install states it.
+            if self._broker_admin.state() is BrokerState.NOT_INSTALLED:
+                self._say(
+                    "Installers the broker starts run as administrator and can change anything."
+                )
             self._broker_admin.install()
         elif action == "uninstall":
             self._say("Removing the broker; Windows will ask for administrator approval.")

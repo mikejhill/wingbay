@@ -3116,6 +3116,7 @@ async def test_ux_40_the_broker_installs_only_after_its_explanation_and_a_yes() 
         dialog = app.screen
         assert isinstance(dialog, BrokerSetupDialog)
         assert "%ProgramFiles%\\Wingbay" in static_text(app, "#broker-reason")
+        assert "can change anything" in static_text(app, "#broker-reason")
         assert app.focused is not None
         assert app.focused.id == "no", "focus starts on Go Back"
         await pilot.press("enter")
@@ -3129,6 +3130,24 @@ async def test_ux_40_the_broker_installs_only_after_its_explanation_and_a_yes() 
         rows = settings_rows(app)
         assert rows[labels.SETTING_BROKER] == "Ready"
         assert labels.REMOVE_BROKER in rows
+
+
+async def test_ux_40_a_broker_update_does_not_repeat_the_install_risk() -> None:
+    rig = Rig()
+    app = settings_app(rig, FakeBrokerAdmin(BrokerState.HASH_MISMATCH))
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("comma")
+        await pilot.pause()
+        await highlight_setting(pilot, app, labels.UPDATE_BROKER)
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, BrokerSetupDialog)
+        assert static_text(app, "#broker-banner") == labels.UPDATE_BROKER
+        reason = static_text(app, "#broker-reason")
+        assert "one UAC prompt" in reason
+        assert "can change anything" not in reason
 
 
 async def test_ux_40_a_declined_broker_prompt_says_so() -> None:
