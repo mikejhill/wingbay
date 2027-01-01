@@ -352,7 +352,7 @@ async def test_ux_01_a_failed_load_keeps_its_error() -> None:
         for kind in (TypeFilter.ALL, TypeFilter.UPGRADES, TypeFilter.INSTALLED):
             text = await empty_for(pilot, app, kind) or ""
             assert text.startswith("Cannot read packages: the WinGet module did not answer")
-            assert "F5" in text
+            assert "Press R (Shift+R) to try again" in text
         assert "unavailable" in (await empty_for(pilot, app, TypeFilter.PINNED) or "")
 
 
@@ -702,6 +702,32 @@ async def test_ux_06_ctrl_c_copies_selected_text_first() -> None:
         await wait_for(pilot, lambda: not rig.app.is_running, then_settle=False)
 
 
+@pytest.mark.parametrize("key", ["q", "ctrl+q"])
+async def test_ux_06_no_single_key_quits(key: str) -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press(key)
+        await settle(pilot)
+        assert rig.app.is_running
+        assert isinstance(rig.app.screen, MainScreen)
+
+
+async def test_ux_48_shift_r_refreshes_the_list() -> None:
+    world = FakeWorld.generate(10)
+    rig = Rig(world=world)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        before = grid(rig.app).row_count
+        gone = next(iter(world.installed))
+        del world.installed[gone]
+        await pilot.press("R")
+        await settle(pilot)
+        assert grid(rig.app).row_count == before - 1
+
+
 async def test_ux_16_the_log_follows_only_from_the_end() -> None:
     world = FakeWorld.generate(40)
     runner = GatedRunner(world)
@@ -927,7 +953,7 @@ def test_ux_09_every_action_has_a_key(screen: type[Screen[object]]) -> None:
         keys = {KEY_NAMES.get(k, k).casefold() for k in binding.key.split(",")}
         in_help = bool(keys & documented)
         assert binding.show or in_help, f"{screen.__name__}: {binding.key} is in neither"
-    assert {k for k, _ in GLOBAL} == {"?", "t", "q", "Escape", "Ctrl+C twice"}
+    assert {k for k, _ in GLOBAL} == {"?", "t", "Escape", "Ctrl+C twice"}
 
 
 async def test_ux_09_help_lists_the_current_screen() -> None:
@@ -1477,6 +1503,20 @@ async def test_ux_19_j_and_k_move_the_row_but_type_in_the_filter() -> None:
         assert table.cursor_row == 0, "the top row stops K"
         await pilot.press("slash", "j", "k")
         assert rig.app.screen.query_one("#filter", Input).value == "jk"
+
+
+async def test_ux_19_g_and_shift_g_go_to_the_ends_but_type_in_the_filter() -> None:
+    rig = Rig()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        table = grid(rig.app)
+        await pilot.press("G")
+        assert table.cursor_row == table.row_count - 1
+        await pilot.press("g")
+        assert table.cursor_row == 0, "one g is enough"
+        await pilot.press("slash", "g", "G")
+        assert rig.app.screen.query_one("#filter", Input).value == "gG"
 
 
 async def test_ux_19_escape_on_the_list_clears_the_filter_and_keeps_the_row() -> None:

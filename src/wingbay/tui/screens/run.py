@@ -54,7 +54,6 @@ class RunScreen(Screen[RunSummary | None]):
         Binding("s", "skip", "Skip Waiting", show=False),
         Binding("l", "toggle_log", "Log"),
         Binding("m", "maximize_log", "Maximize Log"),
-        Binding("q", "hold", "Quit", show=False, priority=True),
         Binding("escape", "restore", "Back", show=False),
     ]
 

@@ -134,7 +134,7 @@ class MainScreen(Screen[None]):
         Binding("x,backspace", "dequeue", "Dequeue", key_display="x"),
         Binding("enter", "review", "Review", show=False),
         Binding("slash", "focus_filter", "Filter"),
-        Binding("f5,ctrl+r", "refresh", "Refresh", show=False),
+        Binding("R", "refresh", "Refresh"),
         Binding("c", "copy_command", "Copy Command", show=False),
         Binding("d", "details", "Details"),
         Binding("h", "history", "History", show=False),
@@ -554,12 +554,12 @@ class MainScreen(Screen[None]):
     def _load_failed(self, message: str) -> None:
         self._loading = False
         error = f"Cannot read packages: {DisplayText.clean(message, limit=300)}"
-        self.state.failed(f"{error}. Press F5 to try again.")
+        self.state.failed(f"{error}. Press R (Shift+R) to try again.")
         if self.state.pins_load is not Load.LOADED:
             self.state.replace_pins([], "the package list did not load")
         self._show_rows(rebuild=True)
         self._error(error)
-        self._show_status("Press F5 to try again.")
+        self._show_status("Press R (Shift+R) to try again.")
 
     def _searched(self, kind: TypeFilter, query: str, packages: list[Package]) -> None:
         if self.state.replace_found(query, packages, kind):

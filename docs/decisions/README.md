@@ -52,4 +52,5 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0032](0032-let-every-dialog-button-take-focus.md) | Let every dialog button take focus | accepted; `y` superseded by 0034 |
 | [0033](0033-pin-at-once-and-pick-the-kind-with-shift-p.md) | Pin at once, and pick the kind with Shift+P | accepted |
 | [0034](0034-take-no-letter-for-yes-in-a-dialog.md) | Take no letter for yes in a dialog | accepted |
+| [0035](0035-quit-only-with-ctrl-c-twice.md) | Quit only with Ctrl+C twice | accepted |
 | [0037](0037-keep-one-log-per-run.md) | Keep one log per run | accepted |
