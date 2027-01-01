@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/mikejhill/wingbay/compare/v0.26.0...v0.27.0) (2027-01-01)
+
+
+### Features
+
+* keep run logs in one folder and shorten their lines ([#124](https://github.com/mikejhill/wingbay/issues/124)) ([0987e8c](https://github.com/mikejhill/wingbay/commit/0987e8cda808a805c22d4c831b5d59d5c4b5eb4c))
+
 ## [0.26.0](https://github.com/mikejhill/wingbay/compare/v0.25.1...v0.26.0) (2027-01-01)
 
 
