@@ -36,7 +36,7 @@ class HistoryEntry:
     seconds: float | None = None
     # The log that holds this step, while it is kept; None when the step has no lines in it.
     log: str | None = None
-    # The run's log folder, in entries from 0.25.0 and older.
+    # The run's log folder, in entries from before ADR-0041.
     run_folder: str | None = None
     # Which lines of ``log`` are this step's; None when the whole file is (0.22.1 and older).
     seq: int | None = None

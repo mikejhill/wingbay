@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 # A run's own log, ``<run>.log``, and its installers' logs, ``<run>.<seq>-<id>.installer.log``.
 RUN_FILE: Final = re.compile(r"^(?P<run>\d{8}-\d{6}(?:-\d+)?)\.(?:\d+-.+\.installer\.)?log$")
-# Up to 0.25.0 each run had a folder of its own; pruning still removes those.
+# Older versions gave each run a folder; pruning still removes those.
 OLD_RUN_FOLDER: Final = re.compile(r"^(?P<run>\d{8}-\d{6}(?:-\d+)?)$")
 KEEP_RUNS: Final = 30
 UNSAFE_NAME: Final = re.compile(r"[^A-Za-z0-9._-]+")

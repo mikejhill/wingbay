@@ -36,7 +36,7 @@ Each run had a folder, `logs/<date-time>/`. Since [ADR-0037](0037-keep-one-log-p
 Chosen option: "One folder, with each run's files named by the run", because only the installers' logs needed the folder, and a shared name groups them as well.
 
 - A run writes `<date-time>.log`, and its installers write `<date-time>.<seq>-<id>.installer.log` beside it. A second run in the same second adds `-1` to the date and time.
-- **Run Logs Kept** counts runs, not files. Deleting a run deletes every file with its name. Folders from 0.25.0 and older count as runs and are deleted in the same order, so they disappear without a migration.
+- **Run Logs Kept** counts runs, not files. Deleting a run deletes every file with its name. Folders from older versions count as runs and are deleted in the same order, so they disappear without a migration.
 - A history entry records `run_log`. An entry with only `run_folder` comes from an older version, and `o` opens that folder.
 - `o` shows the run's log selected in its folder, because the folder now holds every run.
 - The CLI's JSON adds `runLog`. `logFolder` stays, and is now the folder that holds every run.
