@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/mikejhill/wingbay/compare/v0.22.1...v0.23.0) (2027-01-01)
+
+
+### Features
+
+* quit only with Ctrl+C twice, refresh with R, and go to the ends with g and G ([#113](https://github.com/mikejhill/wingbay/issues/113)) ([9016d9f](https://github.com/mikejhill/wingbay/commit/9016d9f91ec4bf3ec99cd137fd9b183771c9d485))
+
 ## [0.22.1](https://github.com/mikejhill/wingbay/compare/v0.22.0...v0.22.1) (2026-12-31)
 
 
