@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
+import signal
 import sys
-from collections.abc import Callable, Iterable, Sequence
+import threading
+from collections.abc import Callable, Generator, Iterable, Sequence
 from dataclasses import asdict, dataclass
 from enum import IntEnum
 from pathlib import Path
+from types import FrameType
 from typing import TextIO, override
 
 from wingbay import VERSION, labels, messages
@@ -340,10 +344,14 @@ class Cli:
         if args.dry_run:
             return ExitCode.OK
         self._confirm(proposal, args)
-        summary = self._service.run_queue(
-            proposal, self._progress(args.json), CancelToken(), lost=self._broker_lost
-        )
+        cancel = CancelToken()
+        with self._interrupting(cancel):
+            summary = self._service.run_queue(
+                proposal, self._progress(args.json), cancel, lost=self._broker_lost
+            )
         self._show_summary(summary, as_json=args.json)
+        if cancel.is_interrupted:
+            return ExitCode.INTERRUPTED
         return ExitCode.OK if summary.all_succeeded else ExitCode.ITEMS_FAILED
 
     def _broker(self, action: str) -> ExitCode:
@@ -473,6 +481,27 @@ class Cli:
             self._say(messages.NOTICE_NOT_SAVED, error=True)
         if not self._service.acknowledge(proposal.risks):
             self._say(messages.RISK_NOT_SAVED, error=True)
+
+    @contextlib.contextmanager
+    def _interrupting(self, cancel: CancelToken) -> Generator[None]:
+        """Have the first Ctrl+C end the current WinGet command; the second one quits.
+
+        WinGet has no console of its own here, so Ctrl+C never reaches it directly.
+        """
+
+        def interrupt(_signal: int, _frame: FrameType | None) -> None:
+            signal.signal(signal.SIGINT, signal.default_int_handler)
+            cancel.interrupt()
+            self._say(messages.CLI_INTERRUPTED, error=True)
+
+        if threading.current_thread() is not threading.main_thread():
+            yield  # only the main thread can handle signals
+            return
+        previous = signal.signal(signal.SIGINT, interrupt)
+        try:
+            yield
+        finally:
+            signal.signal(signal.SIGINT, previous)
 
     def _broker_lost(self, problem: BrokerProblem, steps: int) -> BrokerRecovery:
         """Ask what to do now that the broker stopped; without a terminal, stop the run."""

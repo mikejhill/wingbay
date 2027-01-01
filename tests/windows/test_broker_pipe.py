@@ -11,6 +11,7 @@ import hashlib
 import os
 import subprocess
 import sys
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import override
@@ -19,13 +20,13 @@ import pytest
 
 from wingbay.broker import BrokerInstallation, BrokerLauncher, PlanRules, Win32
 from wingbay.broker.adapters.installation import PackagedBroker
-from wingbay.broker.adapters.launcher import LaunchSettings
+from wingbay.broker.adapters.launcher import EXIT_STOPPED, LaunchSettings
 from wingbay.broker.adapters.win32 import StartedProcess
 from wingbay.broker.core.protocol import Failure, MessageParser
 from wingbay.packages import Action, Package
 from wingbay.planning import PlanItem, Route
 from wingbay.planning.models import RouteDecision, RouteReason
-from wingbay.runs import BrokerError, ItemStatus, Progress
+from wingbay.runs import BrokerError, CancelToken, ItemStatus, Progress
 
 pytestmark = [
     pytest.mark.windows,
@@ -43,8 +44,11 @@ ADMIN = RouteDecision(Route.ADMIN, RouteReason.ELEVATION_REQUIRED)
 class HarnessStarter:
     """Start the broker harness as an ordinary child process."""
 
-    def __init__(self, win32: Win32, *, claimed_parent: int | None = None) -> None:
+    def __init__(
+        self, win32: Win32, *, claimed_parent: int | None = None, waiting: bool = False
+    ) -> None:
         self._win32 = win32
+        self._waiting = waiting
         self._claimed_parent = claimed_parent
         self.processes: list[subprocess.Popen[bytes]] = []
 
@@ -66,6 +70,7 @@ class HarnessStarter:
                 pipe_name,
                 "-ServerPid",
                 str(self._claimed_parent or os.getpid()),
+                *(["-Waiting"] if self._waiting else []),
             ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
@@ -171,6 +176,25 @@ def test_seq_runs_at_most_once(win32: Win32, starter: HarnessStarter) -> None:
             session.run(1, lambda _: None)
     finally:
         session.close()
+
+
+def test_interrupting_makes_the_broker_end_its_command(win32: Win32) -> None:
+    waiting = HarnessStarter(win32, waiting=True)
+    session = launcher_for(win32, waiting).open([admin_item(1), admin_item(2, "Contoso.Gadget")])
+    cancel = CancelToken()
+    stop = threading.Timer(1.5, cancel.interrupt)
+    stop.start()
+    try:
+        result = session.run(1, lambda _: None, cancel)
+    finally:
+        stop.cancel()
+        session.close()
+
+    process = waiting.processes[0]
+    code = process.wait(timeout=30)
+    assert code == EXIT_STOPPED, process.stderr.read() if process.stderr else ""
+    assert result.status is ItemStatus.FAILED
+    assert result.message == "interrupted; the installer had not started"
 
 
 def test_hash_mismatch_refuses_the_broker(win32: Win32, starter: HarnessStarter) -> None:

@@ -29,6 +29,7 @@ SUMMARY_ALL: Final = "All {items} succeeded"
 # Ctrl+C.
 QUIT_AGAIN: Final = "Press Ctrl+C again to quit."
 INTERRUPTED: Final = "Interrupting the run. Press Ctrl+C again to quit."
+CLI_INTERRUPTED: Final = "Interrupting: waiting for WinGet to stop. Press Ctrl+C again to quit."
 
 # The broker cannot run the plan's admin steps.
 BROKER_PROBLEM: Final = "The broker cannot run the administrator steps: {reason}."

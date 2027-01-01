@@ -50,6 +50,12 @@ NOISE: Final = re.compile(
 LOGGED_HEARTBEATS: Final = (15.0, 30.0, 60.0, 120.0, 300.0)
 STARTING: Final = "Starting"
 INSTALLING: Final = "Installer running"
+# The last line of an item: how its WinGet command ended.
+FINISHED: Final = "WinGet finished in {time}"
+STOPPED: Final = "WinGet stopped after {time}"
+LEFT: Final = "Stopped waiting for WinGet after {time}"
+# WinGet's log line for a program it starts.
+LAUNCH: Final = "WinGet log: Starting: "
 PHASES: Final = (
     (re.compile(r"^Downloading\b"), "Downloading"),
     (re.compile(r"verified installer hash", re.IGNORECASE), "Download verified"),
@@ -76,7 +82,7 @@ LOG_LINE: Final = re.compile(
 )
 LOG_KEYWORDS: Final = re.compile(
     r"download|installer|install |uninstall|hash|exit code|reboot|restart|msi|extract|"
-    r"archive|portable|elevat|arp |shortcut|symlink|dependenc",
+    r"archive|portable|elevat|arp |shortcut|symlink|dependenc|starting: '",
     re.IGNORECASE,
 )
 # Routine log lines: WinGet's own source refresh, and what the console lines already say.
@@ -382,17 +388,21 @@ class ItemRelay:
         self._console = ConsoleLines(clock=clock)
         self._watch = RunWatch(clock=clock)
         self._recent: deque[str] = deque(maxlen=OUTPUT_LINES)
+        # The log's last lines said WinGet started a program.
+        self._launched = False
         self._watch.begin()
 
-    def interrupted(self) -> ItemResult:
-        """The result of an item whose WinGet command was ended early."""
-        started = self._watch.phase == INSTALLING
+    def interrupted(self, *, ended: bool = True) -> ItemResult:
+        """The result of an item interrupted early; ``ended`` is False if WinGet may go on."""
+        before = self._watch.phase == INSTALLING
+        lines = self.finish(STOPPED if ended else LEFT)
+        # WinGet may have started a program between the last output and its end.
+        started = before or self._watch.phase == INSTALLING or self._launched
         detail = (
             "the installer had already started and may still finish"
             if started
             else "the installer had not started"
         )
-        lines = self.finish()
         return ItemResult(
             self._seq,
             ItemStatus.FAILED,
@@ -434,12 +444,13 @@ class ItemRelay:
             )
             self.emit(line, Echo.ALL if logged else Echo.SCREEN)
 
-    def finish(self) -> list[str]:
-        """Relay what is left and return the last lines for the result."""
+    def finish(self, ending: str = FINISHED) -> list[str]:
+        """Relay what is left and how WinGet ended; return the last lines for the result."""
         self._lines(self._console.flush())
         for line in self._tail.read() if self._tail is not None else []:
+            self._launched = self._launched or LAUNCH in line
             self.emit(line)
-        self.emit(f"WinGet finished in {self._watch.total()}")
+        self.emit(ending.format(time=self._watch.total()))
         return list(self._recent)
 
     def _follow(self) -> None:

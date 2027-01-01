@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import signal
 from pathlib import Path
 from typing import override
 
@@ -22,14 +23,17 @@ from wingbay.demo import (
     MemoryHistory,
 )
 from wingbay.packages import Action
-from wingbay.planning import Request
+from wingbay.planning import PlanItem, Request
 from wingbay.risks import RiskySetting
 from wingbay.runs import (
     INSTALLER_NOTICE,
     BrokerProblem,
     BrokerRecovery,
     BrokerState,
+    CancelToken,
+    ItemResult,
     PackageService,
+    ProgressSink,
 )
 from wingbay.settings import AppPaths, Settings, SettingsLoader
 from wingbay.tui.app import WingbayApp
@@ -46,6 +50,26 @@ class Terminal(io.StringIO):
     @override
     def isatty(self) -> bool:
         return self._tty
+
+
+class InterruptedRunner(FakeRunner):
+    """A runner whose user presses Ctrl+C ``presses`` times while it works."""
+
+    def __init__(self, world: FakeWorld, presses: int) -> None:
+        super().__init__(world)
+        self.presses = presses
+
+    @override
+    def run(
+        self,
+        item: PlanItem,
+        progress: ProgressSink,
+        installer_log: str | None = None,
+        cancel: CancelToken | None = None,
+    ) -> ItemResult:
+        for _ in range(self.presses):
+            signal.raise_signal(signal.SIGINT)
+        return super().run(item, progress, installer_log, cancel)
 
 
 class Harness:
@@ -92,6 +116,31 @@ class Harness:
             for e in self.world.installed.values()
             if e.package.is_upgradable and "Broken" not in e.package.id
         ]
+
+
+def test_ctrl_c_ends_the_run_and_reports_every_step() -> None:
+    cli = Harness()
+    runner = InterruptedRunner(cli.world, presses=1)
+    cli.service.runner = runner
+    cli.service.broker = None
+    before = signal.getsignal(signal.SIGINT)
+
+    code = cli.run("upgrade", *cli.upgradable()[:2], "--yes")
+
+    assert code is ExitCode.INTERRUPTED
+    assert len(runner.ran) == 1, "nothing else started"
+    assert messages.CLI_INTERRUPTED in cli.err.getvalue()
+    assert [e.status for e in cli.history.saved] == ["failed", "skipped"]
+    assert signal.getsignal(signal.SIGINT) is before
+
+
+def test_a_second_ctrl_c_quits_at_once() -> None:
+    cli = Harness()
+    cli.service.runner = InterruptedRunner(cli.world, presses=2)
+    cli.service.broker = None
+
+    with pytest.raises(KeyboardInterrupt):
+        cli.run("upgrade", cli.upgradable()[0], "--yes")
 
 
 def test_list_prints_a_table() -> None:
