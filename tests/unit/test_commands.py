@@ -95,3 +95,12 @@ def test_an_uninstall_run_accepts_no_agreements() -> None:
         "--silent",
         "--disable-interactivity",
     ]
+
+
+def test_an_uninstall_of_one_version_names_it() -> None:
+    uninstall = item(action=Action.UNINSTALL, pkg=package("Contoso.Widget"), target="1.0")
+
+    assert WingetCommand.arguments(uninstall) == [
+        "winget", "uninstall", "--exact", "--id", "Contoso.Widget", "--version", "1.0",
+        "--source", "winget",
+    ]  # fmt: skip

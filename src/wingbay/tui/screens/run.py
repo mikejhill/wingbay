@@ -109,7 +109,7 @@ class RunScreen(Screen[RunSummary | None]):
             table.add_row(
                 str(number),
                 row.step.label,
-                DisplayText.cell(row.package.name),
+                DisplayText.cell(row.title),
                 route,
                 STATUS_TEXT[ItemStatus.QUEUED],
                 "",

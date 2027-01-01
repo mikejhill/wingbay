@@ -54,7 +54,13 @@ class InstalledCheck:
         name = DisplayText.cell(item.package.name, limit=60)
         if item.action is Action.UPGRADE and self.catalog is not None:
             return self._version_problem(self.catalog, item, name)
-        installed = self.state.is_installed(item.package.id)
+        if item.action is Action.UNINSTALL and item.target_version is not None:
+            # Another version of the package may stay, so only this one must be gone.
+            versions = self.state.versions(item.package.id, item.scope)
+            installed = None if versions is None else item.target_version in versions
+            name = DisplayText.cell(item.title, limit=100)
+        else:
+            installed = self.state.is_installed(item.package.id)
         if installed is None:
             logger.info("Cannot confirm the %s of %s", item.action, item.package.id)
             return None

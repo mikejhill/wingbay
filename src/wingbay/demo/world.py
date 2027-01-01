@@ -75,6 +75,8 @@ class FakeWorld:
     catalog: dict[str, FakeEntry] = field(default_factory=dict)
     # Ids WinGet keeps a pin for although nothing installs them: stale pins.
     stale_pins: list[str] = field(default_factory=list[str])
+    # Every installed version of the packages that have several, newest first.
+    side_by_side: dict[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
 
     @classmethod
     def generate(cls, count: int = 60, *, seed: int = DEFAULT_SEED) -> FakeWorld:
@@ -148,6 +150,18 @@ class FakeWorld:
         if rng.random() < 0.2:  # noqa: PLR2004 - an arbitrary share of the synthetic packages
             return f"{major + 1}.0.0"
         return f"{major}.{minor}.{patch + rng.randint(1, 9)}"
+
+    def add_side_by_side(self) -> str:
+        """Install older versions beside one package's version; return the package's id."""
+        package_id, version = next(
+            (key, entry.package.installed_version)
+            for key, entry in self.installed.items()
+            if entry.package.source == "winget"
+            and entry.package.installed_version not in {None, "Unknown"}
+            and not key.endswith((FAILING_MARKER, REBOOT_MARKER))
+        )
+        self.side_by_side[package_id] = (version or "", "0.9.1", "0.8.0")
+        return package_id
 
     @staticmethod
     def _facts(rng: random.Random) -> InstallerFacts:
@@ -280,6 +294,29 @@ class FakeCatalog:
             time.sleep(self._delay)
 
 
+class FakeInstalled:
+    """InstalledState over a FakeWorld."""
+
+    def __init__(self, world: FakeWorld) -> None:
+        self._world = world
+
+    def is_installed(self, package_id: str) -> bool | None:
+        """Whether the world has the package."""
+        return package_id in self._world.installed
+
+    def versions(
+        self,
+        package_id: str,
+        scope: InstallerScope,  # noqa: ARG002 - protocol signature
+    ) -> tuple[str, ...] | None:
+        """Every installed version of the package."""
+        entry = self._world.installed.get(package_id)
+        if entry is None:
+            return ()
+        several = self._world.side_by_side.get(package_id)
+        return several or (entry.package.installed_version or "Unknown",)
+
+
 class FakeRunner:
     """PackageRunner that changes the FakeWorld instead of the machine."""
 
@@ -338,7 +375,12 @@ class FakeOutcome:
         reboot = REBOOT_MARKER in package_id
         code = 3010 if reboot else 0
         if item.action is Action.UNINSTALL:
-            world.installed.pop(package_id, None)
+            left = [v for v in world.side_by_side.pop(package_id, ()) if v != item.target_version]
+            entry = world.installed.pop(package_id, None)
+            if left and entry is not None:
+                package = replace(entry.package, installed_version=left[0])
+                world.installed[package_id] = replace(entry, package=package)
+                world.side_by_side[package_id] = tuple(left)
         else:
             entry = world.installed.get(package_id) or world.catalog.get(package_id)
             if entry is not None:

@@ -7,7 +7,7 @@ import pytest
 from tests.support.builders import package
 from wingbay.packages import Action, ElevationRequirement, InstallerFacts, InstallerScope
 from wingbay.planning import ElevationRouter, PlanError, Planner, Request, Route, UnknownRoutePolicy
-from wingbay.planning.models import RouteReason
+from wingbay.planning.models import Plan, RouteReason
 
 ADMIN_FACTS = InstallerFacts(ElevationRequirement.ELEVATION_REQUIRED, source="winget")
 
@@ -137,3 +137,15 @@ def test_a_package_selected_twice_is_rejected() -> None:
 
     with pytest.raises(PlanError, match="more than once"):
         planner().build([Request(pkg, Action.UPGRADE), Request(pkg, Action.UNINSTALL)], {})
+
+
+def test_an_uninstall_may_repeat_a_package_only_with_different_versions() -> None:
+    def plan(*versions: str | None) -> Plan:
+        requests = [Request(package(), Action.UNINSTALL, v) for v in versions]
+        return Planner(ElevationRouter()).build(requests, {})
+
+    assert [i.target_version for i in plan("2.0", "1.0").items] == ["2.0", "1.0"]
+    assert [i.title for i in plan("2.0", "1.0").items] == ["Widget 2.0", "Widget 1.0"]
+    for versions in (("1.0", "1.0"), (None, "1.0"), ("1.0", None), (None, None)):
+        with pytest.raises(PlanError, match="more than once"):
+            plan(*versions)

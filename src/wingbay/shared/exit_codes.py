@@ -23,6 +23,7 @@ class ExitCodes:
         0x8A150052: "portable package change failed",
         0x8A150114: "the manifest does not allow upgrades through WinGet",
         0x8A150014: "package not found",
+        0x8A150016: "several versions installed",
         0x8A15002B: "no applicable upgrade",
         0x8A15003A: "blocked by policy",
         0x8A150061: "already installed",
@@ -48,6 +49,9 @@ class ExitCodes:
         "nothing was installed. Usually the publisher has replaced the file and the "
         "manifest has not caught up yet; try again in a few days.",
         0x8A150014: "No package with this id exists in the source.",
+        0x8A150016: "Several versions of this package are installed, and WinGet was not told "
+        "which one to use; nothing changed. Refresh the list, then uninstall it again and "
+        "choose the versions.",
         0x8A150052: "WinGet could not replace the portable package's files, often because "
         "a program from its folder was running. The old version may be incomplete.",
         0x8A150114: "The publisher's manifest does not allow WinGet to upgrade this "

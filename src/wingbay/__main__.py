@@ -80,6 +80,7 @@ class Backends:
         from wingbay.demo import (  # noqa: PLC0415 - only --demo needs it
             FakeBrokerGateway,
             FakeCatalog,
+            FakeInstalled,
             FakePins,
             FakeRunner,
             FakeSettingsProbe,
@@ -89,6 +90,7 @@ class Backends:
         )
 
         world = FakeWorld.generate()
+        world.add_side_by_side()
         gateway = FakeBrokerGateway(world)
         service = PackageService(
             FakeCatalog(world, delay=0.3),
@@ -100,6 +102,7 @@ class Backends:
             settings_probe=FakeSettingsProbe(),
             acknowledgements=MemoryAcknowledgements(),
             history_store=MemoryHistory(),
+            installed_state=FakeInstalled(world),
         )
 
         def doctor() -> list[Check]:

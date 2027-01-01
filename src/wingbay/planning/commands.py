@@ -11,9 +11,10 @@ class WingetCommand:
     """Build the ``winget`` command equivalent to what Wingbay runs.
 
     The command does what Wingbay does for the item: the exact id, the source,
-    the pinned version for an upgrade, and the scope for an install or an
-    uninstall. It leaves out ``--silent`` so the installer can show its own
-    progress and errors when the user runs it by hand.
+    the pinned version for an upgrade, the chosen version when an uninstall has
+    one, and the scope for an install or an uninstall. It leaves out ``--silent``
+    so the installer can show its own progress and errors when the user runs it
+    by hand.
     """
 
     @staticmethod
@@ -25,7 +26,7 @@ class WingetCommand:
     ) -> list[str]:
         """Return the command as a list of arguments, starting with ``winget``."""
         args = ["winget", str(action), "--exact", "--id", package.id]
-        if action is Action.UPGRADE and version is not None:
+        if action is not Action.INSTALL and version is not None:
             args += ["--version", version]
         if package.source is not None:
             args += ["--source", package.source]

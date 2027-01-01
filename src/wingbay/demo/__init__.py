@@ -3,6 +3,7 @@
 from wingbay.demo.world import (
     FakeBrokerGateway,
     FakeCatalog,
+    FakeInstalled,
     FakePins,
     FakeRunner,
     FakeSettingsProbe,
@@ -14,6 +15,7 @@ from wingbay.demo.world import (
 __all__ = [
     "FakeBrokerGateway",
     "FakeCatalog",
+    "FakeInstalled",
     "FakePins",
     "FakeRunner",
     "FakeSettingsProbe",

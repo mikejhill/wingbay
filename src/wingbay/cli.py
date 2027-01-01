@@ -192,6 +192,14 @@ class Parser:
             action="store_true",
             help="Required: confirm that these packages will be removed.",
         )
+        uninstall.add_argument(
+            "--version",
+            action="append",
+            dest="versions",
+            metavar="VERSION",
+            help="The installed version to remove, when one package has several. Repeat it "
+            "to remove more.",
+        )
         Parser._run_options(uninstall)
 
         broker = Parser._titled(command("broker", "Manage the optional elevated broker."))
@@ -332,6 +340,7 @@ class Cli:
         overrides = {item.package.id: Route.USER for item in proposal.plan.needs_choice}
         if overrides:
             proposal = self._service.propose(requests, overrides)
+        proposal = self._versions_chosen(proposal, getattr(args, "versions", None) or [])
         # A JSON run keeps stdout for the summary, so the plan goes to stderr.
         self._show_plan(proposal, as_json=args.json and args.dry_run,
                         to_err=args.json and not args.dry_run)  # fmt: skip
@@ -339,6 +348,13 @@ class Cli:
             self._show_commands(proposal, to_err=not args.dry_run)
         if args.dry_run:
             return ExitCode.OK
+        if proposal.several:
+            package_id, found = next(iter(proposal.several.items()))
+            msg = (
+                f"{package_id} has {len(found)} versions installed ({', '.join(found)}). "
+                "Uninstall it on its own, with --version for each one to remove."
+            )
+            raise PlanError(msg)
         self._confirm(proposal, args)
         summary = self._service.run_queue(
             proposal, self._progress(args.json), CancelToken(), lost=self._broker_lost
@@ -432,6 +448,25 @@ class Cli:
                 raise PlanError(msg)
             requests.append(Request(package, action))
         return requests
+
+    def _versions_chosen(self, proposal: Proposal, versions: list[str]) -> Proposal:
+        """``proposal`` for the installed versions named with ``--version``, if any.
+
+        Raises:
+            PlanError: If there is more than one package, or a version is not installed.
+        """
+        if not versions:
+            return proposal
+        if len(proposal.requests) != 1:
+            msg = "Give one package id with --version"
+            raise PlanError(msg)
+        package = proposal.requests[0].package
+        if proposal.several:
+            return self._service.choose_versions(proposal, {package.id: versions})
+        if set(versions) != {package.installed_version}:
+            msg = f"The installed version of {package.id} is {package.installed_version}"
+            raise PlanError(msg)
+        return proposal
 
     def _find(self, package_id: str) -> Package:
         """Find a catalog package by exact id."""
