@@ -716,6 +716,7 @@ class PackageService:
                     seconds=timer.items.get(item.seq),
                     log=summary.item_logs.get(item.seq),
                     run_folder=summary.log_dir,
+                    seq=item.seq,
                 )
             )
         entries.extend(entry for entry in pins if entry.action != Step.UNPIN.value)

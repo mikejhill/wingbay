@@ -8,7 +8,7 @@ from pathlib import Path
 
 from tests.support.builders import item
 from wingbay.planning import Plan
-from wingbay.runs import FileJournal, ItemResult, ItemStatus, RunSummary
+from wingbay.runs import FileJournal, ItemResult, ItemStatus, RunLog, RunSummary
 
 NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 
@@ -36,25 +36,54 @@ def test_a_failed_item_log_explains_the_code_and_keeps_output(tmp_path: Path) ->
     journal, folder = journal_run(tmp_path, failed)
 
     assert folder.name == "20260102-030405"
-    log = Path(journal.item_log(1) or "").read_text(encoding="utf-8")
-    assert "winget command: winget upgrade --exact --id Contoso.Item1" in log
-    assert re.search(r"^\d\d:\d\d:\d\d Found Contoso\.Item1$", log, re.MULTILINE), (
+    assert [p.name for p in folder.iterdir()] == ["run.log"], "one file holds the whole run"
+    assert journal.item_log(1) == str(folder / "run.log")
+    log = (folder / "run.log").read_text(encoding="utf-8")
+    assert "[1] winget command: winget upgrade --exact --id Contoso.Item1" in log
+    assert re.search(r"^\d\d:\d\d:\d\d \[1\] Found Contoso\.Item1$", log, re.MULTILINE), (
         "output lines are timestamped and control characters stripped"
     )
     assert "code: 1603" in log
     assert "meaning: The installer hit a fatal error" in log
     assert "output:" not in log, "output already written line by line is not repeated"
-    run = (folder / "run.log").read_text(encoding="utf-8")
-    assert "[1] failed installer exit 1603" in run
-    assert "finished (done: 0, failed: 1, skipped: 0)" in run
+    assert "[1] result: failed" in log
+    assert "[1] detail: installer exit 1603" in log
+    assert "finished (done: 0, failed: 1, skipped: 0)" in log
 
 
-def test_the_installer_log_sits_next_to_the_item_log(tmp_path: Path) -> None:
-    journal, _ = journal_run(tmp_path, ItemResult(1, ItemStatus.SUCCEEDED, exit_code=0))
+def test_each_item_reads_back_only_its_own_lines(tmp_path: Path) -> None:
+    journal = FileJournal(tmp_path, now=NOW)
+    plan = Plan((item(1), item(11)))
+    journal.begin(plan)
+    for planned in plan.items:
+        journal.started(planned, "winget upgrade")
+        journal.line(planned.seq, f"first {planned.seq}\n[1] second {planned.seq}")
+    log = Path(journal.item_log(11) or "").read_text(encoding="utf-8")
 
-    assert journal.installer_log(1) == str(
-        Path(journal.item_log(1) or "").with_suffix(".installer.log")
+    lines = [line.split(" ", 1)[1] for line in RunLog.item_lines(log, 11)]
+
+    assert lines[-2:] == ["first 11", "[1] second 11"], (
+        "text that looks like a mark changes nothing"
     )
+    assert RunLog.item_lines(log, 2) == []
+
+
+def test_an_item_skipped_before_it_started_says_why(tmp_path: Path) -> None:
+    journal = FileJournal(tmp_path, now=NOW)
+    journal.begin(Plan((item(1),)))
+
+    journal.finished(item(1), ItemResult(1, ItemStatus.SKIPPED, message="cancelled before start"))
+
+    log = (Path(journal.folder or "") / "run.log").read_text(encoding="utf-8")
+    assert "[1] result: skipped" in log
+    assert "[1] detail: cancelled before start" in log
+    assert journal.item_log(1) is None
+
+
+def test_the_installer_log_sits_next_to_the_run_log(tmp_path: Path) -> None:
+    journal, folder = journal_run(tmp_path, ItemResult(1, ItemStatus.SUCCEEDED, exit_code=0))
+
+    assert journal.installer_log(1) == str(folder / "001-Contoso.Item1.installer.log")
     assert journal.installer_log(2) is None
 
 
@@ -101,4 +130,4 @@ def test_output_that_was_not_streamed_is_kept_with_the_result(tmp_path: Path) ->
     journal.finished(planned, ItemResult(1, ItemStatus.FAILED, exit_code=1603, output="boom"))
 
     log = Path(journal.item_log(1) or "").read_text(encoding="utf-8")
-    assert "output:\nboom" in log
+    assert re.search(r"\[1\] output:\n\S+ \[1\] boom\n", log)

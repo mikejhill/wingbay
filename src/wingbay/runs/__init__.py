@@ -28,6 +28,7 @@ from wingbay.runs.core.models import (
 )
 from wingbay.runs.core.ports import BrokerProblem, BrokerRecovery, BrokerState
 from wingbay.runs.core.retry import Retry
+from wingbay.runs.core.run_log import RunLog
 from wingbay.runs.core.service import INSTALLER_NOTICE, PackageService, Proposal
 
 __all__ = [
@@ -55,6 +56,7 @@ __all__ = [
     "Proposal",
     "Retry",
     "RunDeclinedError",
+    "RunLog",
     "RunOutcome",
     "RunSummary",
     "WindowsInstallerGate",

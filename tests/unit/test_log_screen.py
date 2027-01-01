@@ -1,4 +1,4 @@
-"""The log screen's text: the item log, then WinGet's diagnostic log and the installer's log."""
+"""The log screen's text: the item's run log lines, then WinGet's log and the installer's log."""
 
 from __future__ import annotations
 
@@ -14,8 +14,14 @@ def lines_for(result: ItemResult | None, item_log: str | None = None) -> list[st
 
 
 def test_shows_the_winget_and_installer_logs_after_the_item_log(tmp_path: Path) -> None:
-    item_log = tmp_path / "001.log"
-    item_log.write_text("upgrade Contoso Widget\nresult: done\n", encoding="utf-8")
+    item_log = tmp_path / "run.log"
+    item_log.write_text(
+        "09:00:00   [1] upgrade Contoso.Widget -> user\n"
+        "09:00:00 [1] upgrade Contoso Widget\n"
+        "09:00:01 [1] result: done\n"
+        "09:00:02 [2] upgrade Fabrikam Editor\n",
+        encoding="utf-8",
+    )
     winget_log = tmp_path / "WinGet-1.log"
     winget_log.write_text("2026-01-01 00:00:00.000 <I> [CORE] Installer type: exe\n", "utf-8")
     installer_log = tmp_path / "001.installer.log"
@@ -29,7 +35,8 @@ def test_shows_the_winget_and_installer_logs_after_the_item_log(tmp_path: Path) 
 
     lines = lines_for(result, str(item_log))
 
-    assert lines[:2] == ["upgrade Contoso Widget", "result: done"]
+    assert lines[:2] == ["09:00:00 upgrade Contoso Widget", "09:00:01 result: done"]
+    assert not any("Fabrikam" in line for line in lines), "another item's lines stay out"
     winget = lines.index("--- WinGet Log ---")
     installer = lines.index("--- Installer Log ---")
     assert lines[winget + 1] == str(winget_log)
