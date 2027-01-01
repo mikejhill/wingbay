@@ -97,6 +97,12 @@ BROKER_INSTALL_ASK: Final = (
     "Read docs/security.md in the Wingbay repository before you install it. "
     "Settings or wingbay broker uninstall removes it."
 )
+# Shorter than the install text: whoever updates the broker accepted its risk at the install.
+BROKER_UPDATE_ASK: Final = (
+    "Wingbay will replace its broker script in %ProgramFiles%\\Wingbay with the one from this "
+    "version. Windows shows one UAC prompt for Windows PowerShell running Wingbay's "
+    "install-broker.ps1; its details show the full command."
+)
 BROKER_REMOVE_ASK: Final = (
     "Wingbay will delete %ProgramFiles%\\Wingbay. Windows shows one UAC prompt for Windows "
     "PowerShell running Wingbay's install-broker.ps1 to remove it. The audit log in "
