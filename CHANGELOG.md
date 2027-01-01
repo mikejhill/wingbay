@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/mikejhill/wingbay/compare/v0.27.0...v0.28.0) (2027-01-01)
+
+
+### Features
+
+* confirm upgrades and uninstalls of pinned packages when queued ([#125](https://github.com/mikejhill/wingbay/issues/125)) ([27c9476](https://github.com/mikejhill/wingbay/commit/27c947652e41aa0907062519f441e44260784175))
+
 ## [0.27.0](https://github.com/mikejhill/wingbay/compare/v0.26.0...v0.27.0) (2027-01-01)
 
 
