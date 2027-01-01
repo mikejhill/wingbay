@@ -16,7 +16,7 @@ import os
 import re
 import tempfile
 import time
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,9 +40,11 @@ INSTALLER_EXIT: Final = re.compile(r"exit code:?\s*(0x[0-9a-f]+|-?\d+)", re.IGNO
 # WinGet's own codes start 0x8A15; an "installer" exit code in that range is WinGet's.
 WINGET_FACILITY: Final = 0x8A150000
 # Harmless WinGet diagnostics, such as one LogHr pair per MSIX package an
-# uninstall enumerates: the run log keeps them, the screen does not.
+# uninstall enumerates, and the license notice WinGet repeats for every package:
+# the run log keeps them, the screen does not.
 NOISE: Final = re.compile(
-    r"\bLogHr\(\d+\)|exception thrown when getting DisplayName|Timeout creating winget window",
+    r"\bLogHr\(\d+\)|exception thrown when getting DisplayName|Timeout creating winget window|"
+    r"^This application is licensed to you by its owner|^Microsoft is not responsible for, nor",
     re.IGNORECASE,
 )
 # The heartbeat shows on screen every interval but reaches the logs at these
@@ -73,9 +75,11 @@ STILL: Final = {
     INSTALLING: "Installer still running",
 }
 # What to call a finished phase when its time is worth a line.
-TOOK: Final = {"Downloading": "Download", "Extracting": "Extracting", INSTALLING: "Installer"}
-# Console hosts Windows starts for winget itself; naming them explains nothing.
-HOST_PROCESSES: Final = frozenset({"conhost.exe", "openconsole.exe"})
+TOOK: Final = {"Downloading": "Download", "Extracting": "Extraction", INSTALLING: "Installer"}
+# winget itself and the console hosts Windows starts for it; naming them explains nothing.
+HOST_PROCESSES: Final = frozenset({"winget.exe", "conhost.exe", "openconsole.exe"})
+# The most programs a heartbeat names.
+NAMED_PROGRAMS: Final = 4
 # Recent WinGet versions write a level such as <I>; 1.11 writes none.
 LOG_LINE: Final = re.compile(
     r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} (?:<(?P<level>[A-Z])> )?(?P<text>.*)$"
@@ -90,7 +94,7 @@ LOG_ROUTINE: Final = re.compile(
     r"Reading MSI UpgradeCodes|\bmotw\b|renamed downloaded installer|Opening database|"
     r"Installer hash verified|Download completed|changes to ARP|Removing installer|"
     r"trust validation of|trust info validation|Downloading to path|downloading from url|"
-    r"Download hash:|temp download path|download headers:",
+    r"pinning database|Installer args:|Download hash:|temp download path|download headers:",
     re.IGNORECASE,
 )
 # The component that wrote a log line, such as ``[CLI ]``.
@@ -262,19 +266,25 @@ class RunWatch:
             self.logged_count += 1
         # A known step says more than the process WinGet waits for.
         text = self._beat_text(now, () if step is not None else processes)
-        return text + (f": {status}" if status is not None else ""), logged
+        if status is not None:
+            text += f"{'; ' if ': ' in text else ': '}{status}"
+        return text, logged
 
     def _beat_text(self, now: float, processes: Sequence[tuple[str, int]]) -> str:
         self.last_output = now
-        step, total = Duration.text(now - self.phase_started), Duration.text(now - self.started)
-        text = f"{STILL.get(self.phase, 'Still working')} after {step}"
-        if step != total:
-            text += f" ({total} in total)"
-        named = [(name, pid) for name, pid in processes if name.casefold() not in HOST_PROCESSES]
-        if named:
-            text += ", waiting for "
-            text += ", ".join(f"{name} (PID {pid})" for name, pid in named[:4])
-        return text
+        text = (
+            f"{STILL.get(self.phase, 'Still working')} ({Duration.text(now - self.phase_started)})"
+        )
+        named = self._programs(processes)
+        return f"{text}: {named}" if named else text
+
+    @staticmethod
+    def _programs(processes: Sequence[tuple[str, int]]) -> str:
+        """The programs WinGet waits for, each once, such as ``setup.exe, updater.exe x2``."""
+        counts = Counter(name for name, _ in processes if name.casefold() not in HOST_PROCESSES)
+        named = [n if count == 1 else f"{n} x{count}" for n, count in counts.items()]
+        more = len(named) - NAMED_PROGRAMS
+        return ", ".join(named[:NAMED_PROGRAMS]) + (f", and {more} more" if more > 0 else "")
 
     def total(self) -> str:
         """The elapsed time since the start."""

@@ -679,7 +679,14 @@ class Cli:
                 }
                 for r in summary.results.values()
             ]
-            body = {"results": rows, "warnings": summary.warnings, "logFolder": summary.log_dir}
+            body = {
+                "results": rows,
+                "warnings": summary.warnings,
+                "runLog": summary.log_path,
+                "logFolder": None
+                if summary.log_path is None
+                else str(Path(summary.log_path).parent),
+            }
             self._out.write(json.dumps(body, indent=2) + "\n")
             return
         done = summary.count(ItemStatus.SUCCEEDED)
@@ -693,8 +700,8 @@ class Cli:
             self._say(f"Warning: {warning}")
         if summary.reboot_required:
             self._say("Restart Windows to finish some changes.")
-        if summary.log_dir is not None:
-            self._say(f"{labels.CLI_LOGS}: {summary.log_dir}")
+        if summary.log_path is not None:
+            self._say(f"{labels.CLI_RUN_LOG}: {summary.log_path}")
 
     def _show_problem(self, item: PlanItem, result: ItemResult, log: str | None) -> None:
         """Print why one item failed or was skipped, and how to retry it by hand."""

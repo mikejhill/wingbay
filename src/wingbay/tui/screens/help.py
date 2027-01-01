@@ -57,13 +57,13 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
     "SummaryScreen": [
         ("Enter", "Show the highlighted item's full log"),
         ("c", "Copy the highlighted item's WinGet command"),
-        ("o", "Open this run's log folder"),
+        ("o", "Show this run's log in its folder"),
         ("r", "Retry the failed items"),
         ("Escape", "Back to the list"),
     ],
     "LogScreen": [
         ("c", "Copy this item's WinGet command"),
-        ("o", "Open this run's log folder"),
+        ("o", "Show this run's log in its folder"),
         ("Escape / Enter", "Back"),
     ],
     "HistoryScreen": [

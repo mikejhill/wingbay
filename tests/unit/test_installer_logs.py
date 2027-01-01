@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from wingbay.planning import Plan
 from wingbay.runs import FileJournal, InstallerLog, RunOutcome
 from wingbay.shared import ExitCodes
 
@@ -119,11 +120,12 @@ def test_small_negative_exit_codes_read_as_signed() -> None:
     assert ExitCodes.describe(1) == "1"
 
 
-def test_the_journal_copies_an_installer_log_into_the_run_folder(tmp_path: Path) -> None:
+def test_the_journal_copies_an_installer_log_beside_the_run_log(tmp_path: Path) -> None:
     from tests.support.builders import item  # noqa: PLC0415 - test helper
 
     source = write(tmp_path, "elsewhere.log", INNO_IN_USE)
     journal = FileJournal(tmp_path / "logs")
+    journal.begin(Plan((item(3),)))
     journal.started(item(3), "winget upgrade")
 
     kept = journal.keep_installer_log(3, source)
@@ -136,6 +138,7 @@ def test_the_journal_keeps_the_original_path_when_it_cannot_copy(tmp_path: Path)
     from tests.support.builders import item  # noqa: PLC0415 - test helper
 
     journal = FileJournal(tmp_path / "logs")
+    journal.begin(Plan((item(3),)))
     journal.started(item(3), "winget upgrade")
     missing = str(tmp_path / "missing.log")
 

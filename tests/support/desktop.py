@@ -25,3 +25,8 @@ class RecordingDesktop(Desktop):
     def open_folder(self, folder: str) -> bool:
         self.opened.append(folder)
         return True
+
+    @override
+    def reveal(self, path: str) -> bool:
+        self.opened.append(path)
+        return True

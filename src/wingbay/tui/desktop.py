@@ -1,4 +1,4 @@
-"""Desktop helpers for the TUI: the clipboard and opening folders."""
+"""Desktop helpers for the TUI: the clipboard, folders, and files in them."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def desktop_of(app: object) -> Desktop:
 
 
 class Desktop:
-    """Copy text and open folders on the user's desktop.
+    """Copy text, open folders, and show files on the user's desktop.
 
     Copying uses the terminal's clipboard escape (OSC 52) and, on Windows,
     ``clip.exe`` as well, because not every terminal honours OSC 52.
@@ -63,6 +63,25 @@ class Desktop:
         opener = "open" if sys.platform == "darwin" else "xdg-open"
         try:
             subprocess.Popen([opener, str(path)])  # noqa: S603 - fixed opener
+        except OSError:
+            return False
+        return True
+
+    def reveal(self, path: str) -> bool:
+        """Show a file selected in its folder, or open a folder; return False when it cannot."""
+        target = Path(path)
+        if not target.is_file():
+            return self.open_folder(path)
+        if sys.platform == "win32":
+            explorer = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "explorer.exe"
+            # Explorer reads its own quoting, which a list of arguments would change.
+            command: str | list[str] = f'"{explorer}" /select,"{target}"'
+        elif sys.platform == "darwin":
+            command = ["open", "-R", str(target)]
+        else:
+            return self.open_folder(str(target.parent))
+        try:
+            subprocess.Popen(command)  # noqa: S603 - fixed program, a path Wingbay wrote
         except OSError:
             return False
         return True

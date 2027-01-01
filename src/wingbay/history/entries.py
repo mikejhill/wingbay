@@ -34,11 +34,14 @@ class HistoryEntry:
     message: str = ""
     # How long the step ran, when it ran.
     seconds: float | None = None
-    # The log that holds this step and the run's log folder, while they are kept.
+    # The log that holds this step, while it is kept; None when the step has no lines in it.
     log: str | None = None
+    # The run's log folder, in entries from 0.25.0 and older.
     run_folder: str | None = None
     # Which lines of ``log`` are this step's; None when the whole file is (0.22.1 and older).
     seq: int | None = None
+    # The log of the step's whole run (ADR-0039).
+    run_log: str | None = None
 
     @property
     def started(self) -> datetime | None:

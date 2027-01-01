@@ -25,6 +25,7 @@ from wingbay.runs import (
     WingetRunner,
 )
 from wingbay.runs.adapters.relay import ConsoleLines, LogTail, RunWatch
+from wingbay.runs.core.models import Echo
 from wingbay.shared import CommandLine, Duration, OutputDecoder
 
 
@@ -84,10 +85,8 @@ def test_output_decoder_falls_back_when_bytes_are_not_utf8() -> None:
         ("2026-01-01 00:00:00.000 <I> [CLI ] Installer hash verified", None),
         ("2026-01-01 00:00:00.000 <I> [REPO] Reading MSI UpgradeCodes", None),
         ("2026-01-01 00:00:00.000 <I> [CORE] Started applying motw to C:\\installer.exe", None),
-        (
-            "2026-01-01 00:00:00.000 <I> [CLI ] Installer args: /quiet",
-            "WinGet log: Installer args: /quiet",
-        ),
+        ("2026-01-01 00:00:00.000 <I> [CLI ] Installer args: /quiet", None),
+        ("2026-01-01 00:00:00.000 [REPO] Attempting to open pinning database: C:\\p.db", None),
         (
             "2026-01-01 00:00:00.000 [CORE] Installer exit code: 0",
             "WinGet log: Installer exit code: 0",
@@ -164,7 +163,7 @@ def test_heartbeat_names_the_phase_elapsed_time_and_processes() -> None:
 
     beat = watch.heartbeat([("setup.exe", 42)])
 
-    assert beat == "Installer still running after 2m10s, waiting for setup.exe (PID 42)"
+    assert beat == "Installer still running (2m10s): setup.exe"
     assert watch.silent_for() == 0
 
 
@@ -258,7 +257,7 @@ def test_runner_sends_a_heartbeat_while_silent(monkeypatch: pytest.MonkeyPatch, 
 
     fake_runner(diag, heartbeat=0.2).run(item(pkg=package("Contoso.Widget")), events.append)
 
-    assert any(event.output.startswith("Installer still running after") for event in events)
+    assert any(event.output.startswith("Installer still running (") for event in events)
 
 
 def test_runner_without_winget_fails_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -382,12 +381,12 @@ def test_relay_without_a_tail_still_times_phases_and_finishes() -> None:
     assert relay.log_path is None
     assert lines[0] == "Downloading x"
     assert "part" in lines
-    assert any(line.startswith("Still downloading") and "a.exe (PID 9)" in line for line in lines)
+    assert any(line.startswith("Still downloading") and line.endswith(": a.exe") for line in lines)
     assert lines[-1] == "WinGet finished in 6s"
     assert "Downloading" in [event.detail for event in events]
 
 
-def test_heartbeat_gives_the_total_when_it_differs_and_skips_console_hosts() -> None:
+def test_heartbeat_names_each_program_once_and_skips_winget_itself() -> None:
     clock = Clock()
     watch = RunWatch(clock=clock)
     watch.begin()
@@ -395,9 +394,16 @@ def test_heartbeat_gives_the_total_when_it_differs_and_skips_console_hosts() -> 
     watch.saw("Starting package install...")
     clock.now = 86.0
 
-    beat = watch.heartbeat([("conhost.exe", 33632)])
+    own = [("winget.exe", 1), ("conhost.exe", 2)]
+    updaters = [("updater.exe", 4), ("updater.exe", 5)]
 
-    assert beat == "Installer still running after 1m15s (1m26s in total)"
+    assert watch.heartbeat(own) == "Installer still running (1m15s)"
+    assert watch.heartbeat([*own, ("setup.exe", 3), *updaters]) == (
+        "Installer still running (1m15s): setup.exe, updater.exe x2"
+    )
+    assert watch.heartbeat([(f"{n}.exe", n) for n in range(6)]) == (
+        "Installer still running (1m15s): 0.exe, 1.exe, 2.exe, 3.exe, and 2 more"
+    )
 
 
 def test_interrupting_ends_winget_but_says_the_installer_may_finish(
@@ -464,3 +470,16 @@ def test_interrupting_before_the_installer_says_so() -> None:
     relay.feed(b"Downloading x\r\n")
 
     assert relay.interrupted().message == "interrupted; the installer had not started"
+
+
+def test_the_license_notice_goes_to_the_run_log_only() -> None:
+    events: list[Progress] = []
+    relay = ItemRelay(1, events.append)
+
+    relay.feed(
+        b"This application is licensed to you by its owner.\r\n"
+        b"Microsoft is not responsible for, nor does it grant any licenses to, others.\r\n"
+        b"Found Contoso Tool\r\n"
+    )
+
+    assert [event.echo for event in events] == [Echo.LOG, Echo.LOG, Echo.ALL]
