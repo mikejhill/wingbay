@@ -57,6 +57,8 @@ WRITE_TIMEOUT_MS: Final = 10_000
 EXIT_WAIT_MS: Final = 5_000
 NO_TIMEOUT: Final = 0xFFFFFFFF
 LEFT_RUNNING: Final = "interrupted; WinGet runs as administrator and may still finish"
+# broker.ps1's exit code after it ended winget because the pipe closed.
+EXIT_STOPPED: Final = 5
 
 
 class BrokerStarter(Protocol):
@@ -238,6 +240,8 @@ class BrokerPipeSession:
         self._logs = self._settings.logs or WingetLogs.default()
         self._done: set[int] = set()
         self._closed = False
+        # The broker's exit code once closed; None while it runs or did not exit in time.
+        self._exit_code: int | None = None
 
     @classmethod
     def empty(cls) -> BrokerPipeSession:
@@ -253,9 +257,9 @@ class BrokerPipeSession:
     ) -> ItemResult:
         """Ask the broker to run ``seq``, relay its output, and wait for its result.
 
-        The broker sends something at least every two seconds. Once interrupted,
+        The broker sends something at least every half second. Once interrupted,
         the next message ends the wait: this process cannot end an elevated
-        WinGet, so the item may still finish.
+        WinGet, so it closes the pipe and the broker ends it (ADR-0036).
         """
         if self._channel is None or not self.accepts(seq):
             msg = f"Seq {seq} is not in the broker's frozen plan"
@@ -288,7 +292,7 @@ class BrokerPipeSession:
             message = self._receive(started=started)
             started = started or self._about(message, seq)
             if cancel is not None and cancel.is_interrupted and not isinstance(message, Outcome):
-                return replace(relay.interrupted(), message=LEFT_RUNNING)
+                return self._interrupted(relay)
             match message:
                 case OutputChunk(seq=got, data=data) if got == seq:
                     relay.feed(data)
@@ -314,6 +318,13 @@ class BrokerPipeSession:
                     msg = f"Unexpected broker message while running seq {seq}"
                     raise ProtocolError(msg)
 
+    def _interrupted(self, relay: ItemRelay) -> ItemResult:
+        """Close the pipe, so the broker ends its winget, and say whether it did."""
+        self.close()
+        if self._exit_code == EXIT_STOPPED:
+            return relay.interrupted()
+        return replace(relay.interrupted(ended=False), message=LEFT_RUNNING)
+
     def _receive(self, *, started: bool) -> BrokerMessage:
         """The next message; a closed pipe means the broker is lost."""
         if self._channel is None:
@@ -332,14 +343,15 @@ class BrokerPipeSession:
         return isinstance(message, (OutputChunk, ProgressNote, Outcome)) and message.seq == seq
 
     def close(self) -> None:
-        """Close the pipe so the broker exits, then release its handle."""
+        """Close the pipe so the broker ends its winget and exits, then release its handle."""
         if self._closed:
             return
         self._closed = True
         if self._win32 is None or self._channel is None or self._process is None:
             return
         self._win32.close(self._channel.pipe)
-        if self._win32.wait_process(self._process.handle, EXIT_WAIT_MS) is None:
+        self._exit_code = self._win32.wait_process(self._process.handle, EXIT_WAIT_MS)
+        if self._exit_code is None:
             logger.warning("Broker did not exit within %d ms", EXIT_WAIT_MS)
         self._win32.close(self._process.handle)
 

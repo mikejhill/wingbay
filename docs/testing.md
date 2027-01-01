@@ -12,7 +12,7 @@ review:
 `uv run poe check` is the gate for every change: format check, lint, strict type check, import contracts, and the default test suite with a 90% branch-coverage floor. The other layers run with their own tasks.
 
 > [!WARNING]
-> **Only the end-to-end tests change real packages, and only when asked with `WINGBAY_E2E_INSTALL=1`.** Unit, property, contract, and UX tests use `wingbay.demo`. Integration tests only read from WinGet. The Windows pipe tests run the broker in dry-run mode. Any other test that could change the PC is a bug.
+> **Only the end-to-end tests change real packages, and only when asked with `WINGBAY_E2E_INSTALL=1`.** Unit, property, contract, and UX tests use `wingbay.demo`. Integration tests only read from WinGet. The Windows pipe tests run the broker in dry-run mode, or with a program that only waits in place of WinGet. Any other test that could change the PC is a bug.
 
 ## Layers
 
@@ -23,7 +23,7 @@ review:
 | Boundaries | `tests/contract/test_boundaries.py` | `uv run poe test` | The CLI and the TUI use no adapter, which the import contracts cannot see ([ADR-0029](decisions/0029-divide-code-by-feature.md)). |
 | Contract vectors | Shared vector files, read by pytest and by Pester | `uv run poe test`, `uv run poe pester` | `wingbay.broker.core.protocol` and `broker.ps1` accept and reject exactly the same plans and messages. |
 | Pester | PowerShell tests for `bridge.ps1` and `broker.ps1` | `uv run poe pester` | Broker classes (validator, argument builder, environment guard) and bridge request handling, dot-sourced without running `Main`. |
-| Windows pipe security | `tests/windows/test_broker_pipe.py` (markers `windows`, `security`) | `uv run poe test` on Windows | The real launcher and a real named pipe against the broker run without elevation through `tests/harness/broker-harness.ps1`: hash mismatch refused, wrong client pid refused, a server that is not the parent refused, sources outside the allowlist refused, runs outside the frozen plan refused, each seq runs at most once, and a second pipe instance with the same name fails. |
+| Windows pipe security | `tests/windows/test_broker_pipe.py` (markers `windows`, `security`) | `uv run poe test` on Windows | The real launcher and a real named pipe against the broker run without elevation through `tests/harness/broker-harness.ps1`: hash mismatch refused, wrong client pid refused, a server that is not the parent refused, sources outside the allowlist refused, runs outside the frozen plan refused, each seq runs at most once, an interrupt makes the broker end its command (a program that only waits stands in for WinGet), and a second pipe instance with the same name fails. |
 | UX (Pilot) | `tests/ux/test_ux_contract.py` (marker `ux`) | `uv run poe test` | Each promise in the [UX contract](design/ux-contract.md), driven through Textual's Pilot against the fake backend. |
 | Snapshots | `tests/snapshots/` | `uv run poe test`; update with `uv run poe snap` | TUI screens in every theme at 100x24 and 160x48. Review regenerated SVGs in the diff. |
 | Benchmarks | `tests/benchmarks/` (marker `benchmark`) | `uv run poe bench` | Performance budgets such as first frame and filter latency. Excluded from the default run. |

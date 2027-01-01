@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/mikejhill/wingbay/compare/v0.23.0...v0.24.0) (2027-01-01)
+
+
+### Features
+
+* keep one log per run ([#115](https://github.com/mikejhill/wingbay/issues/115)) ([d082958](https://github.com/mikejhill/wingbay/commit/d0829586b8cff67d74f55173f36ba7c53a085761))
+
 ## [0.23.0](https://github.com/mikejhill/wingbay/compare/v0.22.1...v0.23.0) (2027-01-01)
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import io
 import logging
@@ -179,6 +180,13 @@ async def wait_for(
         await pilot.pause(0.02)
     if then_settle:
         await settle(pilot)
+
+
+def wait_until(predicate: Callable[[], bool], timeout: float = 5) -> None:
+    """Poll ``predicate`` from a thread, without an app; give up quietly after ``timeout``."""
+    deadline = time.monotonic() + timeout
+    while not predicate() and time.monotonic() < deadline:
+        time.sleep(0.02)
 
 
 def showing(app: WingbayApp, kind: type[Screen[Any]]) -> bool:
@@ -739,6 +747,45 @@ async def test_ux_06_ctrl_c_twice_quits_even_during_a_run() -> None:
         await pilot.press("ctrl+c", "ctrl+c")
         await wait_for(pilot, lambda: not rig.app.is_running, then_settle=False)
     assert len(runner.ran) <= 1
+
+
+class SlowStopRunner(GatedRunner):
+    """A runner whose WinGet takes a moment to stop and prints more after Ctrl+C."""
+
+    @override
+    def run(
+        self,
+        item: PlanItem,
+        progress: ProgressSink,
+        installer_log: str | None = None,
+        cancel: CancelToken | None = None,
+    ) -> ItemResult:
+        assert cancel is not None
+        self.started.set()
+        assert self.release.wait(timeout=10), "the test never let WinGet stop"
+        assert cancel.is_interrupted
+        progress(Progress(item.seq, ItemStatus.RUNNING, output="WinGet stopped"))
+        return ItemResult(item.seq, ItemStatus.FAILED, message="interrupted")
+
+
+async def test_ux_06_quitting_mid_run_still_records_how_the_step_ended(tmp_path: Path) -> None:
+    world = FakeWorld.generate(40)
+    runner = SlowStopRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner, logs=tmp_path)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await start_gated_run(pilot, runner)
+        await pilot.press("ctrl+c", "ctrl+c")
+        await wait_for(pilot, lambda: not rig.app.is_running, then_settle=False)
+        runner.release.set()
+    await asyncio.to_thread(wait_until, lambda: bool(rig.history.saved))
+
+    (log,) = tmp_path.glob("*/run.log")
+    text = log.read_text(encoding="utf-8")
+    assert "[1] result: failed" in text
+    assert "[1] detail: interrupted" in text
+    assert "stopped early" in text
+    assert rig.history.saved[0].message == "interrupted"
 
 
 async def test_ux_06_ctrl_c_copies_selected_text_first() -> None:

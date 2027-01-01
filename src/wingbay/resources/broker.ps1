@@ -14,7 +14,9 @@ packages from allowlisted sources. It loads no PowerShell modules, reads no
 profile, and uses only .NET Framework and Windows Runtime types.
 
 It exits when every frozen item has run, when the pipe closes, when the
-parent exits, or after 120 seconds without a request.
+parent exits, or when no plan arrives within 120 seconds. If the pipe closes
+while winget runs, the broker ends that winget.exe first, never an installer
+it started.
 
 .PARAMETER Pipe
 Name of the pipe the parent created: wingbay- followed by 32 hex digits.
@@ -56,6 +58,14 @@ class BrokerRefusal : System.Exception {
 
 <#
 .SYNOPSIS
+Raised after the broker ended winget because the parent closed the pipe.
+#>
+class BrokerStopped : System.Exception {
+    BrokerStopped([string]$message) : base($message) {}
+}
+
+<#
+.SYNOPSIS
 The broker's fixed rules. Mirrors wingbay.elevation.protocol.
 #>
 class BrokerRules {
@@ -64,6 +74,8 @@ class BrokerRules {
     static [int]$ExitOk = 0
     static [int]$ExitRefused = 3
     static [int]$ExitFailed = 4
+    # The parent closed the pipe while winget ran, and the broker ended that winget.
+    static [int]$ExitStopped = 5
     static [string]$IdPattern = '\A[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}\z'
     static [string]$VersionPattern = '\A[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}\z'
     static [string]$SourcePattern = '\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z'
@@ -82,8 +94,11 @@ class BrokerRules {
     static [int]$MaxLineChars = 65536
     # winget's console bytes are relayed in chunks of at most this many bytes, as base64.
     static [int]$ChunkBytes = 4096
-    # While winget is silent, a progress note goes to the parent this often.
-    static [int]$TickMilliseconds = 2000
+    # While winget is silent, a progress note goes to the parent this often. It is also
+    # how soon the broker notices a closed pipe, so it bounds how long Ctrl+C takes.
+    static [int]$TickMilliseconds = 500
+    # How long the broker waits for a winget it ended to be gone.
+    static [int]$StopMilliseconds = 2000
     # How long the broker waits for its plan. Once the plan is accepted it waits for the
     # next run request without a limit: user-route items between two admin items can
     # take many minutes. It still exits as soon as the parent exits or closes the pipe.
@@ -661,6 +676,8 @@ class BrokerSession {
             [System.Console]::Error.WriteLine("Refused: $($_.Exception.Message)")
             $this._TrySend([ordered]@{ type = 'error'; reason = $_.Exception.Message })
             return [BrokerRules]::ExitRefused
+        } catch [BrokerStopped] {
+            return [BrokerRules]::ExitStopped
         } finally {
             if ($null -ne $this._Pipe) { $this._Pipe.Dispose() }
         }
@@ -719,9 +736,13 @@ class BrokerSession {
         $this._Send([ordered]@{ type = 'progress'; seq = $seq; status = 'running' })
         $exitCode = 0
         if (-not $this._DryRun) {
-            $exitCode = $this._Stream($seq, $tokens)
-            $this._Audit = if ($null -eq $this._Audit) { [AuditLog]::new() } else { $this._Audit }
-            $this._Audit.Append($this._Json, $this._PlanHash, $tokens, "exit $exitCode")
+            try {
+                $exitCode = $this._Stream($seq, $tokens)
+            } catch [BrokerStopped] {
+                $this._Record($tokens, 'stopped')
+                throw
+            }
+            $this._Record($tokens, "exit $exitCode")
         }
         $this._Send([ordered]@{
                 type           = 'result'
@@ -732,6 +753,11 @@ class BrokerSession {
             })
     }
 
+    hidden [void] _Record([string[]]$tokens, [string]$result) {
+        $this._Audit = if ($null -eq $this._Audit) { [AuditLog]::new() } else { $this._Audit }
+        $this._Audit.Append($this._Json, $this._PlanHash, $tokens, $result)
+    }
+
     <#
     .SYNOPSIS
     Run winget for one seq, relaying its console bytes as they arrive; return its exit code.
@@ -739,10 +765,45 @@ class BrokerSession {
     .DESCRIPTION
     The bytes are sent as base64 data for the parent to show. While winget is
     silent, a progress note goes out every TickMilliseconds so the parent can
-    follow WinGet's log and report what is still running.
+    follow WinGet's log and report what is still running. A send that fails
+    means the parent closed the pipe: the user interrupted the run, or the
+    parent is gone. The broker then ends this winget, so nothing more starts.
     #>
     hidden [int] _Stream([int]$seq, [string[]]$tokens) {
         $process = $this._Winget.Start($tokens)
+        try {
+            return $this._Relay($seq, $process)
+        } catch [System.IO.IOException] {
+            if ([BrokerSession]::_End($process)) {
+                throw [BrokerStopped]::new('the parent closed the pipe')
+            }
+            throw
+        }
+    }
+
+    <#
+    .SYNOPSIS
+    End a winget the broker started; true when it was still running and is gone now.
+
+    .DESCRIPTION
+    Only winget.exe ends. An installer it already started keeps running, since
+    ending one part-way could break the program.
+    #>
+    hidden static [bool] _End([System.Diagnostics.Process]$process) {
+        if ($process.HasExited) { return $false }
+        try {
+            $process.Kill()
+        } catch [System.InvalidOperationException] {
+            # It exited by itself in the meantime.
+            return $false
+        } catch [System.ComponentModel.Win32Exception] {
+            # It is already ending; the wait below says whether it is gone.
+            $null = $_
+        }
+        return $process.WaitForExit([BrokerRules]::StopMilliseconds)
+    }
+
+    hidden [int] _Relay([int]$seq, [System.Diagnostics.Process]$process) {
         $errors = $process.StandardError.ReadToEndAsync()
         $stream = $process.StandardOutput.BaseStream
         $buffer = [byte[]]::new([BrokerRules]::ChunkBytes)
