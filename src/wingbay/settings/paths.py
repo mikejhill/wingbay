@@ -65,7 +65,7 @@ class AppPaths:
 
     @property
     def logs_dir(self) -> Path:
-        """Run and item logs."""
+        """Run logs and the app's own log."""
         return self.state_dir / LOGS_FOLDER
 
     def migrate_legacy(self) -> str | None:

@@ -108,11 +108,20 @@ class HistoryScreen(Screen[None]):
         entry = self._current()
         if entry is None:
             return
-        lines = LogScreen.read(entry.log) if entry.log is not None else None
+        lines = self._log_lines(entry)
         if lines is None:
             say(self.app, LOG_GONE, warning=True)
             return
         self.app.push_screen(HistoryLogScreen(entry, lines))
+
+    @staticmethod
+    def _log_lines(entry: HistoryEntry) -> list[str] | None:
+        """The entry's log lines; entries without a step number have a log of their own."""
+        if entry.log is None:
+            return None
+        if entry.seq is None:
+            return LogScreen.read(entry.log)
+        return LogScreen.item_lines(entry.log, entry.seq)
 
     def action_open_folder(self) -> None:
         """Open the highlighted entry's run folder."""
@@ -136,7 +145,7 @@ class HistoryScreen(Screen[None]):
 
 
 class HistoryLogScreen(Screen[None]):
-    """One history entry's item log."""
+    """One history entry's log."""
 
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape,enter", "back", "Back")]
 
