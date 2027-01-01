@@ -12,7 +12,7 @@ extensions:
   supersedes: []
 ---
 
-# ADR-0039: Keep Run Logs in One Folder
+# ADR-0041: Keep Run Logs in One Folder
 
 ## Context and Problem Statement
 

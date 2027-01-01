@@ -40,7 +40,7 @@ class HistoryEntry:
     run_folder: str | None = None
     # Which lines of ``log`` are this step's; None when the whole file is (0.22.1 and older).
     seq: int | None = None
-    # The log of the step's whole run (ADR-0039).
+    # The log of the step's whole run (ADR-0041).
     run_log: str | None = None
 
     @property
