@@ -94,11 +94,12 @@ class Harness:
         self.out = io.StringIO()
         self.err = io.StringIO()
         self.admin_calls: list[str] = []
+        self.broker_state = BrokerState.READY
         self.stdin = stdin or Terminal()
 
     def run(self, *argv: str) -> ExitCode:
         admin = BrokerAdmin(
-            lambda: BrokerState.READY,
+            lambda: self.broker_state,
             lambda: self.admin_calls.append("install"),
             lambda: self.admin_calls.append("uninstall"),
         )
@@ -432,6 +433,23 @@ def test_broker_commands(action: str, calls: list[str]) -> None:
     assert cli.run("broker", action) is ExitCode.OK
     assert cli.admin_calls == calls
     assert "Broker: Ready" in cli.out.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("state", "stated"),
+    [
+        (BrokerState.NOT_INSTALLED, True),
+        (BrokerState.HASH_MISMATCH, False),
+        (BrokerState.READY, False),
+    ],
+)
+def test_only_a_first_broker_install_states_the_risk(state: BrokerState, stated: bool) -> None:
+    cli = Harness()
+    cli.broker_state = state
+
+    assert cli.run("broker", "install") is ExitCode.OK
+    assert cli.admin_calls == ["install"]
+    assert ("can change anything" in cli.out.getvalue()) is stated
 
 
 def test_broker_unavailable() -> None:
