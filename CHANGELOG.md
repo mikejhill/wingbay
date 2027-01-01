@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.1](https://github.com/mikejhill/wingbay/compare/v0.24.0...v0.24.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* end the administrator command on Ctrl+C ([#114](https://github.com/mikejhill/wingbay/issues/114)) ([1d0555c](https://github.com/mikejhill/wingbay/commit/1d0555c97e6d457f50613b1de6651476d0c11858))
+
 ## [0.24.0](https://github.com/mikejhill/wingbay/compare/v0.23.0...v0.24.0) (2027-01-01)
 
 
