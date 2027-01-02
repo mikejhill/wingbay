@@ -2312,7 +2312,8 @@ async def test_ux_27_details_describe_the_highlighted_package() -> None:
         await highlight(pilot, rig.app, local)
         await highlight(pilot, rig.app, first)
         await wait_for(pilot, lambda: "synthetic demo" in static_text(rig.app, "#info"))
-        assert "Publisher" not in static_text(rig.app, "#info"), "one line: what it is"
+        publisher = first.split(".", 1)[0]
+        assert f" · {publisher} — " in static_text(rig.app, "#info"), "the publisher is visible"
         await pilot.press("d")
         await pilot.pause()
         assert isinstance(rig.app.screen, DetailsDialog)
@@ -3511,3 +3512,68 @@ async def test_ux_51_an_unpin_needs_no_confirmation_and_takes_its_upgrade_along(
         await pilot.press("p")
         await settle(pilot)
         assert queue.steps(package.id) == (), "no upgrade is left to override the pin unasked"
+
+
+# UX-52
+
+UNVERIFIED = "WinGet does not verify the publisher name."
+
+
+def from_winget(rig: Rig) -> str:
+    """An installed package whose manifest names a download site."""
+    return next(i for i, e in rig.world.installed.items() if e.package.source == "winget")
+
+
+async def test_ux_52_details_name_the_download_site() -> None:
+    rig = Rig()
+    manifests = FakeManifests.of(rig.world)
+    rig.service.dependency_reader = manifests
+    package_id = from_winget(rig)
+    site = f"downloads.{package_id.split('.', 1)[0].lower()}.example"
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, package_id)
+        await settle(pilot)
+        assert manifests.reads == [], "browsing reads no manifest"
+
+        await pilot.press("d")
+        await wait_for(
+            pilot, lambda: f"Download:  {site}\n" in static_text(rig.app, "#details-body")
+        )
+        assert UNVERIFIED in static_text(rig.app, "#details-body")
+
+        await pilot.press("escape", "d")
+        await settle(pilot)
+        assert manifests.reads == [package_id], "a known site is not read again"
+
+
+async def test_ux_52_an_unreadable_download_site_says_so() -> None:
+    rig = Rig()
+    rig.service.dependency_reader = FakeManifests()
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, from_winget(rig))
+        await pilot.press("d")
+        await wait_for(
+            pilot,
+            lambda: "The download site could not be read." in static_text(rig.app, "#details-body"),
+        )
+
+
+async def test_ux_52_store_packages_need_no_note() -> None:
+    rig = Rig()
+    manifests = FakeManifests.of(rig.world)
+    rig.service.dependency_reader = manifests
+    store = next(i for i, e in rig.world.installed.items() if e.package.is_msstore)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, store)
+        await pilot.press("d")
+        await wait_for(pilot, lambda: "Publisher:" in static_text(rig.app, "#details-body"))
+        text = static_text(rig.app, "#details-body")
+        assert "Download:  Microsoft Store" in text
+        assert UNVERIFIED not in text
+        assert manifests.reads == []
