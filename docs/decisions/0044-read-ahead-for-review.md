@@ -38,6 +38,8 @@ Chosen option: "Read ahead, keep the reads, and build the plan at Enter", becaus
 - After a pause of 0.2 seconds with something selected or queued, a worker calls `PackageService.prepare()`. It covers the queue, plus the likely action of up to 25 selected rows: an update or an install. An uninstall is never guessed, and neither is a package from a source other than `winget`, because reading it accepts that source's agreements. One such worker runs at a time.
 - Enter uses what is already read, waits for what is on its way, and reads only the rest.
 - Manifests, installed versions, and WinGet's settings are kept for 60 seconds, because other programs can change them. Elevation facts are kept until the next package list, because the bridge answers from that list anyway. This lets Review reuse what the Admin column read.
+- A failed read is never kept.
+- Every read-only `winget.exe` command runs again, up to four times in all, when it ends with WinGet's internal error (`0x8A150001`). Measured on a PC, about one read in fifteen ended that way while another `winget.exe` ran, and none did alone.
 - A refresh and a run forget everything.
 - Running programs, the broker, a pending restart, the history, and accepted warnings are read at Enter every time. They are local and fast.
 - WinGet's settings are read beside the other reads, so an Enter without a head start is faster too.

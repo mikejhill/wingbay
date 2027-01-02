@@ -103,7 +103,7 @@ class RecentReads:
 
 
 class RecentManifests:
-    """DependencyReader that shares and remembers manifests, unreadable ones included."""
+    """DependencyReader that shares and remembers manifests; an unreadable one is not kept."""
 
     def __init__(self, reader: DependencyReader, reads: RecentReads) -> None:
         self._reader = reader
@@ -115,7 +115,11 @@ class RecentManifests:
         """What the catalog says about one version, or None when it cannot be read."""
         key = ("manifest", package_id.casefold(), version, source)
         try:
-            return self._reads.get(key, lambda: self._reader.read(package_id, version, source))
+            return self._reads.get(
+                key,
+                lambda: self._reader.read(package_id, version, source),
+                keep=lambda entry: entry is not None,
+            )
         except ReadsStoppedError:
             return None
 

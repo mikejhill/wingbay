@@ -14,6 +14,7 @@ import subprocess
 import threading
 from typing import Final
 
+from wingbay.packages.adapters.winget_read import WingetRead
 from wingbay.packages.core.models import CatalogEntry, Dependency
 from wingbay.shared import DisplayText, OutputDecoder
 
@@ -103,14 +104,7 @@ class WingetShow:
             command += ["--source", source]
         command += ["--disable-interactivity", "--accept-source-agreements"]
         try:
-            done = subprocess.run(  # noqa: S603 - fixed arguments, no shell
-                command,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                timeout=SHOW_TIMEOUT,
-                check=False,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
+            done = WingetRead.run(command, SHOW_TIMEOUT)
         except (OSError, subprocess.TimeoutExpired) as err:
             logger.warning("winget show %s failed: %s", package_id, err)
             return None

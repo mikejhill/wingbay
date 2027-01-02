@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
 import threading
+import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import override
@@ -12,9 +14,17 @@ import pytest
 from tests.support.builders import package
 from wingbay.demo import FakeCatalog, FakeInstalled, FakeRunner, FakeSettingsProbe, FakeWorld
 from wingbay.demo.world import FakeManifests
-from wingbay.packages import Action, CatalogEntry, CatalogError, InstallerFacts, Package
+from wingbay.packages import (
+    Action,
+    CatalogEntry,
+    CatalogError,
+    InstallerFacts,
+    Package,
+    WingetRead,
+)
+from wingbay.packages.adapters.winget_read import ATTEMPTS, INTERNAL_ERROR
 from wingbay.planning import Request
-from wingbay.risks import RiskySetting
+from wingbay.risks import RiskySetting, SettingsUnreadableError
 from wingbay.runs import CancelToken, PackageService
 from wingbay.runs.core.errors import ReadsStoppedError
 from wingbay.runs.core.reads import READ_SECONDS, KnownFacts, RecentReads
@@ -171,18 +181,20 @@ class Rig:
     def __init__(self) -> None:
         self.world = FakeWorld.generate(40)
         self.catalog = CountingCatalog(self.world)
-        self.manifests = CountingManifests()
         self.probe = CountingProbe()
         self.service = PackageService(
             self.catalog,
             FakeRunner(self.world),
             settings_probe=self.probe,
-            dependency_reader=self.manifests,
             installed_state=FakeInstalled(self.world),
         )
         self.upgrades = [
             Request(p, Action.UPGRADE) for p in self.service.installed() if p.is_upgradable
         ]
+        self.manifests = CountingManifests(
+            [CatalogEntry(r.package.id, r.package.name, "2.0", "winget") for r in self.upgrades]
+        )
+        self.service.dependency_reader = self.manifests
 
     @property
     def counts(self) -> tuple[int, int, int]:
@@ -235,6 +247,70 @@ def test_a_refresh_or_a_run_makes_the_next_plan_read_again(change: str) -> None:
     rig.service.propose([request])
 
     assert rig.counts == (2, 2, 2)
+
+
+def test_an_unreadable_manifest_is_read_again() -> None:
+    rig = Rig()
+    rig.service.dependency_reader = unreadable = CountingManifests()
+    requests = rig.upgrades[:1]
+    rig.service.prepare(requests)
+
+    rig.service.propose(requests)
+
+    assert unreadable.asked == [requests[0].package.id] * 2
+
+
+def test_unreadable_settings_are_read_again() -> None:
+    rig = Rig()
+    policy = RiskySetting("EnableHashOverride", "--flag", "skip a check", "Change it.")
+    setting = RiskySetting("LocalManifestFiles", "--flag", "skip a check", "Change it.")
+    answers: list[Callable[[], tuple[RiskySetting, ...]]] = [lambda: (policy, setting)]
+
+    def fail() -> tuple[RiskySetting, ...]:
+        raise SettingsUnreadableError((policy,))
+
+    answers.append(fail)
+
+    class Flaky(FakeSettingsProbe):
+        @override
+        def risky(self) -> tuple[RiskySetting, ...]:
+            return answers.pop()()
+
+    rig.service.settings_probe = Flaky()
+
+    assert rig.service.propose(rig.upgrades[:1]).risks == (policy,), "what the policies say"
+    assert rig.service.propose(rig.upgrades[:1]).risks == (policy, setting)
+
+
+# WingetRead
+
+
+@pytest.mark.parametrize(
+    ("codes", "runs"),
+    [
+        ([0], 1),
+        ([INTERNAL_ERROR, INTERNAL_ERROR - (1 << 32), 0], 3),
+        ([INTERNAL_ERROR] * (ATTEMPTS + 1), ATTEMPTS),
+        ([0x8A150014, 0], 1),
+    ],
+)
+def test_a_read_runs_again_only_after_an_internal_error(
+    monkeypatch: pytest.MonkeyPatch, codes: list[int], runs: int
+) -> None:
+    left = iter(codes)
+    commands: list[list[str]] = []
+
+    def run(command: list[str], **_options: object) -> subprocess.CompletedProcess[bytes]:
+        commands.append(command)
+        return subprocess.CompletedProcess(command, next(left))
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+
+    done = WingetRead.run(["winget.exe", "show"], 1)
+
+    assert commands == [["winget.exe", "show"]] * runs
+    assert done.returncode == codes[runs - 1]
 
 
 def test_preparing_what_cannot_run_raises_nothing() -> None:

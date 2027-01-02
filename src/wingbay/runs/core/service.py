@@ -37,7 +37,12 @@ from wingbay.planning import (
     RouteReason,
     Step,
 )
-from wingbay.risks import Acknowledgements, RiskySetting, SettingsProbe
+from wingbay.risks import (
+    Acknowledgements,
+    RiskySetting,
+    SettingsProbe,
+    SettingsUnreadableError,
+)
 from wingbay.runs.core.confirmation import Confirmation
 from wingbay.runs.core.denials import UpgradeDenials
 from wingbay.runs.core.executor import (
@@ -541,7 +546,19 @@ class PackageService:
 
     def risky_settings(self) -> tuple[RiskySetting, ...]:
         """Every risky WinGet setting that is on now, accepted or not."""
+        return self._settings(self._probed)
+
+    def _probed(self) -> tuple[RiskySetting, ...]:
+        """What the probe says now."""
         return self.settings_probe.risky() if self.settings_probe is not None else ()
+
+    @staticmethod
+    def _settings(read: Callable[[], tuple[RiskySetting, ...]]) -> tuple[RiskySetting, ...]:
+        """What ``read`` says, or what it learned before WinGet's settings failed to read."""
+        try:
+            return read()
+        except SettingsUnreadableError as err:
+            return err.found
 
     def acknowledged(self) -> frozenset[str]:
         """Names of the risky settings the user accepted."""
@@ -552,7 +569,7 @@ class PackageService:
     def _risks(self) -> tuple[RiskySetting, ...]:
         """Risky settings that are on and not accepted yet."""
         accepted = self.acknowledged()
-        found = self._reads.get("risky settings", self.risky_settings)
+        found = self._settings(lambda: self._reads.get("risky settings", self._probed))
         return tuple(risk for risk in found if risk.name not in accepted)
 
     def _broker_problem(self, state: BrokerState) -> BrokerProblem | None:
