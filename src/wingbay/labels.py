@@ -30,6 +30,8 @@ DETAIL_INSTALLED: Final = "Installed"
 DETAIL_AVAILABLE: Final = "Available"
 DETAIL_SOURCE: Final = "Source"
 DETAIL_PUBLISHER: Final = "Publisher"
+DETAIL_DOWNLOAD: Final = "Download"
+MICROSOFT_STORE: Final = "Microsoft Store"
 DETAIL_HOMEPAGE: Final = "Homepage"
 DETAIL_LICENSE: Final = "License"
 

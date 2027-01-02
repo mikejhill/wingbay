@@ -16,6 +16,7 @@ from textual.worker import WorkerCancelled
 from wingbay.demo import (
     FakeBrokerGateway,
     FakeCatalog,
+    FakeManifests,
     FakePins,
     FakeRunner,
     FakeSettingsProbe,
@@ -47,6 +48,7 @@ def make_app(
         pin_store=FakePins(world),
         settings_probe=FakeSettingsProbe(*risks),
         history_store=history,
+        dependency_reader=FakeManifests.of(world),
     )
     return WingbayApp(service, theme_name=theme, demo=True)
 

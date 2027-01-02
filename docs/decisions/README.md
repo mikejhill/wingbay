@@ -59,3 +59,4 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0039](0039-select-with-x-and-leave-pages-with-q.md) | Select with x, dequeue with z, and leave pages with q | accepted |
 | [0040](0040-confirm-actions-on-pinned-packages-when-queued.md) | Confirm actions on pinned packages when queued | accepted |
 | [0041](0041-keep-run-logs-in-one-folder.md) | Keep run logs in one folder | accepted |
+| [0042](0042-show-the-download-site-beside-the-publisher.md) | Show the download site beside the publisher | accepted |
