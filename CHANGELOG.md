@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.30.0](https://github.com/mikejhill/wingbay/compare/v0.29.0...v0.30.0) (2027-01-02)
+
+
+### Features
+
+* name the package on every run log line and reach the log file mid-run ([#133](https://github.com/mikejhill/wingbay/issues/133)) ([7fbfa77](https://github.com/mikejhill/wingbay/commit/7fbfa7734454ac26e9fba57d161e1b7949a7fa56))
+* read ahead for Review so Enter opens it sooner ([#129](https://github.com/mikejhill/wingbay/issues/129)) ([d268100](https://github.com/mikejhill/wingbay/commit/d268100411316b4b88b6893ec41aa3c45cadedfa))
+* show release notes in the details window ([#132](https://github.com/mikejhill/wingbay/issues/132)) ([92a32c7](https://github.com/mikejhill/wingbay/commit/92a32c732c3559ea00aedc5b95f05c35214a707a))
+
 ## [0.29.0](https://github.com/mikejhill/wingbay/compare/v0.28.0...v0.29.0) (2027-01-02)
 
 
