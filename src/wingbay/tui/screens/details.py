@@ -17,6 +17,7 @@ from textual.worker import get_current_worker
 from wingbay import labels
 from wingbay.packages import CatalogError, ReleaseHistory
 from wingbay.shared import DisplayText
+from wingbay.tui.widgets import LoadingBar
 
 logger = logging.getLogger(__name__)
 
@@ -77,12 +78,17 @@ class DetailsDialog(ModalScreen[None]):
         name: str,
         body: Content,
         read_notes: Callable[[], Iterator[ReleaseHistory]] | None = None,
+        *,
+        loading: bool,
     ) -> None:
         super().__init__()
         self.package_id = package_id
         self._title = DisplayText.cell(name, limit=80)
         self._body = body
         self._read_notes = read_notes
+        # What is still being read: the facts, and the release notes.
+        self._reading_facts = loading
+        self._reading_notes = read_notes is not None
 
     @override
     def compose(self) -> ComposeResult:
@@ -93,17 +99,29 @@ class DetailsDialog(ModalScreen[None]):
             if self._read_notes is not None:
                 yield Static(labels.RELEASE_NOTES, id="details-notes-title")
                 yield Static(Content.styled(LOADING_NOTES, "$text-muted"), id="details-notes")
+            yield LoadingBar(id="details-loading")
             yield Static("Up and Down scroll; Escape or q closes this.", id="details-hint")
 
     def on_mount(self) -> None:
         """Read the release notes in the background; closing the dialog stops that."""
+        self._render_loading()
         read = self._read_notes
         if read is not None:
             self.run_worker(lambda: self._load_notes(read), thread=True, group="notes")
 
-    def show(self, body: Content) -> None:
-        """Replace the facts, once a background read has finished."""
+    def show(self, body: Content, *, loading: bool) -> None:
+        """Replace the facts after a background read; ``loading`` while another still runs."""
         self.query_one("#details-body", Static).update(body)
+        self._reading_facts = loading
+        self._render_loading()
+
+    def _render_loading(self) -> None:
+        """Show the bar while anything is still being read."""
+        for bar in self.query(LoadingBar):
+            if self._reading_facts or self._reading_notes:
+                bar.start()
+            else:
+                bar.stop()
 
     def action_scroll(self, lines: int) -> None:
         """Scroll by ``lines``."""
@@ -128,9 +146,15 @@ class DetailsDialog(ModalScreen[None]):
             logger.info("No release notes for %s: %s", self.package_id, err)
             note = NOTES_FAILED
         if not worker.is_cancelled:
-            self.app.call_from_thread(self._show_notes, NotesText.of(history, note=note))
+            self.app.call_from_thread(self._notes_read, NotesText.of(history, note=note))
 
     def _show_notes(self, text: Content) -> None:
         """Replace the release notes unless the dialog is closing."""
         for notes in self.query("#details-notes").results(Static):
             notes.update(text)
+
+    def _notes_read(self, text: Content) -> None:
+        """Show the finished release notes, or why they could not be read."""
+        self._show_notes(text)
+        self._reading_notes = False
+        self._render_loading()

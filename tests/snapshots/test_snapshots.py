@@ -7,7 +7,9 @@ the SVG diff.
 from __future__ import annotations
 
 import contextlib
+import threading
 from collections.abc import Callable, Iterable
+from typing import override
 
 import pytest
 from textual.pilot import Pilot
@@ -24,9 +26,11 @@ from wingbay.demo import (
     MemoryHistory,
 )
 from wingbay.history import HistoryEntry
+from wingbay.packages import Package
 from wingbay.risks import RiskySetting
 from wingbay.runs import BrokerState, PackageService
 from wingbay.tui.app import WingbayApp
+from wingbay.tui.widgets import LoadingBar
 
 SnapCompare = Callable[..., bool]
 SIZES = {"small": (100, 24), "large": (160, 48)}
@@ -93,6 +97,38 @@ def snap(snap_compare: SnapCompare, theme: str, size: str, keys: Iterable[str] =
 @pytest.mark.parametrize("size", SIZES)
 def test_grid(snap_compare: SnapCompare, theme: str, size: str) -> None:
     assert snap(snap_compare, theme, size, ["x", "down", "x"])
+
+
+class LateCatalog(FakeCatalog):
+    """A catalog whose installed list arrives only once the gate opens."""
+
+    def __init__(self, world: FakeWorld, gate: threading.Event) -> None:
+        super().__init__(world)
+        self.gate = gate
+
+    @override
+    def installed(self) -> list[Package]:
+        self.gate.wait(10)
+        return super().installed()
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_grid_loading(snap_compare: SnapCompare, theme: str) -> None:
+    world, gate = FakeWorld.generate(40), threading.Event()
+    service = PackageService(LateCatalog(world, gate), FakeRunner(world))
+    app = WingbayApp(service, theme_name=theme, demo=True)
+    # A still bar, as with Textual's animations turned off.
+    app.animation_level = "none"
+
+    async def run(pilot: Pilot[int]) -> None:
+        while not pilot.app.screen.query_one("#loading LoadingBar", LoadingBar).moving:
+            await pilot.pause(0.05)
+        await pilot.pause()
+
+    try:
+        assert snap_compare(app, terminal_size=SIZES["small"], run_before=run)
+    finally:
+        gate.set()
 
 
 @pytest.mark.parametrize("theme", THEMES)

@@ -12,7 +12,7 @@ from rich.cells import cell_len
 from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Horizontal, Vertical
+from textual.containers import Container, Horizontal, Vertical
 from textual.content import Content
 from textual.screen import Screen
 from textual.timer import Timer
@@ -44,7 +44,7 @@ from wingbay.tui.screens.pinned import ConfirmPinned, PinnedAnswer
 from wingbay.tui.screens.review import ReviewScreen
 from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.summary import SummaryScreen
-from wingbay.tui.widgets import FilterInput, PackageTable, TitleBar, say
+from wingbay.tui.widgets import FilterInput, LoadingBar, LoadingPanel, PackageTable, TitleBar, say
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +94,8 @@ PLACEHOLDERS: Final = {
 }
 SEARCHING: Final = "Searching the sources…"
 SEARCHING_FOR: Final = "Searching the sources for “{query}”…"
+READING_INSTALLERS: Final = "Reading installer details…"
+LOADING_PACKAGES: Final = "Loading packages…"
 # What each filter says when its text matches nothing.
 NO_MATCH: Final = {
     TypeFilter.INSTALLED: "No installed package matches “{query}”.",
@@ -160,9 +162,11 @@ class MainScreen(Screen[None]):
         self.state = GridState()
         self.state.type = start
         self.search_delay = SEARCH_DELAY
-        # What is going on, shown in place of the package line while it lasts.
-        self._activity = ""
+        # A hint shown in place of the package line until the cursor moves.
+        self._hint = ""
         self._loading = False
+        # True while Review is being prepared.
+        self._planning = False
         # Row keys shown in the grid, in order, with the mark each shows.
         self._shown: dict[str, str] = {}
         # The Queue cell each shown row shows.
@@ -195,10 +199,14 @@ class MainScreen(Screen[None]):
         with Vertical(id="grid-pane"):
             yield FilterInput(placeholder=self._placeholder(), id="filter")
             yield Static(self._empty_text(), id="empty", classes="empty")
-            yield PackageTable(
-                id="grid", zebra_stripes=True, flex=FLEX, minimums=MINIMUMS, floor=FLEX_FLOOR
-            )
-        yield Static("", id="info")
+            with Container(id="grid-area"):
+                yield PackageTable(
+                    id="grid", zebra_stripes=True, flex=FLEX, minimums=MINIMUMS, floor=FLEX_FLOOR
+                )
+                yield LoadingPanel(self._loading_text(), id="loading")
+        with Horizontal(id="info-line"):
+            yield Static("", id="info")
+            yield LoadingBar(id="info-loading")
         with Horizontal(id="bar"):
             yield Static("", id="types")
             yield Static("", id="status")
@@ -222,7 +230,7 @@ class MainScreen(Screen[None]):
         self.state.start_loading()
         self.state.downloads.clear()
         self._render_empty()
-        self._show_status("Loading packages…")
+        self._show_status()
         self.run_worker(self._load, thread=True, exclusive=True, group="load")
 
     def action_toggle_row(self) -> None:
@@ -383,7 +391,13 @@ class MainScreen(Screen[None]):
             return
         read = None if package.source is None else partial(self._release_history, package)
         self.app.push_screen(
-            DetailsDialog(package.id, package.name, self.facts_text(package), read)
+            DetailsDialog(
+                package.id,
+                package.name,
+                self.facts_text(package),
+                read,
+                loading=self._reading_facts(package),
+            )
         )
         if package.id not in self.state.details and package.source is not None:
             self._fetch_details(package)
@@ -548,12 +562,16 @@ class MainScreen(Screen[None]):
         pins: list[PinRequest],
         skipped: str,
     ) -> None:
+        worker = get_current_worker()
         try:
             proposal = self.wingbay.service.propose(requests, unpins=unpins, pins=pins)
         except AppError as err:
-            self._hand(self._error, str(err))
+            if not worker.is_cancelled:
+                self._hand(self._plan_failed, str(err))
             return
-        self._hand(self._open_review, proposal, skipped)
+        # A newer request replaced this one: it opens Review, once.
+        if not worker.is_cancelled:
+            self._hand(self._open_review, proposal, skipped)
 
     # UI-thread callbacks
 
@@ -711,7 +729,8 @@ class MainScreen(Screen[None]):
         pins: list[PinRequest] | None = None,
         skipped: str = "",
     ) -> None:
-        self._show_status("Reading installer details…")
+        self._planning = True
+        self._show_status()
         self.run_worker(
             lambda: self._plan(requests, unpins or [], pins or [], skipped),
             thread=True,
@@ -719,7 +738,13 @@ class MainScreen(Screen[None]):
             group="plan",
         )
 
+    def _plan_failed(self, message: str) -> None:
+        self._planning = False
+        self._show_status()
+        self._error(message)
+
     def _open_review(self, proposal: Proposal, skipped: str = "") -> None:
+        self._planning = False
         self._show_status()
         self.app.push_screen(ReviewScreen(proposal, skipped=skipped), self._reviewed)
 
@@ -893,7 +918,7 @@ class MainScreen(Screen[None]):
         return Content("").join(parts)
 
     def _empty_text(self) -> str:
-        """What the grid says with no rows: loading, an error, a search prompt, or empty."""
+        """What the grid says with no rows once nothing is loading: why it is empty."""
         state = self.state
         if state.type is TypeFilter.PINNED and state.pin_error is not None:
             return f"Pins are unavailable: {DisplayText.clean(state.pin_error, limit=300)}"
@@ -902,18 +927,16 @@ class MainScreen(Screen[None]):
         query = DisplayText.clean(state.query.strip(), limit=40)
         if state.type.searches:
             return self._search_text(query)
-        if state.load in {Load.IDLE, Load.LOADING}:
-            return LOADING[state.type]
         if query:
             return f"{NO_MATCH[state.type].format(query=query)} {CLEAR_HINT}"
         return EMPTY[state.type]
 
     def _search_text(self, query: str) -> str:
-        """The Available and All empty text: a prompt, progress, an error, or no match.
+        """The Available and All empty text: a prompt, an error, or no match.
 
-        Each case reads differently: no text yet, still searching, a failed
-        search with its reason, nothing found (naming the text), or, on
-        Available, matches that are all installed.
+        Each case reads differently: no text yet, a failed search with its
+        reason, nothing found (naming the text), or, on Available, matches that
+        are all installed.
         """
         state = self.state
         search = state.search_of()
@@ -922,23 +945,31 @@ class MainScreen(Screen[None]):
             return f"{prompt} {ONLY_QUEUED}" if self._shown else prompt
         if search.search is Load.FAILED:
             return search.search_error
-        if search.search is not Load.LOADED:
-            return SEARCHING_FOR.format(query=query)
         if state.type is TypeFilter.AVAILABLE and search.matched:
             text = ALL_INSTALLED.format(query=query)
         else:
             text = NOTHING_FOUND[state.type].format(query=query)
-        if self._searching:
-            return f"{text} {SEARCHING}"
         if search.remote_error:
             return f"{text} {REMOTE_FAILED.format(reason=search.remote_error)}"
         return text
 
+    def _loading_text(self) -> str | None:
+        """What the current type's rows are waiting for, or None when nothing more is coming."""
+        state = self.state
+        if not state.type.searches:
+            return LOADING[state.type] if state.load in {Load.IDLE, Load.LOADING} else None
+        if state.needs_text or not self._searching:
+            return None
+        return SEARCHING_FOR.format(query=DisplayText.clean(state.query.strip(), limit=40))
+
     def _render_empty(self) -> None:
-        """Show the text above the grid: why it has no rows, or that it needs filter text."""
+        """Say why the grid has no rows: still loading, in its middle, or a reason above it."""
+        bare = self._grid().row_count == 0
+        loading = self._loading_text() if bare else None
+        self.query_one("#loading", LoadingPanel).show(loading)
         empty = self.query_one("#empty", Static)
         empty.update(self._empty_text())
-        empty.display = self._grid().row_count == 0 or self.state.needs_text
+        empty.display = loading is None and (bare or self.state.needs_text)
 
     def _cells(self, package: Package) -> tuple[str, ...]:
         return (
@@ -961,9 +992,7 @@ class MainScreen(Screen[None]):
 
     def _show_status(self, message: str | None = None) -> None:
         """Show what is selected and queued, and the package line or ``message`` over it."""
-        if message is None and self._loading:
-            message = "Loading packages…"
-        self._activity = message or ""
+        self._hint = message or ""
         self.query_one("#status", Static).update(self.state.summary())
         self._render_info()
 
@@ -1058,13 +1087,36 @@ class MainScreen(Screen[None]):
             and highlighted is not None
             and highlighted.id == dialog.package_id == package_id
         ):
-            dialog.show(self.facts_text(highlighted))
+            dialog.show(self.facts_text(highlighted), loading=self._reading_facts(highlighted))
+
+    def _reading_facts(self, package: Package) -> bool:
+        """Whether the description or the download site is still on its way."""
+        description = package.source is not None and package.id not in self.state.details
+        site = self._names_site(package) and package.id not in self.state.downloads
+        return description or site
 
     def _render_info(self) -> None:
-        """Show one line under the grid: progress, or what the highlighted package is."""
-        text = self._activity or (SEARCHING if self._searching else "")
-        content = Content(text) if text else self.info_text(self._highlighted())
-        self.query_one("#info", Static).update(content)
+        """Show one line under the grid: what is loading, or what the highlighted package is."""
+        busy = self._busy_text()
+        text = busy or self._hint
+        info = self.query_one("#info", Static)
+        info.update(Content(text) if text else self.info_text(self._highlighted()))
+        info.set_class(bool(busy), "-loading")
+        bar = self.query_one("#info-loading", LoadingBar)
+        if busy:
+            bar.start()
+        else:
+            bar.stop()
+
+    def _busy_text(self) -> str:
+        """What is being read while rows show; the grid itself says it while it has none."""
+        if self._planning:
+            return READING_INSTALLERS
+        if self._grid().row_count == 0 and self._loading_text() is not None:
+            return ""
+        if self._loading:
+            return LOADING_PACKAGES
+        return SEARCHING if self._searching else ""
 
     def info_text(self, package: Package | None) -> Content:
         """One line about ``package``: name, publisher, why a skips it, and description."""
@@ -1145,7 +1197,18 @@ class MainScreen(Screen[None]):
     @property
     def _showing(self) -> bool:
         """False once the screen is closing: its widgets go one by one."""
-        return all(self.query(part) for part in ("#grid", "#empty", "#info", "#types", "#status"))
+        return all(
+            self.query(part)
+            for part in (
+                "#grid",
+                "#empty",
+                "#loading",
+                "#info",
+                "#info-loading",
+                "#types",
+                "#status",
+            )
+        )
 
     def _grid(self) -> DataTable[str]:
         return self.query_one("#grid", DataTable)
