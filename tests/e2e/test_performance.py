@@ -31,11 +31,21 @@ from wingbay.packages import (
     InstallerScope,
     Package,
     PowerShellCatalog,
+    WingetShow,
 )
 from wingbay.pins import Pin, PinKind, WingetPins
-from wingbay.planning import PlanItem, Route
+from wingbay.planning import PlanItem, Request, Route
 from wingbay.planning.models import RouteDecision, RouteReason
-from wingbay.runs import ItemStatus, Progress, WingetRunner
+from wingbay.risks import WingetSettingsProbe
+from wingbay.runs import (
+    ItemStatus,
+    PackageService,
+    PortableProcesses,
+    Progress,
+    WindowsRestart,
+    WingetInstalled,
+    WingetRunner,
+)
 
 pytestmark = [
     pytest.mark.e2e,
@@ -49,6 +59,8 @@ REPORT = Path("reports") / "perf.json"
 # The test package and why it is safe: see ADR-0013.
 TEST_PACKAGE = Package("jqlang.jq", "jq", source="winget")
 TEST_VERSION = "1.8.1"
+# Portable packages that Review reads; nothing installs them here.
+REVIEW_PACKAGES = ("jqlang.jq", "chmln.sd", "sharkdp.hyperfine")
 
 # Budgets. CPU is for Wingbay's own processes, not for winget or the installer.
 IDLE_SECONDS = 10.0
@@ -56,6 +68,7 @@ IDLE_CPU = 0.25  # an idle bridge blocks on stdin
 LIST_WALL = 120.0
 LIST_CPU = 60.0
 RUN_WALL = 300.0
+REVIEW_WALL = 1.0  # a prepared Review only checks this PC: programs, broker, restart
 RUN_CPU = 5.0  # the relay waits on a queue; it must not spin
 
 
@@ -105,6 +118,33 @@ def test_listing_installed_packages_stays_in_budget(bridge: BridgeProcess) -> No
     assert packages
     assert wall < LIST_WALL
     assert used < LIST_CPU
+
+
+def test_a_prepared_review_opens_at_once(bridge: BridgeProcess) -> None:
+    """Read-only: what Enter waits for, without and with reading ahead (ADR-0042)."""
+    service = PackageService(
+        PowerShellCatalog(bridge),
+        WingetRunner(),
+        settings_probe=WingetSettingsProbe(),
+        dependency_reader=WingetShow(),
+        processes=PortableProcesses(),
+        installed_state=WingetInstalled(),
+        restart_state=WindowsRestart(),
+    )
+    service.installed()
+    requests = [
+        Request(Package(package_id, package_id, source="winget"), Action.INSTALL)
+        for package_id in REVIEW_PACKAGES
+    ]
+    start = time.monotonic()
+    service.prepare(requests)
+    read, start = time.monotonic() - start, time.monotonic()
+    proposal = service.propose(requests)
+    prepared = time.monotonic() - start
+
+    Report.add("open review", reads=round(read, 2), prepared=round(prepared, 3))
+    assert len(proposal.plan) >= len(requests)
+    assert prepared < REVIEW_WALL
 
 
 def plan_item(action: Action) -> PlanItem:
