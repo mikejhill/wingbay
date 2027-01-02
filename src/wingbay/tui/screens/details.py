@@ -39,14 +39,17 @@ class DetailsDialog(ModalScreen[None]):
             yield Static("Escape or q closes this.", id="details-hint")
 
     def on_mount(self) -> None:
-        """Show that the description is on its way, when it is."""
+        """Show that more facts are on their way, when they are."""
         if self._waiting:
             self.query_one(LoadingBar).start()
 
-    def show(self, body: Content) -> None:
-        """Replace the facts, once a background read has finished."""
+    def show(self, body: Content, *, loading: bool) -> None:
+        """Replace the facts after a background read; ``loading`` while another still runs."""
         self.query_one("#details-body", Static).update(body)
-        self.query_one(LoadingBar).stop()
+        # A quick read can finish before the dialog is mounted, which would start the bar.
+        self._waiting = loading
+        if not loading:
+            self.query_one(LoadingBar).stop()
 
     def action_close(self) -> None:
         """Close the dialog."""
