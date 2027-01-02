@@ -73,7 +73,7 @@ from wingbay.runs import (
 from wingbay.settings import ConfigurationError
 from wingbay.shared import AppError, DisplayText
 from wingbay.tui.app import WingbayApp
-from wingbay.tui.model import GridState, TypeFilter
+from wingbay.tui.model import GridState, Load, TypeFilter
 from wingbay.tui.preferences import Preferences
 from wingbay.tui.screens import run as run_screen
 from wingbay.tui.screens.broker import BrokerDialog, BrokerLostDialog
@@ -3577,3 +3577,89 @@ async def test_ux_52_store_packages_need_no_note() -> None:
         assert "Download:  Microsoft Store" in text
         assert UNVERIFIED not in text
         assert manifests.reads == []
+
+
+# UX-55 Reading ahead
+
+
+class SlowProbe(FakeSettingsProbe):
+    """A settings probe that counts its reads, and waits for ``release`` in each."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls = 0
+        self.release = threading.Event()
+
+    @override
+    def risky(self) -> tuple[RiskySetting, ...]:
+        self.calls += 1
+        assert self.release.wait(10)
+        return super().risky()
+
+
+async def test_ux_55_what_review_needs_is_read_before_enter() -> None:
+    rig = Rig()
+    probe = SlowProbe()
+    probe.release.set()
+    rig.service.settings_probe = probe
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("2", "x")
+        await wait_for(pilot, lambda: probe.calls == 1)
+        await pilot.press("j", "u", "enter")
+        await wait_for(pilot, lambda: showing(rig.app, ReviewScreen))
+
+        assert probe.calls == 1, "Review used what was read while the row was selected"
+
+
+async def test_ux_55_review_shows_the_queue_at_enter_not_the_one_read_ahead() -> None:
+    rig = Rig()
+    probe = SlowProbe()
+    rig.service.settings_probe = probe
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: grid_state(rig.app).load is Load.LOADED, then_settle=False)
+        await pilot.press("2", "x", "u")
+        await wait_for(pilot, lambda: probe.calls == 1, then_settle=False)
+        # The first read is still on its way when the queue changes and Enter comes.
+        await pilot.press("j", "x", "u", "enter")
+        probe.release.set()
+        await wait_for(pilot, lambda: showing(rig.app, ReviewScreen))
+
+        review = rig.app.screen
+        assert isinstance(review, ReviewScreen)
+        queued = {r.package.id for r in grid_state(rig.app).queue.requests()}
+        assert len(queued) == 2
+        assert {i.package.id for i in review.proposal.plan.items} == queued
+
+
+async def test_ux_55_a_refresh_reads_again() -> None:
+    rig = Rig()
+    probe = SlowProbe()
+    probe.release.set()
+    rig.service.settings_probe = probe
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("2", "x", "u")
+        await wait_for(pilot, lambda: probe.calls == 1)
+        await pilot.press("R")
+
+        await wait_for(pilot, lambda: probe.calls == 2)
+
+
+async def test_ux_55_nothing_is_read_ahead_without_a_choice() -> None:
+    rig = Rig()
+    probe = SlowProbe()
+    probe.release.set()
+    rig.service.settings_probe = probe
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        main = main_screen(rig.app)
+        await pilot.press("j", "j", "k")
+        await pilot.pause(main.prepare_delay * 2)
+        await settle(pilot)
+
+        assert probe.calls == 0

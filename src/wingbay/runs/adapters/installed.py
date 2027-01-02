@@ -9,7 +9,7 @@ import subprocess
 from collections.abc import Sequence
 from typing import Final
 
-from wingbay.packages import InstallerScope
+from wingbay.packages import InstallerScope, WingetRead
 from wingbay.shared import ExitCodes
 
 logger = logging.getLogger(__name__)
@@ -60,14 +60,7 @@ class WingetInstalled:
             command += ["--scope", scope.cli_value]
         command += ["--disable-interactivity", "--accept-source-agreements"]
         try:
-            done = subprocess.run(  # noqa: S603 - fixed arguments, no shell
-                command,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                timeout=LIST_TIMEOUT,
-                check=False,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
+            done = WingetRead.run(command, LIST_TIMEOUT)
         except (OSError, subprocess.TimeoutExpired) as err:
             logger.warning("winget list %s failed: %s", package_id, err)
             return None

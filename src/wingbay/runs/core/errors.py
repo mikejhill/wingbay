@@ -21,5 +21,9 @@ class BrokerLostError(BrokerError):
         self.started = started
 
 
+class ReadsStoppedError(AppError):
+    """Wingbay is closing, so no more reads start."""
+
+
 class RunDeclinedError(AppError):
     """The user went back instead of running without the broker; nothing ran."""

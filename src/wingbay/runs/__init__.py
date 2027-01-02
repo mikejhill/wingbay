@@ -27,6 +27,7 @@ from wingbay.runs.core.models import (
     RunSummary,
 )
 from wingbay.runs.core.ports import BrokerProblem, BrokerRecovery, BrokerState
+from wingbay.runs.core.reads import READ_SECONDS
 from wingbay.runs.core.retry import Retry
 from wingbay.runs.core.run_log import RunLog
 from wingbay.runs.core.service import INSTALLER_NOTICE, PackageService, Proposal
@@ -34,6 +35,7 @@ from wingbay.runs.core.service import INSTALLER_NOTICE, PackageService, Proposal
 __all__ = [
     "HEARTBEAT_SECONDS",
     "INSTALLER_NOTICE",
+    "READ_SECONDS",
     "BrokerError",
     "BrokerLostError",
     "BrokerProblem",

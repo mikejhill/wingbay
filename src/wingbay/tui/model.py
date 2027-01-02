@@ -15,7 +15,15 @@ from typing import Final
 from wingbay import labels
 from wingbay.packages import Action, Package, PackageDetails
 from wingbay.pins import Pin, PinKind
-from wingbay.planning import ActionQueue, PinRequest, Privilege, QueueRules, Selection, Step
+from wingbay.planning import (
+    ActionQueue,
+    PinRequest,
+    Privilege,
+    QueueRules,
+    Request,
+    Selection,
+    Step,
+)
 from wingbay.shared import DisplayText
 
 MARK_SELECTED: Final = "■"
@@ -30,6 +38,11 @@ NOTE_NAMES: Final = 3
 ALREADY_PINNED: Final = "already pinned; p on pinned rows alone unpins"
 # Why a pinned row is skipped when the user keeps its pin in the confirmation.
 KEPT_PINNED: Final = "pinned"
+
+# Selected packages to read ahead for at most; each costs a WinGet call.
+READ_AHEAD: Final = 25
+# WinGet's own source, which has no agreements to accept.
+COMMUNITY_SOURCE: Final = "winget"
 
 # Shown in the Available column while a search row's version loads.
 VERSION_PENDING: Final = "…"
@@ -625,6 +638,22 @@ class GridState:
         if chosen:
             return chosen
         return [highlighted] if highlighted is not None else []
+
+    def likely_requests(self) -> list[Request]:
+        """What Review may be asked for next: the queue, then the likely action on selected rows.
+
+        A selected row likely gets its update or its install. Uninstalls are
+        never guessed, so selecting many installed packages reads nothing, and
+        neither is a package of another source, whose agreements a read accepts.
+        """
+        guesses = [
+            Request(package, action)
+            for package in self.selected()
+            if package.id not in self.queue
+            and package.source == COMMUNITY_SOURCE
+            and (action := Rules.primary(package)) in {Action.UPGRADE, Action.INSTALL}
+        ]
+        return [*self.queue.requests(), *guesses[:READ_AHEAD]]
 
     def queue_step(
         self, step: Step, packages: Sequence[Package], request: PinRequest | None = None

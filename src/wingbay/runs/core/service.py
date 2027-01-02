@@ -37,7 +37,12 @@ from wingbay.planning import (
     RouteReason,
     Step,
 )
-from wingbay.risks import Acknowledgements, RiskySetting, SettingsProbe
+from wingbay.risks import (
+    Acknowledgements,
+    RiskySetting,
+    SettingsProbe,
+    SettingsUnreadableError,
+)
 from wingbay.runs.core.confirmation import Confirmation
 from wingbay.runs.core.denials import UpgradeDenials
 from wingbay.runs.core.executor import (
@@ -68,7 +73,8 @@ from wingbay.runs.core.ports import (
     RestartState,
     RunJournal,
 )
-from wingbay.shared import CommandLine, DisplayText
+from wingbay.runs.core.reads import KnownFacts, RecentManifests, RecentReads
+from wingbay.shared import AppError, CommandLine, DisplayText
 
 # The acknowledgement name of the notice shown before the first run (UX-41).
 INSTALLER_NOTICE: Final = "InstallerNotice"
@@ -237,6 +243,9 @@ class PackageService:
     # Whether Windows waits for a restart; None checks nothing.
     restart_state: RestartState | None = None
     _installed_now: dict[str, Package] | None = field(default=None, init=False, repr=False)
+    # What was read lately for a plan, and the facts of the current list (ADR-0044).
+    _reads: RecentReads = field(default_factory=RecentReads, init=False, repr=False)
+    _facts: KnownFacts = field(default_factory=KnownFacts, init=False, repr=False)
     # The local time, for history entries.
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(tz=UTC).astimezone())
 
@@ -249,6 +258,7 @@ class PackageService:
         reports it.
         """
         packages = self.catalog.installed()
+        self._forget_reads()
         self._installed_now = {p.id.casefold(): p for p in packages}
         pinned = self._pinned_ids()
         if pinned:
@@ -298,7 +308,7 @@ class PackageService:
         Packages without facts are left out; the lists show them as unknown.
         """
         try:
-            facts = self.catalog.facts(action, packages)
+            facts = self._facts.read(self.catalog, action, packages)
         except CatalogError as err:
             logger.info("Elevation facts unavailable for the %s list: %s", action, err)
             return {}
@@ -327,6 +337,48 @@ class PackageService:
         if (unpins or pins) and self.pin_store is None:
             msg = "Pins are not available here"
             raise PlanError(msg)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            # Nothing else needs the settings, so they are read beside the rest.
+            risks = pool.submit(self._risks)
+            return replace(
+                self._proposal(requests, overrides, unpins=unpins, pins=pins), risks=risks.result()
+            )
+
+    def prepare(
+        self,
+        requests: Sequence[Request],
+        *,
+        unpins: Sequence[Pin] = (),
+        pins: Sequence[PinRequest] = (),
+    ) -> None:
+        """Read ahead what :meth:`propose` needs for these changes, and keep it (ADR-0044).
+
+        It only reads. The plan it builds on the way is dropped: Review always
+        shows one built when the user asks, so a wrong guess costs only the reads.
+        """
+        try:
+            self.propose(requests, unpins=unpins, pins=pins)
+        except AppError as err:
+            logger.info("Nothing prepared for Review: %s", err)
+
+    def stop_reads(self) -> None:
+        """Start no more reads for plans: the app is closing."""
+        self._reads.stop()
+
+    def _forget_reads(self) -> None:
+        """Forget what was read for plans: what is installed may have changed."""
+        self._reads.clear()
+        self._facts.clear()
+
+    def _proposal(
+        self,
+        requests: Sequence[Request],
+        overrides: Mapping[str, Route] | None,
+        *,
+        unpins: Sequence[Pin],
+        pins: Sequence[PinRequest],
+    ) -> Proposal:
+        """The plan for checked changes and what to know about it, without the risky settings."""
         facts: dict[str, InstallerFacts] = {}
         warnings: list[str] = []
         resolution = self._dependencies(requests)
@@ -338,7 +390,7 @@ class PackageService:
             if not packages:
                 continue
             try:
-                facts.update(self.catalog.facts(action, packages))
+                facts.update(self._facts.read(self.catalog, action, packages))
             except CatalogError as err:
                 logger.warning("Elevation facts unavailable for %s: %s", action, err)
                 warnings.append(f"No elevation data for {action} items ({err}).")
@@ -363,9 +415,8 @@ class PackageService:
             tuple(unpins),
             tuple(pins),
             problem,
-            self._risks(),
-            resolution,
-            self._several(plan),
+            dependencies=resolution,
+            several=self._several(plan),
         )
 
     def _several(self, plan: Plan) -> dict[str, tuple[str, ...]]:
@@ -375,12 +426,20 @@ class PackageService:
         if state is None or not items:
             return {}
         with ThreadPoolExecutor(max_workers=VERSION_READERS) as pool:
-            found = list(pool.map(lambda i: state.versions(i.package.id, i.scope), items))
+            found = list(pool.map(lambda i: self._versions_of(state, i), items))
         return {
             item.package.id: versions
             for item, versions in zip(items, found, strict=True)
             if versions is not None and len(versions) > 1
         }
+
+    def _versions_of(self, state: InstalledState, item: PlanItem) -> tuple[str, ...] | None:
+        """The installed versions of one package; an unreadable answer is not kept."""
+        return self._reads.get(
+            ("versions", item.package.id, item.scope),
+            lambda: state.versions(item.package.id, item.scope),
+            keep=lambda versions: versions is not None,
+        )
 
     def choose_versions(
         self, proposal: Proposal, chosen: Mapping[str, Collection[str]]
@@ -426,7 +485,8 @@ class PackageService:
             except CatalogError as err:
                 logger.warning("Installed packages unavailable for dependencies: %s", err)
                 return None
-        return DependencyResolver(self.dependency_reader, self._installed_now).resolve(requests)
+        reader = RecentManifests(self.dependency_reader, self._reads)
+        return DependencyResolver(reader, self._installed_now).resolve(requests)
 
     def revise(self, proposal: Proposal, overrides: Mapping[str, Route]) -> Proposal:
         """Rebuild ``proposal`` with new route choices, reusing its facts."""
@@ -494,7 +554,19 @@ class PackageService:
 
     def risky_settings(self) -> tuple[RiskySetting, ...]:
         """Every risky WinGet setting that is on now, accepted or not."""
+        return self._settings(self._probed)
+
+    def _probed(self) -> tuple[RiskySetting, ...]:
+        """What the probe says now."""
         return self.settings_probe.risky() if self.settings_probe is not None else ()
+
+    @staticmethod
+    def _settings(read: Callable[[], tuple[RiskySetting, ...]]) -> tuple[RiskySetting, ...]:
+        """What ``read`` says, or what it learned before WinGet's settings failed to read."""
+        try:
+            return read()
+        except SettingsUnreadableError as err:
+            return err.found
 
     def acknowledged(self) -> frozenset[str]:
         """Names of the risky settings the user accepted."""
@@ -505,7 +577,8 @@ class PackageService:
     def _risks(self) -> tuple[RiskySetting, ...]:
         """Risky settings that are on and not accepted yet."""
         accepted = self.acknowledged()
-        return tuple(risk for risk in self.risky_settings() if risk.name not in accepted)
+        found = self._settings(lambda: self._reads.get("risky settings", self._probed))
+        return tuple(risk for risk in found if risk.name not in accepted)
 
     def _broker_problem(self, state: BrokerState) -> BrokerProblem | None:
         """Why a broker the user installed cannot run admin items, if it cannot."""
@@ -688,7 +761,8 @@ class PackageService:
             cancel.is_cancelled and any(r.message == CANCELLED for r in [*unpinned, *pinned])
         )
         summary.pin_results = [*unpinned, *pinned]
-        # Installed versions changed; dependencies are checked against a fresh list.
+        # Installed versions changed; the next plan starts from fresh reads.
+        self._forget_reads()
         self._installed_now = None
         return summary
 

@@ -16,7 +16,10 @@ import sys
 from collections.abc import Callable
 from typing import Final
 
+from wingbay.packages import WingetRead
+from wingbay.risks.errors import SettingsUnreadableError
 from wingbay.risks.models import RiskySetting
+from wingbay.shared import ExitCodes
 
 logger = logging.getLogger(__name__)
 
@@ -59,14 +62,21 @@ class WingetSettingsProbe:
         self._policy = policy or self.policy_enabled
 
     def risky(self) -> tuple[RiskySetting, ...]:
-        """The risky settings and policies that are on, in a fixed order."""
-        enabled = self.enabled(self._export() or "")
+        """The risky settings and policies that are on, in a fixed order.
+
+        Raises:
+            SettingsUnreadableError: If WinGet's settings cannot be read; it has the policies.
+        """
+        exported = self._export()
+        enabled = self.enabled(exported or "")
         found: list[RiskySetting] = []
         for setting, policy, flag, allows in RISKS:
             if self._policy(policy):
                 found.append(RiskySetting(policy, flag, allows, POLICY_FIX))
             if setting in enabled:
                 found.append(RiskySetting(setting, flag, allows, ADMIN_FIX.format(name=setting)))
+        if exported is None:
+            raise SettingsUnreadableError(tuple(found))
         return tuple(found)
 
     @staticmethod
@@ -88,16 +98,13 @@ class WingetSettingsProbe:
         if winget is None:
             return None
         try:
-            done = subprocess.run(  # noqa: S603 - fixed arguments, no shell
-                [winget, "settings", "export"],
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                timeout=EXPORT_TIMEOUT,
-                check=False,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
+            done = WingetRead.run([winget, "settings", "export"], EXPORT_TIMEOUT)
         except (OSError, subprocess.TimeoutExpired) as err:
             logger.info("Cannot read the WinGet settings: %s", err)
+            return None
+        if done.returncode != 0:
+            code = ExitCodes.describe(done.returncode)
+            logger.warning("winget settings export: exit %s", code)
             return None
         return done.stdout.decode("utf-8", errors="replace").strip()
 
