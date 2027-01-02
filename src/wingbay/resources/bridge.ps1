@@ -159,6 +159,7 @@ class WinGetSession {
     hidden [object]$_Factory
     hidden [System.Reflection.PropertyInfo]$_ComProperty
     hidden [type]$_Field
+    hidden [System.Reflection.FieldInfo]$_ReleaseField
     hidden [hashtable]$_Installed = @{}
     hidden [hashtable]$_Found = @{}
 
@@ -317,9 +318,38 @@ class WinGetSession {
     Return the package a list or search read, or $null.
     #>
     [object] Known([string]$id) {
-        if ($this._Found.ContainsKey($id)) { return $this.Com($this._Found[$id]) }
-        if ($this._Installed.ContainsKey($id)) { return $this.Com($this._Installed[$id]) }
+        $wrapper = $this.Wrapper($id)
+        if ($null -eq $wrapper) { return $null }
+        return $this.Com($wrapper)
+    }
+
+    <#
+    .SYNOPSIS
+    Return the module object of a package a list or search read, or $null.
+    #>
+    [object] Wrapper([string]$id) {
+        if ($this._Found.ContainsKey($id)) { return $this._Found[$id] }
+        if ($this._Installed.ContainsKey($id)) { return $this._Installed[$id] }
         return $null
+    }
+
+    <#
+    .SYNOPSIS
+    Return the COM object of one offered version, or $null.
+
+    .DESCRIPTION
+    Windows PowerShell cannot enumerate the COM list of versions, so the
+    module's own object finds the version.
+    #>
+    [object] Release([object]$wrapper, [string]$version) {
+        if (@($wrapper.AvailableVersions) -cnotcontains $version) { return $null }
+        $info = $wrapper.GetPackageVersionInfo($version)
+        if ($null -eq $this._ReleaseField) {
+            $flags = [Reflection.BindingFlags]'Instance, NonPublic'
+            $this._ReleaseField = $info.GetType().GetField('packageVersionInfo', $flags)
+            if ($null -eq $this._ReleaseField) { throw 'contract: packageVersionInfo is missing' }
+        }
+        return $this._ReleaseField.GetValue($info)
     }
 
     <#
@@ -365,10 +395,10 @@ class WinGetSession {
     #>
     [object[]] Releases([string]$id) {
         $rows = [System.Collections.Generic.List[object]]::new()
-        $com = $this.Known($id)
-        if ($null -eq $com) { return $rows.ToArray() }
-        foreach ($key in $com.AvailableVersions) {
-            $rows.Add([ordered]@{ version = ConvertTo-BridgeText $key.Version })
+        $wrapper = $this.Wrapper($id)
+        if ($null -eq $wrapper) { return $rows.ToArray() }
+        foreach ($version in @($wrapper.AvailableVersions)) {
+            $rows.Add([ordered]@{ version = ConvertTo-BridgeText $version })
         }
         return $rows.ToArray()
     }
@@ -387,12 +417,7 @@ class WinGetSession {
         if ($null -eq $com) { return $row }
         $release = $com.DefaultInstallVersion
         if ($version -and ($null -eq $release -or [string]$release.Version -ne $version)) {
-            $release = $null
-            foreach ($key in $com.AvailableVersions) {
-                if ([string]$key.Version -ne $version) { continue }
-                $release = $com.GetPackageVersionInfo($key)
-                break
-            }
+            $release = $this.Release($this.Wrapper($id), $version)
         }
         if ($null -eq $release) { return $row }
         $row.version = ConvertTo-BridgeText $release.Version
