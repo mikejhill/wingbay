@@ -592,6 +592,7 @@ class PackageService:
         fallback: BrokerFallback | None = None,
         *,
         lost: BrokerLost | None = None,
+        log_opened: Callable[[str], None] | None = None,
     ) -> RunSummary:
         """Run a reviewed queue in the order of ADR-0016 and return one summary.
 
@@ -604,6 +605,8 @@ class PackageService:
         calls unusable is not started, so it costs no UAC prompt; when it fails
         to start, ``fallback`` decides whether to run without it. When it stops
         during the run, ``lost`` decides what follows (ADR-0021).
+        ``log_opened`` gets the run log's path once the file exists; a run of
+        pin changes alone keeps none.
 
         Raises:
             RunDeclinedError: If ``fallback`` says not to run; nothing has run then.
@@ -624,6 +627,7 @@ class PackageService:
                 executor=executor,
                 opened=opened,
                 lost=lost,
+                log_opened=log_opened,
             )
             if (note := PathNotes.of(summary)) is not None:
                 summary.warnings.append(note)
@@ -643,6 +647,7 @@ class PackageService:
         executor: Executor,
         opened: OpenedBroker,
         lost: BrokerLost | None,
+        log_opened: Callable[[str], None] | None,
     ) -> RunSummary:
         """Run the unpins, the plan, and the pins; the broker, if any, is open."""
         unpinned = [self._unpin_step(pin, proposal, cancel, report) for pin in proposal.unpins]
@@ -658,7 +663,9 @@ class PackageService:
         runnable = Plan(tuple(i for i in plan.items if i not in held))
         if runnable.items:
             journal = self.journal() if self.journal is not None else None
-            summary = executor.run(runnable, progress, cancel, journal, opened, lost=lost)
+            summary = executor.run(
+                runnable, progress, cancel, journal, opened, lost=lost, log_opened=log_opened
+            )
         else:
             summary = RunSummary(runnable)
         summary.plan = plan

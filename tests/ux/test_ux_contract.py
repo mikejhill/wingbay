@@ -786,8 +786,8 @@ async def test_ux_06_quitting_mid_run_still_records_how_the_step_ended(tmp_path:
 
     (log,) = tmp_path.glob("*-*.log")
     text = log.read_text(encoding="utf-8")
-    assert "[1] Result: Failed" in text
-    assert "[1] Detail: interrupted" in text
+    assert re.search(r"\[1 [^\]]+\] Result: Failed", text)
+    assert re.search(r"\[1 [^\]]+\] Detail: interrupted", text)
     assert "stopped early" in text
     assert rig.history.saved[0].message == "interrupted"
 
@@ -1433,6 +1433,68 @@ async def test_ux_15_demo_is_labelled() -> None:
 # UX-16
 
 
+class WordyRunner(GatedRunner):
+    """A runner whose result has a longer reason than a table cell shows."""
+
+    REASON = "close relay.exe first; " + "it runs from the package folder, " * 5 + "and that is all"
+
+    @override
+    def run(
+        self,
+        item: PlanItem,
+        progress: ProgressSink,
+        installer_log: str | None = None,
+        cancel: CancelToken | None = None,
+    ) -> ItemResult:
+        super().run(item, progress, installer_log, cancel)
+        return ItemResult(item.seq, ItemStatus.SKIPPED, message=self.REASON)
+
+
+async def test_ux_16_the_log_file_can_be_reached_during_a_run(tmp_path: Path) -> None:
+    world = FakeWorld.generate(40)
+    runner = GatedRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner, logs=tmp_path)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        run = await start_gated_run(pilot, runner)
+        (path,) = tmp_path.glob("*-*[0-9].log")
+        log = run.query_one(LiveLog)
+        await wait_for(pilot, lambda: bool(log.border_subtitle), then_settle=False)
+        assert str(log.border_subtitle) == str(path)
+        assert "Command: winget upgrade" in path.read_text(encoding="utf-8"), "written as it runs"
+        await pilot.press("p", "o")
+        assert rig.desktop.copied == [str(path)]
+        assert rig.desktop.opened == [str(path)]
+        runner.release.set()
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+
+
+async def test_ux_16_a_run_without_a_log_file_says_so() -> None:
+    world = FakeWorld.generate(40)
+    runner = GatedRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await start_gated_run(pilot, runner)
+        await pilot.press("p", "o")
+        assert (rig.desktop.copied, rig.desktop.opened) == ([], [])
+        runner.release.set()
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+
+
+async def test_ux_16_the_log_shows_the_whole_reason() -> None:
+    world = FakeWorld.generate(40)
+    runner = WordyRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await start_gated_run(pilot, runner)
+        runner.release.set()
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        lines = summary_of(rig.app).transcript
+        assert any(line.endswith(f"Skipped: {WordyRunner.REASON}") for line in lines)
+
+
 async def test_ux_16_run_logs_are_visible_during_and_after(tmp_path: Path) -> None:
     world = FakeWorld.generate(40)
     runner = GatedRunner(world)
@@ -1455,7 +1517,10 @@ async def test_ux_16_run_logs_are_visible_during_and_after(tmp_path: Path) -> No
         assert "Log:" in static_text(rig.app, "#summary-hint")
         assert rig.app.screen.query_one("#summary-log").display, "the run log stays visible"
         assert summary.transcript, "the summary keeps every line the run showed"
-        assert all(re.match(r"\d\d:\d\d:\d\d \[\d+\]", line) for line in summary.transcript)
+        name = summary.plan.items[0].package.name
+        assert all(
+            re.match(rf"\d\d:\d\d:\d\d \[{re.escape(name)}\] ", line) for line in summary.transcript
+        ), "every line names its package"
 
         await pilot.press("enter")
         await pilot.pause()
