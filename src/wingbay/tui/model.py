@@ -298,6 +298,8 @@ class GridState:
     details: dict[str, PackageDetails | str] = field(
         default_factory=dict[str, PackageDetails | str]
     )
+    # Where each package's installer comes from, by id; None when it cannot be read.
+    downloads: dict[str, str | None] = field(default_factory=dict[str, str | None])
 
     # Loading
 

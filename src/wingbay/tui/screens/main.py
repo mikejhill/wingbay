@@ -219,6 +219,7 @@ class MainScreen(Screen[None]):
             return
         self._loading = True
         self.state.start_loading()
+        self.state.downloads.clear()
         self._render_empty()
         self._show_status("Loading packages…")
         self.run_worker(self._load, thread=True, exclusive=True, group="load")
@@ -382,6 +383,8 @@ class MainScreen(Screen[None]):
         self.app.push_screen(DetailsDialog(package.id, package.name, self.facts_text(package)))
         if package.id not in self.state.details and package.source is not None:
             self._fetch_details(package)
+        if self.state.downloads.get(package.id) is None and self._names_site(package):
+            self.run_worker(lambda: self._download(package), thread=True, group="downloads")
 
     # Events
 
@@ -501,6 +504,11 @@ class MainScreen(Screen[None]):
             logger.info("No details for %s: %s", package.id, err)
             found = "The description could not be read."
         self._hand(self._details_loaded, package.id, found)
+
+    def _download(self, package: Package) -> None:
+        """Read where ``package``'s installer comes from, for the details dialog."""
+        site = self.wingbay.service.download_site(package)
+        self._hand(self._download_loaded, package.id, site)
 
     def _privileges(self, jobs: list[tuple[Action, list[Package]]]) -> None:
         """Read the Admin column in small batches, newest request first."""
@@ -1018,6 +1026,15 @@ class MainScreen(Screen[None]):
         if not self._showing:
             return
         self._render_info()
+        self._refresh_dialog(package_id)
+
+    def _download_loaded(self, package_id: str, site: str | None) -> None:
+        self.state.downloads[package_id] = site
+        if self._showing:
+            self._refresh_dialog(package_id)
+
+    def _refresh_dialog(self, package_id: str) -> None:
+        """Show what was just read about ``package_id`` if its details are open."""
         dialog = self.app.screen
         highlighted = self._highlighted()
         if (
@@ -1034,12 +1051,18 @@ class MainScreen(Screen[None]):
         self.query_one("#info", Static).update(content)
 
     def info_text(self, package: Package | None) -> Content:
-        """One line about ``package``: its name, why a skips it, and its description."""
+        """One line about ``package``: name, publisher, why a skips it, and description."""
         if package is None:
             return Content("")
         name = Content.styled(DisplayText.cell(package.name, limit=80), "bold")
         hint = Hints.of(package, self.state.pin_of(package))
-        parts = [name, " — "]
+        found = self.state.details.get(package.id)
+        publisher = found.publisher if isinstance(found, PackageDetails) else None
+        parts = [name]
+        if publisher is not None:
+            stated = f" · {DisplayText.cell(publisher, limit=60)}"
+            parts.append(Content.styled(stated, "$text-muted"))
+        parts.append(" — ")
         if hint is not None:
             parts.extend([Content.styled(hint, "$text-warning"), " "])
         return Content.assemble(*parts, self._description(package, limit=300))
@@ -1056,6 +1079,7 @@ class MainScreen(Screen[None]):
             (labels.DETAIL_AVAILABLE, package.available_version),
             (labels.DETAIL_SOURCE, package.source or LOCAL_SOURCE),
             (labels.DETAIL_PUBLISHER, read.publisher),
+            (labels.DETAIL_DOWNLOAD, self._download_text(package)),
             (labels.DETAIL_HOMEPAGE, read.homepage),
             (labels.DETAIL_LICENSE, read.license_text),
         ]
@@ -1070,7 +1094,24 @@ class MainScreen(Screen[None]):
             for label, value in facts
             if value is not None and value.strip()
         )
+        if read.publisher is not None and self._names_site(package):
+            note = Content.styled(messages.PUBLISHER_UNVERIFIED, "$text-muted")
+            lines.extend([Content(""), note])
         return Content("\n").join(lines)
+
+    def _names_site(self, package: Package) -> bool:
+        """Whether a package's download site tells anything: the Store hosts its own."""
+        return not package.is_local_only and not package.is_msstore
+
+    def _download_text(self, package: Package) -> str | None:
+        """Where the installer comes from, or what stands in for it until that is known."""
+        if package.is_local_only:
+            return None
+        if package.is_msstore:
+            return labels.MICROSOFT_STORE
+        if package.id not in self.state.downloads:
+            return messages.DOWNLOAD_READING
+        return self.state.downloads[package.id] or messages.DOWNLOAD_UNKNOWN
 
     def _description(self, package: Package, *, limit: int) -> Content:
         """The package's description, or a muted note while there is none."""

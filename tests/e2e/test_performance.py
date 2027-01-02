@@ -225,6 +225,27 @@ def test_the_pin_store_is_readable() -> None:
     assert all(pin.package_id for pin in pins)
 
 
+@pytest.mark.parametrize(
+    ("package_id", "publisher", "site"),
+    [
+        ("Amazon.AWSCLI", "Amazon", "awscli.amazonaws.com"),
+        (TEST_PACKAGE.id, "jq", "github.com/jqlang/jq"),
+    ],
+)
+def test_real_packages_name_their_publisher_and_download_site(
+    bridge: BridgeProcess, package_id: str, publisher: str, site: str
+) -> None:
+    catalog = PowerShellCatalog(bridge)
+    found = next(p for p in catalog.search(package_id) if p.id == package_id)
+
+    details = catalog.details(found)
+    entry = WingetShow().read(found.id, source=found.source)
+
+    assert publisher in (details.publisher or "")
+    assert entry is not None
+    assert entry.download_site == site
+
+
 CMDLET_SCRIPT = """
 $ErrorActionPreference = 'Stop'
 Import-Module Microsoft.WinGet.Client

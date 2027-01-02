@@ -81,6 +81,7 @@ class Backends:
             FakeBrokerGateway,
             FakeCatalog,
             FakeInstalled,
+            FakeManifests,
             FakePins,
             FakeRunner,
             FakeSettingsProbe,
@@ -102,6 +103,7 @@ class Backends:
             settings_probe=FakeSettingsProbe(),
             acknowledgements=MemoryAcknowledgements(),
             history_store=MemoryHistory(),
+            dependency_reader=FakeManifests.of(world),
             installed_state=FakeInstalled(world),
         )
 

@@ -18,6 +18,13 @@ FILTER_ALL: Final = "Type to search all packages, installed and available (/)"
 # Title bar.
 DEMO_SUBTITLE: Final = "Demo: synthetic packages, nothing changes"
 
+# The details dialog.
+DOWNLOAD_READING: Final = "Reading the download site…"
+DOWNLOAD_UNKNOWN: Final = "The download site could not be read."
+PUBLISHER_UNVERIFIED: Final = (
+    "WinGet does not verify the publisher name. Check that the download site is theirs."
+)
+
 # Headings on Run and Summary.
 RUN_HEADING: Final = "Running {items}"
 RUN_PROMPTS: Final = "Expect {prompts}"
