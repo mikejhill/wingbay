@@ -229,7 +229,8 @@ class PackageService:
     history_store: HistoryStore | None = None
     # Whether Windows Installer is busy; each step waits for it (ADR-0021).
     installer_gate: InstallerGate | None = None
-    # Reads manifests for dependencies to install first (ADR-0022).
+    # Reads manifests for dependencies to install first (ADR-0022) and for the
+    # site an installer comes from (ADR-0042).
     dependency_reader: DependencyReader | None = None
     # Programs running from portable packages' folders; None checks nothing.
     processes: PackageProcesses | None = None
@@ -296,6 +297,13 @@ class PackageService:
         for version in versions[: ReleaseHistory.LIMIT]:
             found.append(self.catalog.release_notes(package, version))
             yield ReleaseHistory(tuple(found), older)
+
+    def download_site(self, package: Package) -> str | None:
+        """Where WinGet downloads ``package``'s installer from, or None when unknown."""
+        if self.dependency_reader is None:
+            return None
+        entry = self.dependency_reader.read(package.id, package.available_version, package.source)
+        return entry.download_site if entry is not None else None
 
     def broker_state(self) -> BrokerState:
         """Return the broker state, or NOT_INSTALLED when there is no gateway."""

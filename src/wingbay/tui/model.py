@@ -289,6 +289,8 @@ class GridState:
     releases: dict[tuple[str, str | None, str | None], ReleaseHistory] = field(
         default_factory=dict[tuple[str, str | None, str | None], ReleaseHistory]
     )
+    # Where each package's installer comes from, by id; None when it cannot be read.
+    downloads: dict[str, str | None] = field(default_factory=dict[str, str | None])
 
     # Loading
 

@@ -171,6 +171,11 @@ class Package:
         """True for entries that no configured source provides (ARP or MSIX only)."""
         return self.source is None
 
+    @property
+    def is_msstore(self) -> bool:
+        """True for packages from the Microsoft Store source."""
+        return (self.source or "").lower() == MSSTORE_SOURCE
+
 
 @dataclass(frozen=True, slots=True)
 class InstallerFacts:
@@ -223,6 +228,9 @@ class CatalogEntry:
     # Dependencies Wingbay cannot plan as steps: Windows features, libraries,
     # and external ones, by kind.
     others: tuple[str, ...] = ()
+    # The site WinGet downloads the installer for this PC from, with the owner on a
+    # host that serves anyone's files; None when it is unknown (ADR-0042).
+    download_site: str | None = None
 
 
 class WinGetVersion:

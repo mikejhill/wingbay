@@ -592,6 +592,26 @@ class FakeManifests:
         self.entries = {entry.id.casefold(): entry for entry in entries}
         self.reads: list[str] = []
 
+    @classmethod
+    def of(cls, world: FakeWorld) -> FakeManifests:
+        """A manifest without dependencies for every catalog package, from its own site."""
+        return cls(
+            [
+                CatalogEntry(
+                    package_id,
+                    entry.package.name,
+                    download_site=cls.site(package_id),
+                )
+                for package_id, entry in world.catalog.items()
+            ]
+        )
+
+    @staticmethod
+    def site(package_id: str) -> str:
+        """A synthetic host on the publisher's own site."""
+        publisher = package_id.split(".", 1)[0].lower()
+        return f"downloads.{publisher}.example"
+
     def read(
         self, package_id: str, version: str | None = None, source: str | None = None
     ) -> CatalogEntry | None:

@@ -1,8 +1,8 @@
-"""Package dependencies, read with ``winget show`` (ADR-0022).
+"""Dependencies and installer addresses, read with ``winget show`` (ADR-0022, ADR-0042).
 
-The WinGet COM API does not expose a manifest's dependencies, so they come from
-``winget show``. Its labels are English; output in another language reads as
-unknown, and Review then says the package may prompt.
+The WinGet COM API does not expose either, so they come from ``winget show``.
+Its labels are English; output in another language reads as unknown. Review then
+says the package may prompt, and Details that the download site could not be read.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import subprocess
 import threading
 from typing import Final
 
+from wingbay.packages.adapters.download_site import DownloadSite
 from wingbay.packages.core.models import CatalogEntry, Dependency
 from wingbay.shared import DisplayText, OutputDecoder
 
@@ -22,6 +23,8 @@ logger = logging.getLogger(__name__)
 SHOW_TIMEOUT: Final = 60.0
 FOUND: Final = re.compile(r"^Found (?P<name>.+) \[(?P<id>[^\]\s]+)\]\s*$")
 VERSION: Final = re.compile(r"^Version:\s*(?P<version>\S+)\s*$")
+INSTALLER: Final = "Installer:"
+INSTALLER_URL: Final = re.compile(r"^\s+Installer Url:\s*(?P<url>\S+)\s*$")
 SECTION: Final = re.compile(r"^(?P<indent>\s*)Dependencies:\s*$")
 KIND: Final = re.compile(r"^\s*-\s*(?P<kind>[^:]+):\s*$")
 REQUIRED: Final = re.compile(r"^(?P<id>[^\s\[]+)(?:\s*\[>=\s*(?P<min>[^\]\s]+)\])?$")
@@ -41,8 +44,25 @@ class ShowParser:
         version = next((m["version"] for line in lines if (m := VERSION.match(line))), None)
         packages, others = cls._dependencies(lines)
         return CatalogEntry(
-            found["id"], found["name"], version, source, tuple(packages), tuple(others)
+            found["id"],
+            found["name"],
+            version,
+            source,
+            tuple(packages),
+            tuple(others),
+            cls._download_site(lines),
         )
+
+    @staticmethod
+    def _download_site(lines: list[str]) -> str | None:
+        """The site of the address in the Installer block.
+
+        That block comes last, after the free text the manifest's author wrote,
+        so only what follows the last heading counts.
+        """
+        start = max((i for i, line in enumerate(lines) if line == INSTALLER), default=len(lines))
+        url = next((m["url"] for line in lines[start:] if (m := INSTALLER_URL.match(line))), None)
+        return DownloadSite.of(url) if url is not None else None
 
     @staticmethod
     def _dependencies(lines: list[str]) -> tuple[list[Dependency], list[str]]:
