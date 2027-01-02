@@ -11,6 +11,7 @@ from wingbay.packages.core.models import (
     InstallerFacts,
     Package,
     PackageDetails,
+    ReleaseNotes,
 )
 
 
@@ -48,6 +49,20 @@ class PackageCatalog(Protocol):
 
     def details(self, package: Package) -> PackageDetails:
         """Return what ``package`` is, from its catalog manifest.
+
+        Raises:
+            CatalogError: If the catalog cannot be read.
+        """
+
+    def releases(self, package: Package) -> tuple[str, ...]:
+        """Return every version of ``package`` the sources offer, in any order.
+
+        Raises:
+            CatalogError: If the catalog cannot be read.
+        """
+
+    def release_notes(self, package: Package, version: str | None) -> ReleaseNotes:
+        """Return what ``version`` changed; None asks for the version an install would get.
 
         Raises:
             CatalogError: If the catalog cannot be read.

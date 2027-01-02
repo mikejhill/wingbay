@@ -61,4 +61,5 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0041](0041-keep-run-logs-in-one-folder.md) | Keep run logs in one folder | accepted |
 | [0045](0045-mark-run-log-lines-with-the-package-name.md) | Mark run log lines with the package name | accepted |
 | [0042](0042-show-the-download-site-beside-the-publisher.md) | Show the download site beside the publisher | accepted |
+| [0043](0043-read-release-notes-from-winget-manifests.md) | Read release notes from WinGet manifests | accepted |
 | [0044](0044-read-ahead-for-review.md) | Read ahead for Review | accepted |

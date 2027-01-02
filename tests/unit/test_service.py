@@ -13,6 +13,7 @@ from wingbay.packages import (
     InstallerFacts,
     Package,
     PackageDetails,
+    ReleaseNotes,
 )
 from wingbay.planning import Privilege, Request, Route
 from wingbay.planning.models import RouteReason
@@ -70,6 +71,12 @@ class AdminFactsCatalog:
 
     def details(self, package: Package) -> PackageDetails:  # noqa: ARG002 - protocol signature
         return PackageDetails()
+
+    def releases(self, package: Package) -> tuple[str, ...]:  # noqa: ARG002 - protocol signature
+        return ()
+
+    def release_notes(self, package: Package, version: str | None) -> ReleaseNotes:  # noqa: ARG002 - protocol signature
+        return ReleaseNotes(version)
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:  # noqa: ARG002 - protocol signature
         return {p.id: InstallerFacts(ElevationRequirement.ELEVATION_REQUIRED) for p in packages}
@@ -133,6 +140,12 @@ class BrokenFactsCatalog:
 
     def details(self, package: Package) -> PackageDetails:  # noqa: ARG002 - protocol signature
         return PackageDetails()
+
+    def releases(self, package: Package) -> tuple[str, ...]:  # noqa: ARG002 - protocol signature
+        return ()
+
+    def release_notes(self, package: Package, version: str | None) -> ReleaseNotes:  # noqa: ARG002 - protocol signature
+        return ReleaseNotes(version)
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:  # noqa: ARG002 - protocol signature
         msg = "bridge exited"

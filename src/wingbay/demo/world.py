@@ -23,6 +23,7 @@ from wingbay.packages import (
     InstallerType,
     Package,
     PackageDetails,
+    ReleaseNotes,
 )
 from wingbay.pins import Pin, PinError, PinKind, PinOutcome
 from wingbay.planning import PlanItem
@@ -276,6 +277,26 @@ class FakeCatalog:
             homepage=f"https://example.com/{package.id.lower()}",
             license="MIT",
             license_url=f"https://example.com/{package.id.lower()}/license",
+        )
+
+    def releases(self, package: Package) -> tuple[str, ...]:
+        """Return the catalog version of the package, if the catalog knows it."""
+        self._pause("releases")
+        entry = self._world.catalog.get(package.id)
+        version = entry.package.available_version if entry is not None else None
+        return (version,) if version is not None else ()
+
+    def release_notes(self, package: Package, version: str | None) -> ReleaseNotes:
+        """Return synthetic release notes."""
+        self._pause("release_notes")
+        entry = self._world.catalog.get(package.id)
+        if entry is None:
+            return ReleaseNotes(version)
+        version = version or entry.package.available_version
+        return ReleaseNotes(
+            version,
+            f"Fixed a crash when {entry.package.name} starts.\nFixed a memory leak.",
+            f"https://example.com/{package.id.lower()}/releases/{version}",
         )
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:

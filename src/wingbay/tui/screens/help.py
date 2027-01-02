@@ -30,7 +30,7 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         (",", "Settings: preferences, accepted warnings, the broker, and files"),
         ("Left / Right", "Previous or next type"),
         ("Tab / Shift+Tab", "Next or previous type, from the filter too"),
-        ("d", "Details: description, publisher, homepage, and license"),
+        ("d", "Details: description, publisher, license, and release notes"),
         ("/", "Filter by name or ID; Available and All also search the sources"),
         ("Up / Down", "Move one row, from the filter too; j and k also move"),
         ("g / G", "Top or bottom of the list"),

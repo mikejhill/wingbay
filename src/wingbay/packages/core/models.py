@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Final
+from typing import ClassVar, Final
 
 UNKNOWN_VERSION_MARKERS: Final = ("unknown", "<", ">")
 
@@ -252,3 +253,54 @@ class WinGetVersion:
     def at_least(cls, version: str, minimum: str) -> bool:
         """True when ``version`` is ``minimum`` or newer."""
         return cls.key(version) >= cls.key(minimum)
+
+
+@dataclass(frozen=True, slots=True)
+class ReleaseNotes:
+    """What one version changed, as far as its manifest says."""
+
+    version: str | None
+    text: str | None = None
+    url: str | None = None
+
+    @property
+    def is_empty(self) -> bool:
+        """Whether the manifest has neither notes nor a link to them."""
+        return self.text is None and self.url is None
+
+
+@dataclass(frozen=True, slots=True)
+class ReleaseHistory:
+    """Release notes of the versions an upgrade moves through, newest first."""
+
+    LIMIT: ClassVar[int] = 10
+
+    releases: tuple[ReleaseNotes, ...] = ()
+    # Versions between the installed one and the oldest listed one.
+    older: int = 0
+
+    @staticmethod
+    def target(package: Package) -> str | None:
+        """The version whose notes matter most; None when it is not known yet."""
+        return package.available_version or package.newer_version or package.installed_version
+
+    @classmethod
+    def skips_versions(cls, package: Package) -> bool:
+        """Whether an upgrade of ``package`` may pass over versions in between."""
+        installed = package.installed_version
+        return (
+            installed is not None
+            and not package.has_unknown_version
+            and cls.target(package) not in {None, installed}
+        )
+
+    @classmethod
+    def between(cls, package: Package, offered: Iterable[str]) -> tuple[str, ...]:
+        """The ``offered`` versions after the installed one up to the target, newest first."""
+        target, installed = cls.target(package), package.installed_version
+        if target is None or installed is None:
+            return ()
+        low, high = WinGetVersion.key(installed), WinGetVersion.key(target)
+        keyed = {WinGetVersion.key(version): version for version in offered}
+        inside = {key: version for key, version in keyed.items() if low < key < high}
+        return (target, *(inside[key] for key in sorted(inside, reverse=True)))

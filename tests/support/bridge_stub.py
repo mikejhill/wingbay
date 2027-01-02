@@ -48,7 +48,7 @@ def hello() -> dict[str, object]:
     return result
 
 
-def answer(request: dict[str, object]) -> object:  # noqa: PLR0911 - one branch per op
+def answer(request: dict[str, object]) -> object:  # noqa: C901, PLR0911 - one branch per op
     op = request.get("op")
     if op == "hello":
         return hello()
@@ -69,6 +69,13 @@ def answer(request: dict[str, object]) -> object:  # noqa: PLR0911 - one branch 
             return [1]
         return {"description": "A widget.", "publisher": "Contoso", "homepage": None,
                 "license": "MIT"}  # fmt: skip
+    if op == "releases":
+        return [{"version": "2.0"}, {"version": "1.5"}, {"version": None}, 7]
+    if op == "releaseNotes":
+        if request.get("packageId") == "Contoso.Malformed":
+            return [1]
+        text = "Fixed a crash.\r\n\x1b[31m- Faster."
+        return {"version": request["version"] or "2.0", "notes": text, "url": ""}
     if op == "error":
         msg = "simulated failure"
         raise RuntimeError(msg)

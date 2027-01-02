@@ -13,7 +13,7 @@ from enum import StrEnum
 from typing import Final
 
 from wingbay import labels
-from wingbay.packages import Action, Package, PackageDetails
+from wingbay.packages import Action, Package, PackageDetails, ReleaseHistory
 from wingbay.pins import Pin, PinKind
 from wingbay.planning import (
     ActionQueue,
@@ -297,6 +297,10 @@ class GridState:
     # What each package is, by id, or the note shown when it cannot be read.
     details: dict[str, PackageDetails | str] = field(
         default_factory=dict[str, PackageDetails | str]
+    )
+    # Release notes read in full, by id, installed version, and target version.
+    releases: dict[tuple[str, str | None, str | None], ReleaseHistory] = field(
+        default_factory=dict[tuple[str, str | None, str | None], ReleaseHistory]
     )
     # Where each package's installer comes from, by id; None when it cannot be read.
     downloads: dict[str, str | None] = field(default_factory=dict[str, str | None])

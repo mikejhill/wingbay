@@ -19,6 +19,8 @@ from wingbay.packages.core.models import (
     InstallerType,
     Package,
     PackageDetails,
+    ReleaseHistory,
+    ReleaseNotes,
     WinGetVersion,
 )
 from wingbay.packages.core.ports import DependencyReader, PackageCatalog
@@ -40,6 +42,8 @@ __all__ = [
     "PackageCatalog",
     "PackageDetails",
     "PowerShellCatalog",
+    "ReleaseHistory",
+    "ReleaseNotes",
     "WinGetVersion",
     "WingetRead",
     "WingetShow",

@@ -25,6 +25,7 @@ from wingbay.packages.core.models import (
     InstallerType,
     Package,
     PackageDetails,
+    ReleaseNotes,
 )
 from wingbay.shared import DisplayText
 
@@ -38,6 +39,8 @@ SEARCH_TIMEOUT: Final = 90.0
 FACTS_TIMEOUT: Final = 120.0
 DETAILS_TIMEOUT: Final = 30.0
 INSTALLED_TIMEOUT: Final = 60.0
+# Some manifests carry a whole changelog.
+NOTES_LENGTH: Final = 10_000
 QUIT_TIMEOUT: Final = 5.0
 STDERR_LINES: Final = 20
 MAX_QUERY_LENGTH: Final = 200
@@ -310,12 +313,12 @@ class BridgeRows:
     """Convert bridge rows into domain objects."""
 
     @staticmethod
-    def text(row: Mapping[str, object], key: str) -> str | None:
+    def text(row: Mapping[str, object], key: str, *, limit: int = 300) -> str | None:
         """Return a non-empty cleaned string field, or None."""
         value = row.get(key)
         if value is None:
             return None
-        text = DisplayText.clean(str(value), limit=300).strip()
+        text = DisplayText.clean(str(value), limit=limit).strip()
         return text or None
 
     @classmethod
@@ -430,6 +433,29 @@ class PowerShellCatalog:
             homepage=BridgeRows.text(fields, "homepage"),
             license=BridgeRows.text(fields, "license"),
             license_url=BridgeRows.text(fields, "licenseUrl"),
+        )
+
+    def releases(self, package: Package) -> tuple[str, ...]:
+        """Return every version of ``package`` the sources offer, in any order."""
+        rows = BridgeRows.rows(
+            self._bridge.request("releases", DETAILS_TIMEOUT, packageId=package.id)
+        )
+        fields = [cast("dict[str, object]", row) for row in rows if isinstance(row, dict)]
+        return tuple(v for row in fields if (v := BridgeRows.text(row, "version")) is not None)
+
+    def release_notes(self, package: Package, version: str | None) -> ReleaseNotes:
+        """Return what ``version`` changed, from its manifest."""
+        result = self._bridge.request(
+            "releaseNotes", DETAILS_TIMEOUT, packageId=package.id, version=version or ""
+        )
+        if not isinstance(result, dict):
+            msg = "The catalog bridge sent malformed release notes"
+            raise BridgeError(msg)
+        fields = cast("dict[str, object]", result)
+        return ReleaseNotes(
+            version=BridgeRows.text(fields, "version"),
+            text=BridgeRows.text(fields, "notes", limit=NOTES_LENGTH),
+            url=BridgeRows.text(fields, "url"),
         )
 
     def facts(self, action: Action, packages: Sequence[Package]) -> dict[str, InstallerFacts]:

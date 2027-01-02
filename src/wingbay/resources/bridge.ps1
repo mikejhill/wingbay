@@ -159,6 +159,7 @@ class WinGetSession {
     hidden [object]$_Factory
     hidden [System.Reflection.PropertyInfo]$_ComProperty
     hidden [type]$_Field
+    hidden [System.Reflection.FieldInfo]$_ReleaseField
     hidden [hashtable]$_Installed = @{}
     hidden [hashtable]$_Found = @{}
 
@@ -317,9 +318,38 @@ class WinGetSession {
     Return the package a list or search read, or $null.
     #>
     [object] Known([string]$id) {
-        if ($this._Found.ContainsKey($id)) { return $this.Com($this._Found[$id]) }
-        if ($this._Installed.ContainsKey($id)) { return $this.Com($this._Installed[$id]) }
+        $wrapper = $this.Wrapper($id)
+        if ($null -eq $wrapper) { return $null }
+        return $this.Com($wrapper)
+    }
+
+    <#
+    .SYNOPSIS
+    Return the module object of a package a list or search read, or $null.
+    #>
+    [object] Wrapper([string]$id) {
+        if ($this._Found.ContainsKey($id)) { return $this._Found[$id] }
+        if ($this._Installed.ContainsKey($id)) { return $this._Installed[$id] }
         return $null
+    }
+
+    <#
+    .SYNOPSIS
+    Return the COM object of one offered version, or $null.
+
+    .DESCRIPTION
+    Windows PowerShell cannot enumerate the COM list of versions, so the
+    module's own object finds the version.
+    #>
+    [object] Release([object]$wrapper, [string]$version) {
+        if (@($wrapper.AvailableVersions) -cnotcontains $version) { return $null }
+        $info = $wrapper.GetPackageVersionInfo($version)
+        if ($null -eq $this._ReleaseField) {
+            $flags = [Reflection.BindingFlags]'Instance, NonPublic'
+            $this._ReleaseField = $info.GetType().GetField('packageVersionInfo', $flags)
+            if ($null -eq $this._ReleaseField) { throw 'contract: packageVersionInfo is missing' }
+        }
+        return $this._ReleaseField.GetValue($info)
     }
 
     <#
@@ -356,6 +386,45 @@ class WinGetSession {
         $row.homepage = ConvertTo-BridgeText $metadata.PackageUrl
         $row.license = ConvertTo-BridgeText $metadata.License
         $row.licenseUrl = ConvertTo-BridgeText $metadata.LicenseUrl
+        return $row
+    }
+
+    <#
+    .SYNOPSIS
+    Return every version of a package the sources offer, in no fixed order.
+    #>
+    [object[]] Releases([string]$id) {
+        $rows = [System.Collections.Generic.List[object]]::new()
+        $wrapper = $this.Wrapper($id)
+        if ($null -eq $wrapper) { return $rows.ToArray() }
+        foreach ($version in @($wrapper.AvailableVersions)) {
+            $rows.Add([ordered]@{ version = ConvertTo-BridgeText $version })
+        }
+        return $rows.ToArray()
+    }
+
+    <#
+    .SYNOPSIS
+    Return the release notes of one version of a package, from its manifest.
+
+    .DESCRIPTION
+    Without a version, or with the version an install would get, this reads the
+    manifest the details request already fetched.
+    #>
+    [System.Collections.IDictionary] ReleaseNotes([string]$id, [string]$version) {
+        $row = [ordered]@{ version = ConvertTo-BridgeText $version; notes = $null; url = $null }
+        $com = $this.Known($id)
+        if ($null -eq $com) { return $row }
+        $release = $com.DefaultInstallVersion
+        if ($version -and ($null -eq $release -or [string]$release.Version -ne $version)) {
+            $release = $this.Release($this.Wrapper($id), $version)
+        }
+        if ($null -eq $release) { return $row }
+        $row.version = ConvertTo-BridgeText $release.Version
+        $metadata = $release.GetCatalogPackageMetadata()
+        if ($null -eq $metadata) { return $row }
+        $row.notes = ConvertTo-BridgeText $metadata.ReleaseNotes
+        $row.url = ConvertTo-BridgeText $metadata.ReleaseNotesUrl
         return $row
     }
 
@@ -511,6 +580,10 @@ function Invoke-Bridge {
                 $result = $session.Versions([string[]]@($request.ids))
             } elseif ($op -eq 'details') {
                 $result = $session.Details([string]$request.packageId)
+            } elseif ($op -eq 'releases') {
+                $result = $session.Releases([string]$request.packageId)
+            } elseif ($op -eq 'releaseNotes') {
+                $result = $session.ReleaseNotes([string]$request.packageId, [string]$request.version)
             } elseif ($op -eq 'facts') {
                 $result = $session.Facts([string]$request.action, [string[]]@($request.ids))
             } else {
