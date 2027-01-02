@@ -173,7 +173,7 @@ class SummaryScreen(Screen[Retry | None]):
         """Show the run log in its folder."""
         path = self.summary.log_path
         if path is None or not self.desktop.reveal(path):
-            say(self.app, "This run's log is no longer there.", warning=True)
+            say(self.app, messages.RUN_LOG_GONE, warning=True)
 
     def action_retry(self) -> None:
         """Plan the failed package actions that can succeed; pin changes can be queued again."""

@@ -52,6 +52,8 @@ KEYS: Final[dict[str, list[tuple[str, str]]]] = {
         ("Ctrl+C", "End the current WinGet command and skip the rest"),
         ("l", "Show or hide the log"),
         ("m", "Maximize or restore the log; Escape also restores it"),
+        ("o", "Show this run's log file in its folder"),
+        ("p", "Copy the log file's path, to follow it in another program"),
         ("End", "In the log (Tab moves to it): follow new lines again"),
     ],
     "SummaryScreen": [

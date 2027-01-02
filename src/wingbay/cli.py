@@ -32,6 +32,7 @@ from wingbay.runs import (
     Progress,
     Proposal,
     Retry,
+    RunLog,
     RunSummary,
 )
 from wingbay.self_upgrade import Terminal
@@ -364,7 +365,7 @@ class Cli:
         cancel = CancelToken()
         with self._interrupting(cancel):
             summary = self._service.run_queue(
-                proposal, self._progress(args.json), cancel, lost=self._broker_lost
+                proposal, self._progress(proposal, args.json), cancel, lost=self._broker_lost
             )
         self._show_summary(summary, as_json=args.json)
         if cancel.is_interrupted:
@@ -564,14 +565,15 @@ class Cli:
             if (choice := choices.get(line.strip().lower()[:1])) is not None:
                 return choice
 
-    def _progress(self, quiet: bool) -> Callable[[Progress], None]:  # noqa: FBT001 - one private caller passes the --quiet flag
+    def _progress(self, proposal: Proposal, quiet: bool) -> Callable[[Progress], None]:  # noqa: FBT001 - one private caller passes the --quiet flag
         """Return a progress sink that prints final item states."""
+        names = {item.seq: RunLog.name(item.title) for item in proposal.plan.items}
 
         def show(progress: Progress) -> None:
             if quiet or not progress.status.is_final:
                 return
             detail = f" - {DisplayText.clean(progress.detail)}" if progress.detail else ""
-            self._say(f"[{progress.seq}] {CliText.value(progress.status)}{detail}")
+            self._say(f"[{names[progress.seq]}] {CliText.value(progress.status)}{detail}")
 
         return show
 

@@ -1,4 +1,4 @@
-"""Run logs on disk: one file per run, all in one folder (ADR-0037, ADR-0041)."""
+"""Run logs on disk: one file per run, all in one folder (ADR-0037, ADR-0041, ADR-0045)."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ class FileJournal:
     """RunJournal adapter: plain UTF-8 text files under the logs folder.
 
     Each run gets ``<YYYYMMDD-HHMMSS>.log``: the plan, then everything about
-    each item, marked with its ``[seq]``. Logs that other programs write stay
+    each item, marked ``[<seq> <name>]``. Logs that other programs write stay
     their own files, and the run log names them: ``<run>.<seq>-<id>.installer.log``
     beside it for installers that take a log path, and WinGet's diagnostic log in
     its DiagOutputDir. Only the newest runs are kept.
@@ -45,6 +45,8 @@ class FileJournal:
         self._run: TextIO | None = None
         # Where each started item's installer writes its own log.
         self._installers: dict[int, Path] = {}
+        # Each item's name, for the mark on its lines.
+        self._titles: dict[int, str] = {}
         # Items whose output was written line by line as it arrived.
         self._streamed: set[int] = set()
 
@@ -55,6 +57,7 @@ class FileJournal:
 
     def begin(self, plan: Plan) -> None:
         """Create the run log and write what will run."""
+        self._titles = {item.seq: item.title for item in plan.items}
         self._run = self._create()
         if self._run is None:
             return
@@ -154,9 +157,9 @@ class FileJournal:
         return None
 
     def _write_item(self, seq: int, lines: list[str]) -> None:
-        """Append lines marked with the item's number, one mark per physical line."""
+        """Append lines marked with the item's number and name, one mark per physical line."""
         for text in lines:
-            for line in RunLog.mark(seq, text):
+            for line in RunLog.mark(seq, self._titles.get(seq, ""), text):
                 self._write_run(line)
 
     def _write_run(self, text: str) -> None:
