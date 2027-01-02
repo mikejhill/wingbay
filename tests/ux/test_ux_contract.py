@@ -10,7 +10,7 @@ import math
 import re
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast, override
@@ -53,6 +53,8 @@ from wingbay.packages import (
     InstallerFacts,
     Package,
     PackageDetails,
+    ReleaseHistory,
+    ReleaseNotes,
 )
 from wingbay.pins import Pin, PinKind
 from wingbay.planning import PinRequest, PlanItem, Request, Route, Step, UnknownRoutePolicy
@@ -75,12 +77,12 @@ from wingbay.runs import (
 from wingbay.settings import ConfigurationError
 from wingbay.shared import AppError, DisplayText
 from wingbay.tui.app import WingbayApp
-from wingbay.tui.model import GridState, TypeFilter
+from wingbay.tui.model import GridState, Load, TypeFilter
 from wingbay.tui.preferences import Preferences
 from wingbay.tui.screens import run as run_screen
 from wingbay.tui.screens.broker import BrokerDialog, BrokerLostDialog
 from wingbay.tui.screens.confirm import ConfirmUninstall, InstalledVersions, VersionList
-from wingbay.tui.screens.details import DetailsDialog
+from wingbay.tui.screens.details import LOADING_NOTES, DetailsDialog
 from wingbay.tui.screens.dialog import ButtonDialog
 from wingbay.tui.screens.help import GLOBAL, KEYS, HelpScreen
 from wingbay.tui.screens.history import LOG_GONE, HistoryLogScreen, HistoryScreen
@@ -798,8 +800,8 @@ async def test_ux_06_quitting_mid_run_still_records_how_the_step_ended(tmp_path:
 
     (log,) = tmp_path.glob("*-*.log")
     text = log.read_text(encoding="utf-8")
-    assert "[1] Result: Failed" in text
-    assert "[1] Detail: interrupted" in text
+    assert re.search(r"\[1 [^\]]+\] Result: Failed", text)
+    assert re.search(r"\[1 [^\]]+\] Detail: interrupted", text)
     assert "stopped early" in text
     assert rig.history.saved[0].message == "interrupted"
 
@@ -1445,6 +1447,68 @@ async def test_ux_15_demo_is_labelled() -> None:
 # UX-16
 
 
+class WordyRunner(GatedRunner):
+    """A runner whose result has a longer reason than a table cell shows."""
+
+    REASON = "close relay.exe first; " + "it runs from the package folder, " * 5 + "and that is all"
+
+    @override
+    def run(
+        self,
+        item: PlanItem,
+        progress: ProgressSink,
+        installer_log: str | None = None,
+        cancel: CancelToken | None = None,
+    ) -> ItemResult:
+        super().run(item, progress, installer_log, cancel)
+        return ItemResult(item.seq, ItemStatus.SKIPPED, message=self.REASON)
+
+
+async def test_ux_16_the_log_file_can_be_reached_during_a_run(tmp_path: Path) -> None:
+    world = FakeWorld.generate(40)
+    runner = GatedRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner, logs=tmp_path)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        run = await start_gated_run(pilot, runner)
+        (path,) = tmp_path.glob("*-*[0-9].log")
+        log = run.query_one(LiveLog)
+        await wait_for(pilot, lambda: bool(log.border_subtitle), then_settle=False)
+        assert str(log.border_subtitle) == str(path)
+        assert "Command: winget upgrade" in path.read_text(encoding="utf-8"), "written as it runs"
+        await pilot.press("p", "o")
+        assert rig.desktop.copied == [str(path)]
+        assert rig.desktop.opened == [str(path)]
+        runner.release.set()
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+
+
+async def test_ux_16_a_run_without_a_log_file_says_so() -> None:
+    world = FakeWorld.generate(40)
+    runner = GatedRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await start_gated_run(pilot, runner)
+        await pilot.press("p", "o")
+        assert (rig.desktop.copied, rig.desktop.opened) == ([], [])
+        runner.release.set()
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+
+
+async def test_ux_16_the_log_shows_the_whole_reason() -> None:
+    world = FakeWorld.generate(40)
+    runner = WordyRunner(world)
+    rig = Rig(world=world, broker=BrokerState.NOT_INSTALLED, runner=runner)
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await start_gated_run(pilot, runner)
+        runner.release.set()
+        await wait_for(pilot, lambda: isinstance(rig.app.screen, SummaryScreen), timeout=10)
+        lines = summary_of(rig.app).transcript
+        assert any(line.endswith(f"Skipped: {WordyRunner.REASON}") for line in lines)
+
+
 async def test_ux_16_run_logs_are_visible_during_and_after(tmp_path: Path) -> None:
     world = FakeWorld.generate(40)
     runner = GatedRunner(world)
@@ -1467,7 +1531,10 @@ async def test_ux_16_run_logs_are_visible_during_and_after(tmp_path: Path) -> No
         assert "Log:" in static_text(rig.app, "#summary-hint")
         assert rig.app.screen.query_one("#summary-log").display, "the run log stays visible"
         assert summary.transcript, "the summary keeps every line the run showed"
-        assert all(re.match(r"\d\d:\d\d:\d\d \[\d+\]", line) for line in summary.transcript)
+        name = summary.plan.items[0].package.name
+        assert all(
+            re.match(rf"\d\d:\d\d:\d\d \[{re.escape(name)}\] ", line) for line in summary.transcript
+        ), "every line names its package"
 
         await pilot.press("enter")
         await pilot.pause()
@@ -2371,6 +2438,109 @@ async def test_ux_27_the_details_dialog_fills_in_when_opened_early() -> None:
         await highlight(pilot, rig.app, unpinned_upgrade(rig))
         await pilot.press("d")
         await wait_for(pilot, lambda: "Publisher:" in static_text(rig.app, "#details-body"))
+
+
+# UX-53
+
+
+class ScriptedReleases(FakeCatalog):
+    """A catalog with a version between the installed and available ones."""
+
+    def __init__(self, world: FakeWorld, notes: dict[str, ReleaseNotes]) -> None:
+        super().__init__(world)
+        self.notes = notes
+        self.reads = 0
+
+    @override
+    def releases(self, package: Package) -> tuple[str, ...]:
+        self._pause("releases")
+        return tuple(self.notes)
+
+    @override
+    def release_notes(self, package: Package, version: str | None) -> ReleaseNotes:
+        self.reads += 1
+        return self.notes.get(version or "", ReleaseNotes(version))
+
+
+def rig_with_releases(notes: dict[str, ReleaseNotes]) -> tuple[Rig, ScriptedReleases, str]:
+    """A rig whose first unpinned upgrade goes from 1.0 to 1.2."""
+    rig = Rig()
+    package_id = unpinned_upgrade(rig)
+    entry = rig.world.installed[package_id]
+    behind = replace(entry.package, installed_version="1.0", available_version="1.2")
+    rig.world.installed[package_id] = replace(entry, package=behind)
+    catalog = ScriptedReleases(rig.world, notes)
+    rig.app = WingbayApp(
+        PackageService(catalog, rig.runner, rig.gateway, pin_store=rig.pins), demo=True
+    )
+    return rig, catalog, package_id
+
+
+async def test_ux_53_details_show_what_an_upgrade_changes() -> None:
+    newest = ReleaseNotes("1.2", "Fixed [a crash].\n- Faster.", "https://example.com/1.2")
+    rig, catalog, package_id = rig_with_releases(
+        {"1.1": ReleaseNotes("1.1", "Added themes."), "1.2": newest}
+    )
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, package_id)
+        assert catalog.reads == 0, "notes are read only for the dialog"
+        await pilot.press("d")
+        await settle(pilot)
+
+        assert static_text(rig.app, "#details-notes") == (
+            "1.2\nFixed [a crash].\n- Faster.\nhttps://example.com/1.2\n\n1.1\nAdded themes."
+        )
+        await pilot.press("escape", "d")
+        await settle(pilot)
+        assert "Added themes." in static_text(rig.app, "#details-notes")
+        assert catalog.reads == 2, "complete notes are kept"
+
+
+async def test_ux_53_missing_notes_are_said_once() -> None:
+    rig, _, package_id = rig_with_releases({"1.1": ReleaseNotes("1.1")})
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, package_id)
+        await pilot.press("d")
+        await settle(pilot)
+
+        assert static_text(rig.app, "#details-notes") == (
+            "WinGet has no release notes for 1.2, 1.1."
+        )
+
+
+async def test_ux_53_a_failed_read_is_tried_again_next_time() -> None:
+    rig, catalog, package_id = rig_with_releases({"1.2": ReleaseNotes("1.2", "Added themes.")})
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, package_id)
+        catalog.fail_next = "releases"
+        await pilot.press("d")
+        await settle(pilot)
+        assert static_text(rig.app, "#details-notes") == "The release notes could not be read."
+
+        await pilot.press("escape", "d")
+        await settle(pilot)
+        assert "Added themes." in static_text(rig.app, "#details-notes")
+
+
+async def test_ux_53_long_notes_scroll_with_j_and_k() -> None:
+    long = "\n".join(f"Fixed bug {n}." for n in range(80))
+    rig, _, package_id = rig_with_releases({"1.2": ReleaseNotes("1.2", long)})
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, package_id)
+        await pilot.press("d")
+        await settle(pilot)
+        dialog = rig.app.screen.query_one("#details-dialog")
+        await pilot.press("j", "j", "k")
+        await pilot.pause()
+        assert dialog.scroll_y == 1
 
 
 async def test_ux_22_help_scrolls_as_one_page() -> None:
@@ -3601,7 +3771,9 @@ class GatedService(PackageService):
 
     def __init__(self, rig: Rig) -> None:
         super().__init__(FakeCatalog(rig.world), rig.runner, rig.gateway, pin_store=rig.pins)
-        self.gates = {name: threading.Event() for name in ("installed", "propose", "details")}
+        self.gates = {
+            name: threading.Event() for name in ("installed", "propose", "details", "notes")
+        }
         self.broken = ""
         for gate in self.gates.values():
             gate.set()
@@ -3621,6 +3793,11 @@ class GatedService(PackageService):
     def details(self, package: Package) -> PackageDetails:
         self._wait("details")
         return super().details(package)
+
+    @override
+    def release_history(self, package: Package) -> Iterator[ReleaseHistory]:
+        self._wait("notes")
+        yield from super().release_history(package)
 
     @override
     def propose(
@@ -3709,10 +3886,11 @@ async def test_ux_54_preparing_review_shows_the_bar_until_it_opens_or_fails(brok
         assert not bar.moving
 
 
-async def test_ux_54_details_show_the_bar_until_the_description_arrives() -> None:
+async def test_ux_54_details_show_the_bar_until_everything_is_read() -> None:
     rig = Rig()
     service = GatedService(rig)
     service.gates["details"].clear()
+    service.gates["notes"].clear()
     app = WingbayApp(service, demo=True)
 
     async with app.run_test(size=SIZE) as pilot:
@@ -3721,10 +3899,18 @@ async def test_ux_54_details_show_the_bar_until_the_description_arrives() -> Non
             await pilot.press("d")
             await wait_for(pilot, lambda: showing(app, DetailsDialog), then_settle=False)
             await wait_for(pilot, lambda: moving(app, "#details-loading"), then_settle=False)
+            service.gates["details"].set()
+            await wait_for(
+                pilot,
+                lambda: "synthetic demo" in static_text(app, "#details-body"),
+                then_settle=False,
+            )
+            assert moving(app, "#details-loading"), "the release notes are still on their way"
         finally:
             service.gates["details"].set()
-        await wait_for(pilot, lambda: "synthetic demo" in static_text(app, "#details-body"))
-        assert not moving(app, "#details-loading")
+            service.gates["notes"].set()
+        await wait_for(pilot, lambda: not moving(app, "#details-loading"))
+        assert LOADING_NOTES not in static_text(app, "#details-notes")
 
 
 async def test_ux_54_details_read_before_the_dialog_is_mounted_leave_no_bar() -> None:
@@ -3761,3 +3947,89 @@ async def test_ux_54_a_quick_read_shows_no_bar() -> None:
         await pilot.pause(LOADING_DELAY + 0.1)
         shown.append(bar.moving)
     assert shown == [False, False]
+
+
+# UX-55 Reading ahead
+
+
+class SlowProbe(FakeSettingsProbe):
+    """A settings probe that counts its reads, and waits for ``release`` in each."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls = 0
+        self.release = threading.Event()
+
+    @override
+    def risky(self) -> tuple[RiskySetting, ...]:
+        self.calls += 1
+        assert self.release.wait(10)
+        return super().risky()
+
+
+async def test_ux_55_what_review_needs_is_read_before_enter() -> None:
+    rig = Rig()
+    probe = SlowProbe()
+    probe.release.set()
+    rig.service.settings_probe = probe
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("2", "x")
+        await wait_for(pilot, lambda: probe.calls == 1)
+        await pilot.press("j", "u", "enter")
+        await wait_for(pilot, lambda: showing(rig.app, ReviewScreen))
+
+        assert probe.calls == 1, "Review used what was read while the row was selected"
+
+
+async def test_ux_55_review_shows_the_queue_at_enter_not_the_one_read_ahead() -> None:
+    rig = Rig()
+    probe = SlowProbe()
+    rig.service.settings_probe = probe
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: grid_state(rig.app).load is Load.LOADED, then_settle=False)
+        await pilot.press("2", "x", "u")
+        await wait_for(pilot, lambda: probe.calls == 1, then_settle=False)
+        # The first read is still on its way when the queue changes and Enter comes.
+        await pilot.press("j", "x", "u", "enter")
+        probe.release.set()
+        await wait_for(pilot, lambda: showing(rig.app, ReviewScreen))
+
+        review = rig.app.screen
+        assert isinstance(review, ReviewScreen)
+        queued = {r.package.id for r in grid_state(rig.app).queue.requests()}
+        assert len(queued) == 2
+        assert {i.package.id for i in review.proposal.plan.items} == queued
+
+
+async def test_ux_55_a_refresh_reads_again() -> None:
+    rig = Rig()
+    probe = SlowProbe()
+    probe.release.set()
+    rig.service.settings_probe = probe
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await pilot.press("2", "x", "u")
+        await wait_for(pilot, lambda: probe.calls == 1)
+        await pilot.press("R")
+
+        await wait_for(pilot, lambda: probe.calls == 2)
+
+
+async def test_ux_55_nothing_is_read_ahead_without_a_choice() -> None:
+    rig = Rig()
+    probe = SlowProbe()
+    probe.release.set()
+    rig.service.settings_probe = probe
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        main = main_screen(rig.app)
+        await pilot.press("j", "j", "k")
+        await pilot.pause(main.prepare_delay * 2)
+        await settle(pilot)
+
+        assert probe.calls == 0

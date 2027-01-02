@@ -20,6 +20,7 @@ from wingbay.packages import (
     InstallerType,
     PackageDetails,
     PowerShellCatalog,
+    ReleaseNotes,
 )
 from wingbay.packages.adapters import bridge as bridge_module
 from wingbay.packages.adapters.bridge import BridgeContract, BridgeRows
@@ -115,6 +116,24 @@ def test_details_map_manifest_fields(bridge: BridgeProcess) -> None:
 def test_malformed_details_fail(bridge: BridgeProcess) -> None:
     with pytest.raises(BridgeError):
         PowerShellCatalog(bridge).details(package("Contoso.Malformed"))
+
+
+def test_releases_drop_rows_without_a_version(bridge: BridgeProcess) -> None:
+    assert PowerShellCatalog(bridge).releases(package()) == ("2.0", "1.5")
+
+
+@pytest.mark.parametrize(("asked", "answered"), [("1.5", "1.5"), (None, "2.0")])
+def test_release_notes_keep_their_lines_but_no_escapes(
+    bridge: BridgeProcess, asked: str | None, answered: str
+) -> None:
+    notes = PowerShellCatalog(bridge).release_notes(package(), asked)
+
+    assert notes == ReleaseNotes(answered, "Fixed a crash.\n- Faster.", None)
+
+
+def test_malformed_release_notes_fail(bridge: BridgeProcess) -> None:
+    with pytest.raises(BridgeError):
+        PowerShellCatalog(bridge).release_notes(package("Contoso.Malformed"), None)
 
 
 def test_facts_for_nothing_is_empty(bridge: BridgeProcess) -> None:

@@ -7,7 +7,12 @@ import subprocess
 
 import pytest
 
-from wingbay.risks import RiskySetting, WingetSettingsProbe, winget_settings
+from wingbay.risks import (
+    RiskySetting,
+    SettingsUnreadableError,
+    WingetSettingsProbe,
+    winget_settings,
+)
 from wingbay.risks.winget_settings import RISKS
 
 SETTINGS = [setting for setting, _policy, _flag, _allows in RISKS]
@@ -49,9 +54,27 @@ def test_a_policy_and_its_setting_are_both_listed() -> None:
     assert [f.name for f in found] == ["EnableLocalManifestFiles", "LocalManifestFiles"]
 
 
-@pytest.mark.parametrize("output", [None, "", "not json", "[]", '{"adminSettings": []}'])
-def test_unreadable_settings_are_not_risky(output: str | None) -> None:
+@pytest.mark.parametrize("output", ["", "not json", "[]", '{"adminSettings": []}'])
+def test_settings_in_an_unknown_form_are_not_risky(output: str) -> None:
     assert risky(output) == ()
+
+
+def test_unreadable_settings_say_so_and_keep_the_policies() -> None:
+    with pytest.raises(SettingsUnreadableError) as raised:
+        risky(None, "EnableHashOverride")
+
+    assert [risk.name for risk in raised.value.found] == ["EnableHashOverride"]
+
+
+def test_a_failed_export_is_unreadable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(winget_settings.shutil, "which", lambda _name: "winget.exe")
+    monkeypatch.setattr(
+        winget_settings.subprocess,
+        "run",
+        lambda args, **_options: subprocess.CompletedProcess(args, 1, b"{}", b""),
+    )
+
+    assert WingetSettingsProbe.exported_settings() is None
 
 
 def test_settings_are_read_with_winget(monkeypatch: pytest.MonkeyPatch) -> None:

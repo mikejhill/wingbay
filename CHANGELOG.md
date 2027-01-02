@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/mikejhill/wingbay/compare/v0.28.0...v0.29.0) (2027-01-02)
+
+
+### Features
+
+* show a package's publisher and download site ([#130](https://github.com/mikejhill/wingbay/issues/130)) ([d7b26b7](https://github.com/mikejhill/wingbay/commit/d7b26b7a35205d4b9331e19c42dfe4b9bb5ae79c))
+
 ## [0.28.0](https://github.com/mikejhill/wingbay/compare/v0.27.0...v0.28.0) (2027-01-01)
 
 

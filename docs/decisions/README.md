@@ -54,9 +54,12 @@ To add a record, copy the structure of an existing one, take the next free numbe
 | [0034](0034-take-no-letter-for-yes-in-a-dialog.md) | Take no letter for yes in a dialog | accepted |
 | [0035](0035-quit-only-with-ctrl-c-twice.md) | Quit only with Ctrl+C twice | accepted; `q` in Help superseded by 0039 |
 | [0036](0036-end-the-brokers-winget-when-the-pipe-closes.md) | End the broker's WinGet when the pipe closes | accepted |
-| [0037](0037-keep-one-log-per-run.md) | Keep one log per run | accepted |
+| [0037](0037-keep-one-log-per-run.md) | Keep one log per run | accepted; `[seq]` mark superseded by 0045 |
 | [0038](0038-choose-among-installed-versions-to-uninstall.md) | Choose among installed versions to uninstall | accepted |
 | [0039](0039-select-with-x-and-leave-pages-with-q.md) | Select with x, dequeue with z, and leave pages with q | accepted |
 | [0040](0040-confirm-actions-on-pinned-packages-when-queued.md) | Confirm actions on pinned packages when queued | accepted |
 | [0041](0041-keep-run-logs-in-one-folder.md) | Keep run logs in one folder | accepted |
+| [0045](0045-mark-run-log-lines-with-the-package-name.md) | Mark run log lines with the package name | accepted |
 | [0042](0042-show-the-download-site-beside-the-publisher.md) | Show the download site beside the publisher | accepted |
+| [0043](0043-read-release-notes-from-winget-manifests.md) | Read release notes from WinGet manifests | accepted |
+| [0044](0044-read-ahead-for-review.md) | Read ahead for Review | accepted |

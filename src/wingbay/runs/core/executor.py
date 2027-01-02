@@ -174,13 +174,15 @@ class Executor:
         opened: OpenedBroker | None = None,
         *,
         lost: BrokerLost | None = None,
+        log_opened: Callable[[str], None] | None = None,
     ) -> RunSummary:
         """Run every item of ``plan`` and return the summary.
 
         Cancelling stops the queue after the current item; interrupting also
         ends the current WinGet command. A running installer is never killed.
         Remaining items are marked skipped.
-        The journal, when given, keeps a log of the run.
+        The journal, when given, keeps a log of the run; ``log_opened`` gets its
+        path before the first item starts.
 
         When the broker stops during the run, ``lost`` decides, before the next
         admin item it would have run, whether to restart it for the admin items
@@ -191,6 +193,8 @@ class Executor:
         log = journal or NullJournal()
         log.begin(plan)
         summary = RunSummary(plan, log_path=log.path)
+        if log.path is not None and log_opened is not None:
+            log_opened(log.path)
         report = self._journaled(progress, log)
         broker = opened or self.open_broker(plan)
         if broker.warning is not None:

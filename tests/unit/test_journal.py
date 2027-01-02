@@ -40,15 +40,15 @@ def test_a_failed_item_log_explains_the_code_and_keeps_output(tmp_path: Path) ->
     assert journal.item_log(1) == str(path)
     log = path.read_text(encoding="utf-8")
     assert "Wingbay run: 1 step\n" in log
-    assert "[1] Command: winget upgrade --exact --id Contoso.Item1" in log
-    assert re.search(r"^\d\d:\d\d:\d\d \[1\] Found Contoso\.Item1$", log, re.MULTILINE), (
+    assert "[1 Item1] Command: winget upgrade --exact --id Contoso.Item1" in log
+    assert re.search(r"^\d\d:\d\d:\d\d \[1 Item1\] Found Contoso\.Item1$", log, re.MULTILINE), (
         "output lines are timestamped and control characters stripped"
     )
     assert "Code: 1603" in log
     assert "Meaning: The installer hit a fatal error" in log
     assert "Output:" not in log, "output already written line by line is not repeated"
-    assert "[1] Result: Failed" in log
-    assert "[1] Detail: installer exit 1603" in log
+    assert "[1 Item1] Result: Failed" in log
+    assert "[1 Item1] Detail: installer exit 1603" in log
     assert "Run finished: 0 done, 1 failed, 0 skipped" in log
 
 
@@ -69,6 +69,21 @@ def test_each_item_reads_back_only_its_own_lines(tmp_path: Path) -> None:
     assert RunLog.item_lines(log, 2) == []
 
 
+def test_a_log_from_an_older_version_still_reads_back() -> None:
+    log = "09:00:00 [2] Found Contoso Tool\n09:00:01 [12] [x] other\n"
+
+    assert RunLog.item_lines(log, 2) == ["09:00:00 Found Contoso Tool"]
+    assert RunLog.item_lines(log, 12) == ["09:00:01 [x] other"]
+
+
+def test_a_mark_stays_whole_whatever_the_name() -> None:
+    (line,) = RunLog.mark(3, "Contoso [Beta]\nTool " + "x" * 80, "Found")
+
+    assert line.startswith("[3 Contoso (Beta) Tool xxx")
+    assert len(line) < 60, "a long name is cut"
+    assert RunLog.item_lines(f"09:00:00 {line}", 3) == ["09:00:00 Found"]
+
+
 def test_an_item_skipped_before_it_started_says_why(tmp_path: Path) -> None:
     journal = FileJournal(tmp_path, now=NOW)
     journal.begin(Plan((item(1),)))
@@ -76,8 +91,8 @@ def test_an_item_skipped_before_it_started_says_why(tmp_path: Path) -> None:
     journal.finished(item(1), ItemResult(1, ItemStatus.SKIPPED, message="cancelled before start"))
 
     log = Path(journal.path or "").read_text(encoding="utf-8")
-    assert "[1] Result: Skipped" in log
-    assert "[1] Detail: cancelled before start" in log
+    assert "[1 Item1] Result: Skipped" in log
+    assert "[1 Item1] Detail: cancelled before start" in log
     assert journal.item_log(1) is None
 
 
@@ -143,7 +158,7 @@ def test_output_that_was_not_streamed_is_kept_with_the_result(tmp_path: Path) ->
     journal.finished(planned, ItemResult(1, ItemStatus.FAILED, exit_code=1603, output="boom"))
 
     log = Path(journal.item_log(1) or "").read_text(encoding="utf-8")
-    assert re.search(r"\[1\] Output:\n\S+ \[1\] boom\n", log)
+    assert re.search(r"\[1 Item1\] Output:\n\S+ \[1 Item1\] boom\n", log)
 
 
 def test_a_blocked_step_does_not_claim_to_run(tmp_path: Path) -> None:
@@ -154,5 +169,5 @@ def test_a_blocked_step_does_not_claim_to_run(tmp_path: Path) -> None:
     journal.started(planned, "winget upgrade")
 
     log = Path(journal.item_log(1) or "").read_text(encoding="utf-8")
-    assert "[1] Not run: no installer applies to this PC" in log
+    assert "[1 Item1] Not run: no installer applies to this PC" in log
     assert "Runs as" not in log

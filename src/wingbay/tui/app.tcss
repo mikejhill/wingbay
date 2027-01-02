@@ -286,6 +286,11 @@ BrokerDialog, ConfirmPinned, ConfirmUninstall, DetailsDialog, HelpScreen, PinDia
     padding-bottom: 1;
 }
 
+#details-notes-title {
+    text-style: bold;
+    padding-top: 1;
+}
+
 /* Tall enough for every row, so only the dialog scrolls. */
 #help-keys, #help-types, #help-legend, #help-pins {
     height: auto;

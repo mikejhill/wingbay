@@ -10,7 +10,7 @@ from textual.binding import Binding, BindingType
 from textual.screen import Screen
 from textual.widgets import Footer, RichLog, Static
 
-from wingbay import labels
+from wingbay import labels, messages
 from wingbay.planning import PlanItem, WingetCommand
 from wingbay.runs import ItemResult, ItemStatus, RunLog
 from wingbay.shared import DisplayText, ExitCodes
@@ -101,7 +101,7 @@ class LogScreen(Screen[None]):
     def action_open_folder(self) -> None:
         """Show the run log in its folder."""
         if self.log_path is None or not self.desktop.reveal(self.log_path):
-            say(self.app, "This run's log is no longer there.", warning=True)
+            say(self.app, messages.RUN_LOG_GONE, warning=True)
 
     def action_back(self) -> None:
         """Back to the summary."""

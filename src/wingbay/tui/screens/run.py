@@ -11,6 +11,7 @@ from typing import ClassVar, Final, cast, override
 
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
+from textual.content import Content
 from textual.screen import Screen
 from textual.widgets import DataTable, Footer, ProgressBar, Static
 
@@ -25,9 +26,11 @@ from wingbay.runs import (
     Progress,
     Proposal,
     RunDeclinedError,
+    RunLog,
     RunSummary,
 )
 from wingbay.shared import AppError, DisplayText, Duration
+from wingbay.tui.desktop import Desktop, desktop_of
 from wingbay.tui.host import AppHost
 from wingbay.tui.screens.broker import BrokerDialog, BrokerLostDialog
 from wingbay.tui.steps import ReviewRow
@@ -55,6 +58,8 @@ class RunScreen(Screen[RunSummary | None]):
         Binding("s", "skip", "Skip Waiting", show=False),
         Binding("l", "toggle_log", "Log"),
         Binding("m", "maximize_log", "Maximize Log"),
+        Binding("o", "open_folder", "Log Folder"),
+        Binding("p", "copy_log_path", "Copy Log Path"),
         Binding("escape", "restore", "Back", show=False),
     ]
 
@@ -68,6 +73,8 @@ class RunScreen(Screen[RunSummary | None]):
         self._started: set[int] = set()
         self._items = {item.seq: item for item in proposal.plan.items}
         self._transcript: list[str] = []
+        # The run's log file, once it exists.
+        self._log_path: str | None = None
         # The running item's row, what it is doing, and since when.
         self._doing: tuple[str, str, float] | None = None
 
@@ -75,6 +82,11 @@ class RunScreen(Screen[RunSummary | None]):
     def wingbay(self) -> AppHost:
         """The application, typed."""
         return cast("AppHost", self.app)
+
+    @property
+    def desktop(self) -> Desktop:
+        """The desktop helpers the app carries."""
+        return desktop_of(self.app)
 
     @override
     def compose(self) -> ComposeResult:
@@ -121,6 +133,7 @@ class RunScreen(Screen[RunSummary | None]):
             expect = labels.counted(prompts, "UAC prompt")
             heading += "  ·  " + messages.RUN_PROMPTS.format(prompts=expect)
         self._status(heading)
+        self.query_one("#run-log", LiveLog).border_title = labels.RUN_LOG
         self.set_interval(TICK_SECONDS, self._tick)
         self.run_worker(self._run, thread=True, exclusive=True, group="run")
 
@@ -145,6 +158,21 @@ class RunScreen(Screen[RunSummary | None]):
         self.toggle_class("log-maximized")
         maximized = self.has_class("log-maximized")
         (log if maximized else self.query_one("#run-items", DataTable)).focus()
+
+    def action_open_folder(self) -> None:
+        """Show the run's log file in its folder."""
+        if self._log_path is None:
+            say(self.app, messages.RUN_NO_LOG)
+        elif not self.desktop.reveal(self._log_path):
+            say(self.app, messages.RUN_LOG_GONE, warning=True)
+
+    def action_copy_log_path(self) -> None:
+        """Copy the log file's path, so another program can follow the file."""
+        if self._log_path is None:
+            say(self.app, messages.RUN_NO_LOG)
+            return
+        self.desktop.copy(self.app, self._log_path)
+        say(self.app, messages.COPIED_PATH)
 
     def action_restore(self) -> None:
         """Escape gives a maximized log's room back; a run cannot be left."""
@@ -176,9 +204,18 @@ class RunScreen(Screen[RunSummary | None]):
         def report_pin(result: PinStepResult) -> None:
             self._hand(self._pin_progress, result)
 
+        def log_opened(path: str) -> None:
+            self._hand(self._show_log_path, path)
+
         try:
             summary = self.wingbay.service.run_queue(
-                self.proposal, report, self.cancel, report_pin, self._ask, lost=self._lost
+                self.proposal,
+                report,
+                self.cancel,
+                report_pin,
+                self._ask,
+                lost=self._lost,
+                log_opened=log_opened,
             )
         except RunDeclinedError:
             self.declined = True
@@ -239,16 +276,22 @@ class RunScreen(Screen[RunSummary | None]):
         summary.transcript = list(self._transcript)
         self.dismiss(summary)
 
-    def _log(self, text: str) -> None:
-        """Write one timestamped line to the run log and keep it for the summary."""
-        line = f"{datetime.now().astimezone():%H:%M:%S} {text}"
+    def _show_log_path(self, path: str) -> None:
+        """Name the log file on the log's border."""
+        self._log_path = path
+        self.query_one("#run-log", LiveLog).border_subtitle = Content(path)
+
+    def _log(self, title: str, text: str) -> None:
+        """Write one line about the package ``title`` to the log; the summary keeps it too."""
+        line = f"{datetime.now().astimezone():%H:%M:%S} [{RunLog.name(title)}] {text}"
         self._transcript.append(line)
         self.query_one("#run-log", LiveLog).add(line)
 
     def _progress(self, progress: Progress) -> None:
+        item = self._items[progress.seq]
         if progress.output:
             for line in DisplayText.clean(progress.output).splitlines():
-                self._log(f"[{progress.seq}]   {line}")
+                self._log(item.title, f"  {line}")
             return
         table = self.query_one("#run-items", DataTable)
         key = str(progress.seq)
@@ -257,15 +300,15 @@ class RunScreen(Screen[RunSummary | None]):
         table.update_cell(key, "detail", detail)
         running = progress.status is ItemStatus.RUNNING and detail
         self._doing = (key, detail, time.monotonic()) if running else None
-        item = self._items.get(progress.seq)
         if progress.status is ItemStatus.RUNNING and progress.seq not in self._started:
             self._started.add(progress.seq)
             table.move_cursor(row=table.get_row_index(key))
-            if item is not None:
-                self._log(f"[{progress.seq}] $ {WingetCommand.text(item)}")
+            self._log(item.title, f"$ {WingetCommand.text(item)}")
         if progress.status.is_final:
             text = labels.ITEM_STATUS[progress.status.value]
-            self._log(f"[{progress.seq}] {text}{': ' + detail if detail else ''}")
+            # The table's detail is cut to one short line; the log has room for all of it.
+            reason = DisplayText.cell(progress.detail, limit=2000)
+            self._log(item.title, f"{text}{': ' + reason if reason else ''}")
             self._finished += 1
             self.query_one("#run-progress", ProgressBar).advance(1)
             if not self.cancel.is_cancelled:
@@ -296,13 +339,13 @@ class RunScreen(Screen[RunSummary | None]):
         table.update_cell(
             key, "detail", DisplayText.cell(result.message or result.detail, limit=80)
         )
-        where = f"[{result.step.label}]"
+        name, step = result.package.name, result.step.label
         if result.status is ItemStatus.RUNNING:
             table.move_cursor(row=table.get_row_index(key))
-            self._log(f"{where} {result.package.id} {result.detail}".rstrip())
+            self._log(name, f"{step} {result.detail}".rstrip())
             return
         detail = f": {result.message}" if result.message else ""
-        self._log(f"{where} {result.package.id} {result.status}{detail}")
+        self._log(name, f"{step} {result.status}{detail}")
         self._finished += 1
         self.query_one("#run-progress", ProgressBar).advance(1)
         if not self.cancel.is_cancelled:

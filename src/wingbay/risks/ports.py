@@ -12,7 +12,11 @@ class SettingsProbe(Protocol):
     """Read the WinGet settings and policies that weaken WinGet's own checks."""
 
     def risky(self) -> tuple[RiskySetting, ...]:
-        """The risky settings and policies that are on now; empty when none or unreadable."""
+        """The risky settings and policies that are on now; empty when none are.
+
+        Raises:
+            SettingsUnreadableError: If WinGet's settings cannot be read.
+        """
 
 
 class Acknowledgements(Protocol):

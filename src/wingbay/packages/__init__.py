@@ -7,6 +7,7 @@ from wingbay.packages.adapters.bridge import (
     PowerShellCatalog,
 )
 from wingbay.packages.adapters.manifest import WingetShow
+from wingbay.packages.adapters.winget_read import WingetRead
 from wingbay.packages.core.errors import CatalogError
 from wingbay.packages.core.models import (
     Action,
@@ -18,6 +19,8 @@ from wingbay.packages.core.models import (
     InstallerType,
     Package,
     PackageDetails,
+    ReleaseHistory,
+    ReleaseNotes,
     WinGetVersion,
 )
 from wingbay.packages.core.ports import DependencyReader, PackageCatalog
@@ -39,6 +42,9 @@ __all__ = [
     "PackageCatalog",
     "PackageDetails",
     "PowerShellCatalog",
+    "ReleaseHistory",
+    "ReleaseNotes",
     "WinGetVersion",
+    "WingetRead",
     "WingetShow",
 ]
