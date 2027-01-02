@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable, Iterator
 from functools import partial
 from typing import ClassVar, Final, cast, override
@@ -23,7 +24,7 @@ from wingbay.history import HistoryEntry
 from wingbay.packages import Action, CatalogError, Package, PackageDetails, ReleaseHistory
 from wingbay.pins import Pin, PinCommand, PinError, PinKind
 from wingbay.planning import PinRequest, Privilege, Request, Step, WingetCommand
-from wingbay.runs import Proposal, Retry, RunSummary
+from wingbay.runs import READ_SECONDS, Proposal, Retry, RunSummary
 from wingbay.shared import AppError, CommandLine, DisplayText
 from wingbay.tui.host import AppHost
 from wingbay.tui.model import (
@@ -65,6 +66,8 @@ FLEX_FLOOR: Final = 8
 SEARCH_DELAY: Final = 0.6
 # Seconds the cursor rests on a row before its description is read.
 DETAIL_DELAY: Final = 0.2
+# Seconds without a selection, queue, or cursor change before reading ahead for Review.
+PREPARE_DELAY: Final = 0.2
 NO_DESCRIPTION: Final = "No description available."
 LOADING_DETAILS: Final = "Loading the description…"
 TYPES: Final = tuple(TypeFilter)
@@ -171,6 +174,12 @@ class MainScreen(Screen[None]):
         self._cursors: dict[TypeFilter, str] = {}
         self.detail_delay = DETAIL_DELAY
         self._detail_timer: Timer | None = None
+        self.prepare_delay = PREPARE_DELAY
+        self._prepare_timer: Timer | None = None
+        self._preparing = False
+        # What was last read ahead for Review, and when.
+        self._prepared: tuple[object, ...] = ()
+        self._prepared_at = 0.0
         # True while the cursor sits where a rebuild left it, not where the user put it.
         self._cursor_fresh = True
 
@@ -224,6 +233,7 @@ class MainScreen(Screen[None]):
         self.state.selection.toggle(package.id)
         self._update_mark(package)
         self._show_status()
+        self._schedule_prepare()
 
     def action_select_all(self, everything: bool = False) -> None:  # noqa: FBT001, FBT002 - binding argument
         """Select every eligible visible row; ``everything`` takes pinned and unknown ones too."""
@@ -439,6 +449,7 @@ class MainScreen(Screen[None]):
             self._cursor_fresh = False
         self._show_status()
         self._schedule_details()
+        self._schedule_prepare()
 
     # Workers (run in threads; hand results back to the UI thread)
 
@@ -553,6 +564,7 @@ class MainScreen(Screen[None]):
         pin_error: str | None,
     ) -> None:
         self._loading = False
+        self._prepared = ()
         self.state.replace_installed(packages)
         self.state.replace_pins(pins, pin_error)
         dropped = self.state.revalidate_queue()
@@ -835,6 +847,7 @@ class MainScreen(Screen[None]):
         self._render_types()
         self._render_empty()
         self._show_status()
+        self._schedule_prepare()
 
     def _render_types(self) -> None:
         """Show the Type filter bar: each filter's key, name, and row count.
@@ -959,6 +972,43 @@ class MainScreen(Screen[None]):
         """True while either phase of a search runs."""
         kind = self.state.type
         return self.state.search is Load.LOADING or kind in self._searches_running
+
+    # Reading ahead for Review (ADR-0044)
+
+    def _schedule_prepare(self) -> None:
+        """Read ahead for Review once the user pauses with something selected or queued."""
+        if self._prepare_timer is not None:
+            self._prepare_timer.stop()
+            self._prepare_timer = None
+        if len(self.state.queue) or len(self.state.selection):
+            self._prepare_timer = self.set_timer(self.prepare_delay, self._prepare)
+
+    def _prepare(self) -> None:
+        """Start reading ahead, unless that runs already or is done and still current."""
+        self._prepare_timer = None
+        if self._loading or self._preparing or not self._showing:
+            return
+        queue = self.state.queue
+        requests, unpins, pins = self.state.likely_requests(), queue.unpins(), queue.pins()
+        wanted = (*requests, *unpins, *pins)
+        now = time.monotonic()
+        if not wanted or (wanted == self._prepared and now - self._prepared_at < READ_SECONDS):
+            return
+        self._preparing, self._prepared, self._prepared_at = True, wanted, now
+        self.run_worker(
+            lambda: self._read_ahead(requests, unpins, pins), thread=True, group="prepare"
+        )
+
+    def _read_ahead(
+        self, requests: list[Request], unpins: list[Pin], pins: list[PinRequest]
+    ) -> None:
+        self.wingbay.service.prepare(requests, unpins=unpins, pins=pins)
+        self._hand(self._read_ahead_done)
+
+    def _read_ahead_done(self) -> None:
+        """Go on with what changed during the read."""
+        self._preparing = False
+        self._prepare()
 
     # Details
 

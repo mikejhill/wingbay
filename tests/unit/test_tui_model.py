@@ -14,6 +14,7 @@ from wingbay.tui.model import (
     MARK_NONE,
     MARK_SELECTED,
     PRIVILEGE_PENDING,
+    READ_AHEAD,
     GridState,
     Hints,
     Load,
@@ -473,3 +474,27 @@ def test_skipping_pinned_rows_queues_the_rest_and_names_them() -> None:
     assert queued.message() == (
         f"Queued Upgrade for 1 package. Skips 1 of 2 selected: {PINNED.name} (pinned)."
     )
+
+
+def test_likely_requests_are_the_queue_then_updates_and_installs_of_selected_rows() -> None:
+    state = grid(
+        package("Contoso.Queued"),
+        package("Contoso.Update"),
+        package("Contoso.Current", available=None),
+        package("Contoso.Other"),
+        package("Contoso.Store", source="msstore"),
+    )
+    state.queue_step(Step.UNINSTALL, state.rows()[:1])
+    for package_id in ("Contoso.Queued", "Contoso.Update", "Contoso.Current", "Contoso.Store"):
+        state.selection.toggle(package_id)
+
+    likely = [(r.package.id, r.action) for r in state.likely_requests()]
+
+    assert likely == [("Contoso.Queued", Action.UNINSTALL), ("Contoso.Update", Action.UPGRADE)]
+
+
+def test_read_ahead_guesses_are_limited() -> None:
+    state = grid(*(package(f"Contoso.Item{n}") for n in range(READ_AHEAD + 5)))
+    state.selection.select_all(state.rows())
+
+    assert len(state.likely_requests()) == READ_AHEAD

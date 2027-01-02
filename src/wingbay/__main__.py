@@ -169,7 +169,9 @@ class Backends:
             Location("broker folder (optional)", installation.home),
             Location("broker audit log", installation.audit_log),
         ]
-        return Backend(service, admin, doctor, [bridge.close], locations=broker_files)
+        return Backend(
+            service, admin, doctor, [service.stop_reads, bridge.close], locations=broker_files
+        )
 
     @staticmethod
     def broker_check(state: BrokerState) -> Check:
