@@ -25,7 +25,42 @@ DataTable:focus {
     border: round $primary;
 }
 
+/* The table, with what it is waiting for in the middle while it has no rows. */
+#grid-area {
+    width: 100%;
+    height: 1fr;
+    layers: default loading;
+    align: center middle;
+    padding: 0 1;
+}
+
+#grid-area DataTable {
+    margin: 0;
+}
+
+#loading {
+    layer: loading;
+}
+
+LoadingBar Bar {
+    width: 24;
+}
+
+LoadingBar Bar > .bar--indeterminate {
+    color: $primary;
+    background: $border-blurred;
+}
+
+#info-line {
+    height: 1;
+}
+
+#info.-loading {
+    width: auto;
+}
+
 #info {
+    width: 1fr;
     height: 1;
     padding: 0 2;
     color: $foreground;

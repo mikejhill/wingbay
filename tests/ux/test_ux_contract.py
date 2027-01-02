@@ -10,7 +10,7 @@ import math
 import re
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast, override
@@ -54,7 +54,7 @@ from wingbay.packages import (
     PackageDetails,
 )
 from wingbay.pins import Pin, PinKind
-from wingbay.planning import PlanItem, Route, Step, UnknownRoutePolicy
+from wingbay.planning import PinRequest, PlanItem, Request, Route, Step, UnknownRoutePolicy
 from wingbay.risks import RiskySetting
 from wingbay.runs import (
     INSTALLER_NOTICE,
@@ -68,6 +68,7 @@ from wingbay.runs import (
     PackageService,
     Progress,
     ProgressSink,
+    Proposal,
     RunSummary,
 )
 from wingbay.settings import ConfigurationError
@@ -100,7 +101,14 @@ from wingbay.tui.screens.run import RunScreen
 from wingbay.tui.screens.settings import BrokerSetupDialog, SettingsScreen
 from wingbay.tui.screens.summary import SummaryScreen
 from wingbay.tui.themes import BLACK, DARK, LIGHT
-from wingbay.tui.widgets import FitTable, LiveLog, MessageLine
+from wingbay.tui.widgets import (
+    LOADING_DELAY,
+    FitTable,
+    LiveLog,
+    LoadingBar,
+    LoadingPanel,
+    MessageLine,
+)
 
 pytestmark = pytest.mark.ux
 
@@ -271,7 +279,8 @@ async def test_ux_01_first_frame_and_background_load() -> None:
         try:
             await pilot.pause()
             table = grid(rig.app)
-            assert "Loading packages" in static_text(rig.app, "#info")
+            assert empty_text(rig.app) == "Loading installed packages…"
+            assert not static_text(rig.app, "#info"), "said once, in the grid"
             assert table.has_focus, "the list has focus before it has rows"
             theme = rig.app.theme
             await pilot.press("t")
@@ -307,7 +316,10 @@ ALL_PROMPT = "Press / and type to search installed and available packages."
 
 
 def empty_text(app: WingbayApp) -> str | None:
-    """The text above the grid (why it is empty, or a prompt), or None when it is hidden."""
+    """What the grid says it is waiting for, or why it is empty; None when it says nothing."""
+    waiting = main_screen(app).query_one(LoadingPanel).text
+    if waiting is not None:
+        return waiting
     empty = main_screen(app).query_one("#empty", Static)
     return str(empty.render()) if empty.display else None
 
@@ -405,7 +417,6 @@ async def test_ux_01_not_installed_says_searching_until_results_arrive() -> None
         try:
             await pilot.pause()
             assert empty_text(app) == "Searching the sources for “zzz”…"
-            assert "Searching the sources" in static_text(app, "#info")
         finally:
             gate.set()
         await settle(pilot)
@@ -2334,7 +2345,9 @@ async def test_ux_27_details_describe_the_highlighted_package() -> None:
         await wait_for(pilot, lambda: "could not be read" in static_text(rig.app, "#info"))
 
 
-@pytest.mark.parametrize("gone", ["#grid", "#info", "#types", "#status"])
+@pytest.mark.parametrize(
+    "gone", ["#grid", "#loading", "#info", "#info-loading", "#types", "#status"]
+)
 async def test_ux_01_a_read_that_ends_while_closing_is_ignored(gone: str) -> None:
     rig = Rig()
 
@@ -3511,3 +3524,152 @@ async def test_ux_51_an_unpin_needs_no_confirmation_and_takes_its_upgrade_along(
         await pilot.press("p")
         await settle(pilot)
         assert queue.steps(package.id) == (), "no upgrade is left to override the pin unasked"
+
+
+# UX-52
+
+
+class GatedService(PackageService):
+    """A service whose reads wait, one kind at a time, until the test lets them go."""
+
+    def __init__(self, rig: Rig) -> None:
+        super().__init__(FakeCatalog(rig.world), rig.runner, rig.gateway, pin_store=rig.pins)
+        self.gates = {name: threading.Event() for name in ("installed", "propose", "details")}
+        self.broken = ""
+        for gate in self.gates.values():
+            gate.set()
+
+    def _wait(self, name: str) -> None:
+        assert self.gates[name].wait(10), f"the test never let {name} go"
+        if self.broken == name:
+            msg = f"{name} failed"
+            raise AppError(msg)
+
+    @override
+    def installed(self) -> list[Package]:
+        self._wait("installed")
+        return super().installed()
+
+    @override
+    def details(self, package: Package) -> PackageDetails:
+        self._wait("details")
+        return super().details(package)
+
+    @override
+    def propose(
+        self,
+        requests: Sequence[Request],
+        overrides: Mapping[str, Route] | None = None,
+        *,
+        unpins: Sequence[Pin] = (),
+        pins: Sequence[PinRequest] = (),
+    ) -> Proposal:
+        self._wait("propose")
+        return super().propose(requests, overrides, unpins=unpins, pins=pins)
+
+
+def moving(app: WingbayApp, selector: str) -> bool:
+    """Whether the loading bar at ``selector`` shows on the top screen."""
+    return app.screen.query_one(selector, LoadingBar).moving
+
+
+async def test_ux_52_an_empty_list_shows_a_moving_bar_until_it_loads() -> None:
+    rig = Rig()
+    service = GatedService(rig)
+    service.gates["installed"].clear()
+    app = WingbayApp(service, demo=True)
+
+    async with app.run_test(size=SIZE) as pilot:
+        try:
+            await wait_for(pilot, lambda: moving(app, "#loading LoadingBar"), then_settle=False)
+            panel, table = app.screen.query_one(LoadingPanel), grid(app)
+            assert table.region.contains_region(panel.region), "it sits inside the list"
+            assert abs(panel.region.center[0] - table.region.center[0]) <= 1, "in its middle"
+            assert not moving(app, "#info-loading"), "one bar at a time"
+        finally:
+            service.gates["installed"].set()
+        await settle(pilot)
+        assert empty_text(app) is None
+        assert not moving(app, "#loading LoadingBar")
+
+
+async def test_ux_52_a_refresh_keeps_the_rows_and_shows_the_bar_under_them() -> None:
+    rig = Rig()
+    service = GatedService(rig)
+    app = WingbayApp(service, demo=True)
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        rows = grid(app).row_count
+        service.gates["installed"].clear()
+        try:
+            await pilot.press("R")
+            await wait_for(pilot, lambda: moving(app, "#info-loading"), then_settle=False)
+            await pilot.press("down")
+            await pilot.pause()
+            assert static_text(app, "#info") == "Loading packages…", "moving the cursor keeps it"
+            assert grid(app).row_count == rows
+            assert empty_text(app) is None
+        finally:
+            service.gates["installed"].set()
+        await settle(pilot)
+        assert not moving(app, "#info-loading")
+        assert "Loading packages" not in static_text(app, "#info")
+
+
+@pytest.mark.parametrize("broken", ["", "propose"])
+async def test_ux_52_preparing_review_shows_the_bar_until_it_opens_or_fails(broken: str) -> None:
+    rig = Rig()
+    service = GatedService(rig)
+    service.broken = broken
+    app = WingbayApp(service, demo=True)
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        service.gates["propose"].clear()
+        try:
+            await pilot.press("r", "enter")
+            await wait_for(pilot, lambda: moving(app, "#info-loading"), then_settle=False)
+            await pilot.press("down", "enter")
+            await pilot.pause()
+            assert static_text(app, "#info") == "Reading installer details…"
+        finally:
+            service.gates["propose"].set()
+        await settle(pilot)
+        reviews = [s for s in app.screen_stack if isinstance(s, ReviewScreen)]
+        assert len(reviews) == (0 if broken else 1), "pressing Enter twice opens one Review"
+        bar = main_screen(app).query_one("#info-loading", LoadingBar)
+        assert not bar.moving
+
+
+async def test_ux_52_details_show_the_bar_until_the_description_arrives() -> None:
+    rig = Rig()
+    service = GatedService(rig)
+    service.gates["details"].clear()
+    app = WingbayApp(service, demo=True)
+
+    async with app.run_test(size=SIZE) as pilot:
+        try:
+            await wait_for(pilot, lambda: grid(app).row_count > 0, then_settle=False)
+            await pilot.press("d")
+            await wait_for(pilot, lambda: showing(app, DetailsDialog), then_settle=False)
+            await wait_for(pilot, lambda: moving(app, "#details-loading"), then_settle=False)
+        finally:
+            service.gates["details"].set()
+        await wait_for(pilot, lambda: "synthetic demo" in static_text(app, "#details-body"))
+        assert not moving(app, "#details-loading")
+
+
+async def test_ux_52_a_quick_read_shows_no_bar() -> None:
+    rig = Rig()
+    shown: list[bool] = []
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        bar = main_screen(rig.app).query_one("#info-loading", LoadingBar)
+        bar.start()
+        shown.append(bar.moving)
+        bar.stop()
+        await pilot.pause(LOADING_DELAY + 0.1)
+        shown.append(bar.moving)
+    assert shown == [False, False]

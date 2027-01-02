@@ -8,12 +8,14 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Protocol, Self, override
 from rich.cells import cell_len
 from rich.text import Text, TextType
 from textual import events, on
+from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
+from textual.containers import Center, Vertical
 from textual.content import Content
 from textual.geometry import Size
 from textual.message import Message
 from textual.scrollbar import ScrollBarRender
-from textual.widgets import DataTable, Input, RichLog, Static
+from textual.widgets import DataTable, Input, ProgressBar, RichLog, Static
 from textual.widgets.data_table import ColumnKey, CursorType, RowKey
 
 from wingbay.shared import DisplayText
@@ -25,6 +27,10 @@ if TYPE_CHECKING:
 
 # A flexible column never shrinks below this, so a name stays recognizable.
 MIN_FLEX: Final = 12
+
+
+# A wait shorter than this shows no moving bar, so quick reads do not flicker.
+LOADING_DELAY: Final = 0.3
 
 
 # How long a message stays on the message line, unless a key clears it first.
@@ -99,6 +105,97 @@ class MessageLine(Static):
 def say(app: App[Any], text: str, *, warning: bool = False) -> None:
     """Show a routine message on the current screen's message line (UX-35)."""
     MessageLine.of(app.screen).say(text, warning=warning)
+
+
+class LoadingBar(ProgressBar):
+    """A bar that moves while something is being read (UX-52).
+
+    It appears only once the wait has lasted ``LOADING_DELAY``. With Textual's
+    animations turned off, it is a still, full bar.
+    """
+
+    DEFAULT_CSS = """
+    LoadingBar {
+        display: none;
+    }
+    LoadingBar.-moving {
+        display: block;
+    }
+    """
+
+    def __init__(self, *, id: str | None = None) -> None:  # noqa: A002 - Textual's name for it
+        super().__init__(total=None, show_percentage=False, show_eta=False, id=id)
+        self._delay: Timer | None = None
+
+    @property
+    def moving(self) -> bool:
+        """Whether the bar shows."""
+        return self.has_class("-moving")
+
+    def start(self) -> None:
+        """Show the bar after a short wait."""
+        if self._delay is None:
+            self._delay = self.set_timer(LOADING_DELAY, lambda: self.add_class("-moving"))
+
+    def stop(self) -> None:
+        """Hide the bar at once."""
+        if self._delay is not None:
+            self._delay.stop()
+            self._delay = None
+        self.remove_class("-moving")
+
+
+class LoadingPanel(Vertical):
+    """What a list without rows is waiting for, with a moving bar, in the middle of the list."""
+
+    DEFAULT_CSS = """
+    LoadingPanel {
+        width: auto;
+        height: auto;
+        padding: 1 3;
+        background: $panel;
+        display: none;
+    }
+    LoadingPanel Static {
+        width: auto;
+        height: 1;
+    }
+    LoadingPanel Center {
+        width: 100%;
+        height: 1;
+        margin-top: 1;
+    }
+    """
+
+    def __init__(self, text: str | None, *, id: str | None = None) -> None:  # noqa: A002 - Textual's name for it
+        super().__init__(id=id)
+        self._text = text
+
+    @override
+    def compose(self) -> ComposeResult:
+        """Lay out the text and the bar under it."""
+        yield Static(self._text or "", markup=False)
+        with Center():
+            yield LoadingBar()
+
+    def on_mount(self) -> None:
+        """Show the text it was made with."""
+        self.show(self._text)
+
+    def show(self, text: str | None) -> None:
+        """Say ``text`` while waiting; None hides the panel."""
+        self.display = text is not None
+        self.query_one(Static).update(text or "")
+        bar = self.query_one(LoadingBar)
+        if text is None:
+            bar.stop()
+        else:
+            bar.start()
+
+    @property
+    def text(self) -> str | None:
+        """What it is waiting for, or None when hidden."""
+        return str(self.query_one(Static).render()) if self.display else None
 
 
 class TitleBar(Static):

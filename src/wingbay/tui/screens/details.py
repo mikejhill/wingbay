@@ -12,6 +12,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Static
 
 from wingbay.shared import DisplayText
+from wingbay.tui.widgets import LoadingBar
 
 
 class DetailsDialog(ModalScreen[None]):
@@ -21,11 +22,12 @@ class DetailsDialog(ModalScreen[None]):
         Binding("escape,enter,d,q", "close", "Close"),
     ]
 
-    def __init__(self, package_id: str, name: str, body: Content) -> None:
+    def __init__(self, package_id: str, name: str, body: Content, *, loading: bool) -> None:
         super().__init__()
         self.package_id = package_id
         self._title = DisplayText.cell(name, limit=80)
         self._body = body
+        self._waiting = loading
 
     @override
     def compose(self) -> ComposeResult:
@@ -33,11 +35,18 @@ class DetailsDialog(ModalScreen[None]):
         with VerticalScroll(id="details-dialog"):
             yield Static(self._title, id="details-title", markup=False)
             yield Static(self._body, id="details-body")
+            yield LoadingBar(id="details-loading")
             yield Static("Escape or q closes this.", id="details-hint")
+
+    def on_mount(self) -> None:
+        """Show that the description is on its way, when it is."""
+        if self._waiting:
+            self.query_one(LoadingBar).start()
 
     def show(self, body: Content) -> None:
         """Replace the facts, once a background read has finished."""
         self.query_one("#details-body", Static).update(body)
+        self.query_one(LoadingBar).stop()
 
     def action_close(self) -> None:
         """Close the dialog."""
