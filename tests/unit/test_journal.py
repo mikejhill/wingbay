@@ -41,9 +41,9 @@ def test_a_failed_item_log_explains_the_code_and_keeps_output(tmp_path: Path) ->
     log = path.read_text(encoding="utf-8")
     assert "Wingbay run: 1 step\n" in log
     assert "[1 Item1] Command: winget upgrade --exact --id Contoso.Item1" in log
-    assert re.search(
-        r"^\d\d:\d\d:\d\d \[1 Item1\] Found Contoso\.Item1$", log, re.MULTILINE
-    ), "output lines are timestamped and control characters stripped"
+    assert re.search(r"^\d\d:\d\d:\d\d \[1 Item1\] Found Contoso\.Item1$", log, re.MULTILINE), (
+        "output lines are timestamped and control characters stripped"
+    )
     assert "Code: 1603" in log
     assert "Meaning: The installer hit a fatal error" in log
     assert "Output:" not in log, "output already written line by line is not repeated"
