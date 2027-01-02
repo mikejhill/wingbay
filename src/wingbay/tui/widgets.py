@@ -108,7 +108,7 @@ def say(app: App[Any], text: str, *, warning: bool = False) -> None:
 
 
 class LoadingBar(ProgressBar):
-    """A bar that moves while something is being read (UX-52).
+    """A bar that moves while something is being read (UX-54).
 
     It appears only once the wait has lasted ``LOADING_DELAY``. With Textual's
     animations turned off, it is a still, full bar.

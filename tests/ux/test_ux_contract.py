@@ -3526,7 +3526,7 @@ async def test_ux_51_an_unpin_needs_no_confirmation_and_takes_its_upgrade_along(
         assert queue.steps(package.id) == (), "no upgrade is left to override the pin unasked"
 
 
-# UX-52
+# UX-54
 
 
 class GatedService(PackageService):
@@ -3573,7 +3573,7 @@ def moving(app: WingbayApp, selector: str) -> bool:
     return app.screen.query_one(selector, LoadingBar).moving
 
 
-async def test_ux_52_an_empty_list_shows_a_moving_bar_until_it_loads() -> None:
+async def test_ux_54_an_empty_list_shows_a_moving_bar_until_it_loads() -> None:
     rig = Rig()
     service = GatedService(rig)
     service.gates["installed"].clear()
@@ -3593,7 +3593,7 @@ async def test_ux_52_an_empty_list_shows_a_moving_bar_until_it_loads() -> None:
         assert not moving(app, "#loading LoadingBar")
 
 
-async def test_ux_52_a_refresh_keeps_the_rows_and_shows_the_bar_under_them() -> None:
+async def test_ux_54_a_refresh_keeps_the_rows_and_shows_the_bar_under_them() -> None:
     rig = Rig()
     service = GatedService(rig)
     app = WingbayApp(service, demo=True)
@@ -3618,7 +3618,7 @@ async def test_ux_52_a_refresh_keeps_the_rows_and_shows_the_bar_under_them() -> 
 
 
 @pytest.mark.parametrize("broken", ["", "propose"])
-async def test_ux_52_preparing_review_shows_the_bar_until_it_opens_or_fails(broken: str) -> None:
+async def test_ux_54_preparing_review_shows_the_bar_until_it_opens_or_fails(broken: str) -> None:
     rig = Rig()
     service = GatedService(rig)
     service.broken = broken
@@ -3642,7 +3642,7 @@ async def test_ux_52_preparing_review_shows_the_bar_until_it_opens_or_fails(brok
         assert not bar.moving
 
 
-async def test_ux_52_details_show_the_bar_until_the_description_arrives() -> None:
+async def test_ux_54_details_show_the_bar_until_the_description_arrives() -> None:
     rig = Rig()
     service = GatedService(rig)
     service.gates["details"].clear()
@@ -3660,7 +3660,7 @@ async def test_ux_52_details_show_the_bar_until_the_description_arrives() -> Non
         assert not moving(app, "#details-loading")
 
 
-async def test_ux_52_a_quick_read_shows_no_bar() -> None:
+async def test_ux_54_a_quick_read_shows_no_bar() -> None:
     rig = Rig()
     shown: list[bool] = []
 
