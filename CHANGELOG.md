@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/mikejhill/wingbay/compare/v0.30.0...v0.31.0) (2027-01-02)
+
+
+### Features
+
+* show a moving bar while lists, searches, Review, and details load ([#131](https://github.com/mikejhill/wingbay/issues/131)) ([6ea9a85](https://github.com/mikejhill/wingbay/commit/6ea9a85a2294df8bf930425e257ef3e5500f18ad))
+
 ## [0.30.0](https://github.com/mikejhill/wingbay/compare/v0.29.0...v0.30.0) (2027-01-02)
 
 
