@@ -1,4 +1,4 @@
-"""Remember slow WinGet reads for a while, so Review can reuse what was read ahead (ADR-0042)."""
+"""Remember slow WinGet reads for a while, so Review can reuse what was read ahead (ADR-0044)."""
 
 from __future__ import annotations
 

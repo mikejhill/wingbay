@@ -237,7 +237,7 @@ class PackageService:
     # Whether Windows waits for a restart; None checks nothing.
     restart_state: RestartState | None = None
     _installed_now: dict[str, Package] | None = field(default=None, init=False, repr=False)
-    # What was read lately for a plan, and the facts of the current list (ADR-0042).
+    # What was read lately for a plan, and the facts of the current list (ADR-0044).
     _reads: RecentReads = field(default_factory=RecentReads, init=False, repr=False)
     _facts: KnownFacts = field(default_factory=KnownFacts, init=False, repr=False)
     # The local time, for history entries.
@@ -338,7 +338,7 @@ class PackageService:
         unpins: Sequence[Pin] = (),
         pins: Sequence[PinRequest] = (),
     ) -> None:
-        """Read ahead what :meth:`propose` needs for these changes, and keep it (ADR-0042).
+        """Read ahead what :meth:`propose` needs for these changes, and keep it (ADR-0044).
 
         It only reads. The plan it builds on the way is dropped: Review always
         shows one built when the user asks, so a wrong guess costs only the reads.

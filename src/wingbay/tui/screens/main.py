@@ -949,7 +949,7 @@ class MainScreen(Screen[None]):
         kind = self.state.type
         return self.state.search is Load.LOADING or kind in self._searches_running
 
-    # Reading ahead for Review (ADR-0042)
+    # Reading ahead for Review (ADR-0044)
 
     def _schedule_prepare(self) -> None:
         """Read ahead for Review once the user pauses with something selected or queued."""

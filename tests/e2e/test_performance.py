@@ -121,7 +121,7 @@ def test_listing_installed_packages_stays_in_budget(bridge: BridgeProcess) -> No
 
 
 def test_a_prepared_review_opens_at_once(bridge: BridgeProcess) -> None:
-    """Read-only: what Enter waits for, without and with reading ahead (ADR-0042)."""
+    """Read-only: what Enter waits for, without and with reading ahead (ADR-0044)."""
     service = PackageService(
         PowerShellCatalog(bridge),
         WingetRunner(),

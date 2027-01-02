@@ -12,7 +12,7 @@ extensions:
   supersedes: []
 ---
 
-# ADR-0042: Read Ahead for Review
+# ADR-0044: Read Ahead for Review
 
 ## Context and Problem Statement
 
@@ -52,7 +52,7 @@ Chosen option: "Read ahead, keep the reads, and build the plan at Enter", becaus
 
 ### Confirmation
 
-`tests/unit/test_reads.py` counts the slow reads and checks when they are made again. The `test_ux_52` tests press Enter while a read is on its way. `tests/e2e/test_performance.py` measures a prepared plan against the real WinGet.
+`tests/unit/test_reads.py` counts the slow reads and checks when they are made again. The `test_ux_55` tests press Enter while a read is on its way. `tests/e2e/test_performance.py` measures a prepared plan against the real WinGet.
 
 ## Pros and Cons of the Options
 

@@ -3513,7 +3513,7 @@ async def test_ux_51_an_unpin_needs_no_confirmation_and_takes_its_upgrade_along(
         assert queue.steps(package.id) == (), "no upgrade is left to override the pin unasked"
 
 
-# UX-52 Reading ahead
+# UX-55 Reading ahead
 
 
 class SlowProbe(FakeSettingsProbe):
@@ -3531,7 +3531,7 @@ class SlowProbe(FakeSettingsProbe):
         return super().risky()
 
 
-async def test_ux_52_what_review_needs_is_read_before_enter() -> None:
+async def test_ux_55_what_review_needs_is_read_before_enter() -> None:
     rig = Rig()
     probe = SlowProbe()
     probe.release.set()
@@ -3547,7 +3547,7 @@ async def test_ux_52_what_review_needs_is_read_before_enter() -> None:
         assert probe.calls == 1, "Review used what was read while the row was selected"
 
 
-async def test_ux_52_review_shows_the_queue_at_enter_not_the_one_read_ahead() -> None:
+async def test_ux_55_review_shows_the_queue_at_enter_not_the_one_read_ahead() -> None:
     rig = Rig()
     probe = SlowProbe()
     rig.service.settings_probe = probe
@@ -3568,7 +3568,7 @@ async def test_ux_52_review_shows_the_queue_at_enter_not_the_one_read_ahead() ->
         assert {i.package.id for i in review.proposal.plan.items} == queued
 
 
-async def test_ux_52_a_refresh_reads_again() -> None:
+async def test_ux_55_a_refresh_reads_again() -> None:
     rig = Rig()
     probe = SlowProbe()
     probe.release.set()
@@ -3583,7 +3583,7 @@ async def test_ux_52_a_refresh_reads_again() -> None:
         await wait_for(pilot, lambda: probe.calls == 2)
 
 
-async def test_ux_52_nothing_is_read_ahead_without_a_choice() -> None:
+async def test_ux_55_nothing_is_read_ahead_without_a_choice() -> None:
     rig = Rig()
     probe = SlowProbe()
     probe.release.set()
