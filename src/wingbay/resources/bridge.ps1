@@ -361,6 +361,50 @@ class WinGetSession {
 
     <#
     .SYNOPSIS
+    Return every version of a package the sources offer, in no fixed order.
+    #>
+    [object[]] Releases([string]$id) {
+        $rows = [System.Collections.Generic.List[object]]::new()
+        $com = $this.Known($id)
+        if ($null -eq $com) { return $rows.ToArray() }
+        foreach ($key in $com.AvailableVersions) {
+            $rows.Add([ordered]@{ version = ConvertTo-BridgeText $key.Version })
+        }
+        return $rows.ToArray()
+    }
+
+    <#
+    .SYNOPSIS
+    Return the release notes of one version of a package, from its manifest.
+
+    .DESCRIPTION
+    Without a version, or with the version an install would get, this reads the
+    manifest the details request already fetched.
+    #>
+    [System.Collections.IDictionary] ReleaseNotes([string]$id, [string]$version) {
+        $row = [ordered]@{ version = ConvertTo-BridgeText $version; notes = $null; url = $null }
+        $com = $this.Known($id)
+        if ($null -eq $com) { return $row }
+        $release = $com.DefaultInstallVersion
+        if ($version -and ($null -eq $release -or [string]$release.Version -ne $version)) {
+            $release = $null
+            foreach ($key in $com.AvailableVersions) {
+                if ([string]$key.Version -ne $version) { continue }
+                $release = $com.GetPackageVersionInfo($key)
+                break
+            }
+        }
+        if ($null -eq $release) { return $row }
+        $row.version = ConvertTo-BridgeText $release.Version
+        $metadata = $release.GetCatalogPackageMetadata()
+        if ($null -eq $metadata) { return $row }
+        $row.notes = ConvertTo-BridgeText $metadata.ReleaseNotes
+        $row.url = ConvertTo-BridgeText $metadata.ReleaseNotesUrl
+        return $row
+    }
+
+    <#
+    .SYNOPSIS
     Return elevation facts for packages read by the last list or search.
 
     .DESCRIPTION
@@ -511,6 +555,10 @@ function Invoke-Bridge {
                 $result = $session.Versions([string[]]@($request.ids))
             } elseif ($op -eq 'details') {
                 $result = $session.Details([string]$request.packageId)
+            } elseif ($op -eq 'releases') {
+                $result = $session.Releases([string]$request.packageId)
+            } elseif ($op -eq 'releaseNotes') {
+                $result = $session.ReleaseNotes([string]$request.packageId, [string]$request.version)
             } elseif ($op -eq 'facts') {
                 $result = $session.Facts([string]$request.action, [string[]]@($request.ids))
             } else {

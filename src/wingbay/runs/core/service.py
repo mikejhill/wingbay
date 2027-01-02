@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -19,6 +19,8 @@ from wingbay.packages import (
     Package,
     PackageCatalog,
     PackageDetails,
+    ReleaseHistory,
+    ReleaseNotes,
 )
 from wingbay.pins import Pin, PinCommand, PinError, PinKind, PinOutcome, PinRules, PinStore
 from wingbay.planning import (
@@ -277,6 +279,23 @@ class PackageService:
             CatalogError: If the catalog cannot be read.
         """
         return self.catalog.details(package)
+
+    def release_history(self, package: Package) -> Iterator[ReleaseHistory]:
+        """Yield what an upgrade of ``package`` changes, one more version each time.
+
+        A package with no update gets the notes of its current version.
+
+        Raises:
+            CatalogError: If the catalog cannot be read.
+        """
+        versions: tuple[str | None, ...] = (ReleaseHistory.target(package),)
+        if ReleaseHistory.skips_versions(package):
+            versions = ReleaseHistory.between(package, self.catalog.releases(package))
+        older = max(0, len(versions) - ReleaseHistory.LIMIT)
+        found: list[ReleaseNotes] = []
+        for version in versions[: ReleaseHistory.LIMIT]:
+            found.append(self.catalog.release_notes(package, version))
+            yield ReleaseHistory(tuple(found), older)
 
     def broker_state(self) -> BrokerState:
         """Return the broker state, or NOT_INSTALLED when there is no gateway."""

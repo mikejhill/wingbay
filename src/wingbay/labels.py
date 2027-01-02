@@ -32,6 +32,7 @@ DETAIL_SOURCE: Final = "Source"
 DETAIL_PUBLISHER: Final = "Publisher"
 DETAIL_HOMEPAGE: Final = "Homepage"
 DETAIL_LICENSE: Final = "License"
+RELEASE_NOTES: Final = "Release Notes"
 
 # Status values in TUI tables. The CLI and --json keep the lowercase enum values.
 ITEM_STATUS: Final = {

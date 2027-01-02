@@ -87,7 +87,7 @@ Wingbay is published on [PyPI](https://pypi.org/project/wingbay/).
 
 ## Main Flow
 
-The interactive view is one grid of packages: everything installed, the updates available for it, your pins, and packages found in the sources. It loads in the background. Each row's **State** says what it is: `Upgrade Available`, `Installed`, `Pinned`, `Unknown Version`, `Available` (found by a search, not installed), or `Pin Only` (WinGet keeps a pin for a package that is not installed). Under the grid, one line describes the highlighted package; press `d` for its full description, publisher, homepage, and license.
+The interactive view is one grid of packages: everything installed, the updates available for it, your pins, and packages found in the sources. It loads in the background. Each row's **State** says what it is: `Upgrade Available`, `Installed`, `Pinned`, `Unknown Version`, `Available` (found by a search, not installed), or `Pin Only` (WinGet keeps a pin for a package that is not installed). Under the grid, one line describes the highlighted package; press `d` for its full description, publisher, homepage, license, and release notes. For an update, the notes cover every version since yours.
 
 You build a queue of changes across any packages, review it, then run it all at once.
 

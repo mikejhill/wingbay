@@ -52,6 +52,7 @@ from wingbay.packages import (
     InstallerFacts,
     Package,
     PackageDetails,
+    ReleaseNotes,
 )
 from wingbay.pins import Pin, PinKind
 from wingbay.planning import PlanItem, Route, Step, UnknownRoutePolicy
@@ -2356,6 +2357,109 @@ async def test_ux_27_the_details_dialog_fills_in_when_opened_early() -> None:
         await highlight(pilot, rig.app, unpinned_upgrade(rig))
         await pilot.press("d")
         await wait_for(pilot, lambda: "Publisher:" in static_text(rig.app, "#details-body"))
+
+
+# UX-53
+
+
+class ScriptedReleases(FakeCatalog):
+    """A catalog with a version between the installed and available ones."""
+
+    def __init__(self, world: FakeWorld, notes: dict[str, ReleaseNotes]) -> None:
+        super().__init__(world)
+        self.notes = notes
+        self.reads = 0
+
+    @override
+    def releases(self, package: Package) -> tuple[str, ...]:
+        self._pause("releases")
+        return tuple(self.notes)
+
+    @override
+    def release_notes(self, package: Package, version: str | None) -> ReleaseNotes:
+        self.reads += 1
+        return self.notes.get(version or "", ReleaseNotes(version))
+
+
+def rig_with_releases(notes: dict[str, ReleaseNotes]) -> tuple[Rig, ScriptedReleases, str]:
+    """A rig whose first unpinned upgrade goes from 1.0 to 1.2."""
+    rig = Rig()
+    package_id = unpinned_upgrade(rig)
+    entry = rig.world.installed[package_id]
+    behind = replace(entry.package, installed_version="1.0", available_version="1.2")
+    rig.world.installed[package_id] = replace(entry, package=behind)
+    catalog = ScriptedReleases(rig.world, notes)
+    rig.app = WingbayApp(
+        PackageService(catalog, rig.runner, rig.gateway, pin_store=rig.pins), demo=True
+    )
+    return rig, catalog, package_id
+
+
+async def test_ux_53_details_show_what_an_upgrade_changes() -> None:
+    newest = ReleaseNotes("1.2", "Fixed [a crash].\n- Faster.", "https://example.com/1.2")
+    rig, catalog, package_id = rig_with_releases(
+        {"1.1": ReleaseNotes("1.1", "Added themes."), "1.2": newest}
+    )
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, package_id)
+        assert catalog.reads == 0, "notes are read only for the dialog"
+        await pilot.press("d")
+        await settle(pilot)
+
+        assert static_text(rig.app, "#details-notes") == (
+            "1.2\nFixed [a crash].\n- Faster.\nhttps://example.com/1.2\n\n1.1\nAdded themes."
+        )
+        await pilot.press("escape", "d")
+        await settle(pilot)
+        assert "Added themes." in static_text(rig.app, "#details-notes")
+        assert catalog.reads == 2, "complete notes are kept"
+
+
+async def test_ux_53_missing_notes_are_said_once() -> None:
+    rig, _, package_id = rig_with_releases({"1.1": ReleaseNotes("1.1")})
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, package_id)
+        await pilot.press("d")
+        await settle(pilot)
+
+        assert static_text(rig.app, "#details-notes") == (
+            "WinGet has no release notes for 1.2, 1.1."
+        )
+
+
+async def test_ux_53_a_failed_read_is_tried_again_next_time() -> None:
+    rig, catalog, package_id = rig_with_releases({"1.2": ReleaseNotes("1.2", "Added themes.")})
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, package_id)
+        catalog.fail_next = "releases"
+        await pilot.press("d")
+        await settle(pilot)
+        assert static_text(rig.app, "#details-notes") == "The release notes could not be read."
+
+        await pilot.press("escape", "d")
+        await settle(pilot)
+        assert "Added themes." in static_text(rig.app, "#details-notes")
+
+
+async def test_ux_53_long_notes_scroll_with_j_and_k() -> None:
+    long = "\n".join(f"Fixed bug {n}." for n in range(80))
+    rig, _, package_id = rig_with_releases({"1.2": ReleaseNotes("1.2", long)})
+
+    async with rig.app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        await highlight(pilot, rig.app, package_id)
+        await pilot.press("d")
+        await settle(pilot)
+        dialog = rig.app.screen.query_one("#details-dialog")
+        await pilot.press("j", "j", "k")
+        await pilot.pause()
+        assert dialog.scroll_y == 1
 
 
 async def test_ux_22_help_scrolls_as_one_page() -> None:

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from functools import partial
 from typing import ClassVar, Final, cast, override
 
 from rich.cells import cell_len
@@ -19,7 +20,7 @@ from textual.worker import get_current_worker
 
 from wingbay import labels, messages
 from wingbay.history import HistoryEntry
-from wingbay.packages import Action, CatalogError, Package, PackageDetails
+from wingbay.packages import Action, CatalogError, Package, PackageDetails, ReleaseHistory
 from wingbay.pins import Pin, PinCommand, PinError, PinKind
 from wingbay.planning import PinRequest, Privilege, Request, Step, WingetCommand
 from wingbay.runs import Proposal, Retry, RunSummary
@@ -369,7 +370,10 @@ class MainScreen(Screen[None]):
         if package is None:
             say(self.app, "Highlight a package first.", warning=True)
             return
-        self.app.push_screen(DetailsDialog(package.id, package.name, self.facts_text(package)))
+        read = None if package.source is None else partial(self._release_history, package)
+        self.app.push_screen(
+            DetailsDialog(package.id, package.name, self.facts_text(package), read)
+        )
         if package.id not in self.state.details and package.source is not None:
             self._fetch_details(package)
 
@@ -490,6 +494,18 @@ class MainScreen(Screen[None]):
             logger.info("No details for %s: %s", package.id, err)
             found = "The description could not be read."
         self._hand(self._details_loaded, package.id, found)
+
+    def _release_history(self, package: Package) -> Iterator[ReleaseHistory]:
+        """Yield ``package``'s release notes as they are read; keep them once complete."""
+        key = (package.id, package.installed_version, ReleaseHistory.target(package))
+        history = self.state.releases.get(key)
+        if history is not None:
+            yield history
+            return
+        for history in self.wingbay.service.release_history(package):
+            yield history
+        if history is not None:
+            self.state.releases[key] = history
 
     def _privileges(self, jobs: list[tuple[Action, list[Package]]]) -> None:
         """Read the Admin column in small batches, newest request first."""
